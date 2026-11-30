@@ -591,6 +591,33 @@ function calcularSegmentosPorDia(pesos: PesoRegistro[], historico: PesoMetaHisto
 
 /** Calcula, por dia, a "Meta Semanal" — fonte única usada pela linha vermelha do gráfico de Peso.
  * Ver calcularSegmentosPorDia pro algoritmo completo. */
+/** Só para DESENHAR a meta em degraus: arredonda as quinas dos saltos com uma transição suave (smoothstep) de até 2
+ * pontos de cada lado do salto. Não muda a regra da meta nem os rótulos, só o traçado. A transição encolhe quando os
+ * saltos estão colados (nunca invade o degrau vizinho). */
+export function suavizarDegraus(valores: (number | null)[]): (number | null)[] {
+  const saida = valores.slice();
+  const mudancas: number[] = [];
+  for (let i = 1; i < valores.length; i++) {
+    const a = valores[i - 1];
+    const b = valores[i];
+    if (a != null && b != null && a !== b) mudancas.push(i);
+  }
+  mudancas.forEach((i, k) => {
+    const antes = i - (k > 0 ? mudancas[k - 1] : 0);
+    const depois = (k < mudancas.length - 1 ? mudancas[k + 1] : valores.length) - i;
+    const h = Math.max(1, Math.min(2, Math.floor(antes / 2), Math.floor(depois / 2)));
+    const a = valores[i - 1] as number;
+    const b = valores[i] as number;
+    for (let j = i - h; j < i + h; j++) {
+      if (j < 0 || j >= valores.length || valores[j] == null) continue;
+      const t = (j - (i - h) + 0.5) / (2 * h);
+      const suave = t * t * (3 - 2 * t);
+      saida[j] = a + (b - a) * suave;
+    }
+  });
+  return saida;
+}
+
 export function calcularLinhaMetaPorDia(pesos: PesoRegistro[], historico: PesoMetaHistorico[]): Map<string, number | null> {
   const segmentos = calcularSegmentosPorDia(pesos, historico);
   const mapa = new Map<string, number | null>();

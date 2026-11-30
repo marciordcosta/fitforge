@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Chart } from "chart.js/auto";
-  import type { PesoRegistro } from "../../lib/pesoApi";
+  import { suavizarDegraus, type PesoRegistro } from "../../lib/pesoApi";
   import { parseISODate } from "../../lib/dates";
   import { DIAS_SEMANA_ABREV } from "../../lib/treinoApi";
 
@@ -152,16 +152,15 @@
           ...(metaLinha
             ? [
                 {
-                  data: metaLinha,
+                  data: suavizarDegraus(metaLinha),
                   borderColor: COR_META,
                   backgroundColor: COR_META,
                   borderDash: [6, 4],
                   borderWidth: 1.5,
                   pointRadius: 0,
                   spanGaps: true,
-                  tension: 0,
-                  // Meta semanal em degraus: reta no valor da semana, salto só no dia do reset.
-                  stepped: "after" as const,
+                  // Meta semanal em degraus, com as quinas do salto arredondadas só no traçado (suavizarDegraus).
+                  cubicInterpolationMode: "monotone" as const,
                   // Sempre desenhada por cima da linha de peso (ver comentário acima) — o tracejado
                   // vermelho fica visível por cima da linha sólida, mesmo nos pontos sincronizados.
                   order: 0,
