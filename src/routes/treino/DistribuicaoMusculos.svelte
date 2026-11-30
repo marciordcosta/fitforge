@@ -676,6 +676,7 @@
         treinoNome: treino?.nome_treino ?? null,
         // Séries dos exercícios da rotina do dia (não por músculo): mostra se ainda cabe aumentar no dia.
         totalSeries: treino ? treino.exercicios.reduce((acc, ex) => acc + ex.series.length, 0) : 0,
+        totalExercicios: treino ? treino.exercicios.length : 0,
         mapa: treino ? contarSeriesPorMusculo(treino) : new Map<string, number>(),
         mapaPonderado: treino ? contarSeriesPorMusculoPonderado(treino) : new Map<string, number>(),
         // Partes A/B/C (posição no treino) e peso gradual desse dia — só pra classificar/mostrar
@@ -738,7 +739,9 @@
         })),
       }));
 
-    return { colunas, linhas, totalSeriesSemana: colunas.reduce((acc, c) => acc + c.totalSeries, 0) };
+    return { colunas, linhas, totalSeriesSemana: colunas.reduce((acc, c) => acc + c.totalSeries, 0),
+      totalExerciciosSemana: colunas.reduce((acc, c) => acc + c.totalExercicios, 0),
+    };
   });
 
   /** Distribuição semanal (todas as rotinas somadas), ponderada pelo peso de contribuição parametrizado de cada músculo. */
@@ -2782,9 +2785,17 @@
           <tr>
             <td class="grade-col-musculo">Séries</td>
             {#each gradeSemanal.colunas as col (col.dia)}
-              <td class="grade-valor">{col.treinoId ? col.totalSeries : ""}</td>
+              <td class="grade-valor">
+                {#if col.treinoId}
+                  <div>{col.totalSeries}</div>
+                  <div class="grade-exercicios-qtd">{col.totalExercicios} {col.totalExercicios === 1 ? "exercício" : "exercícios"}</div>
+                {/if}
+              </td>
             {/each}
-            <td class="grade-valor grade-col-total">{gradeSemanal.totalSeriesSemana}</td>
+            <td class="grade-valor grade-col-total">
+              <div>{gradeSemanal.totalSeriesSemana}</div>
+              <div class="grade-exercicios-qtd">{gradeSemanal.totalExerciciosSemana} {gradeSemanal.totalExerciciosSemana === 1 ? "exercício" : "exercícios"}</div>
+            </td>
           </tr>
         </tfoot>
       </table>
@@ -3995,6 +4006,12 @@
     font-size: var(--font-size-sm);
     color: var(--surface-fg);
     padding-top: var(--space-2);
+  }
+  .grade-exercicios-qtd {
+    font-size: 9px;
+    font-weight: 400;
+    color: var(--surface-muted);
+    white-space: nowrap;
   }
   .grade-tabela tbody tr:not(:last-child) td {
     border-bottom: 1px solid var(--surface-border);
