@@ -2705,6 +2705,7 @@
   <div class="acima-editor">
   <Sheet
     titulo="Distribuição Semanal"
+    abrirCompleto
     onFechar={() => {
       mostrarGradeSemanal = false;
       if (modalMusculoRotina?.multiRotina) modalMusculoRotina = null;
