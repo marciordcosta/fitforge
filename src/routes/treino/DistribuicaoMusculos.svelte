@@ -613,6 +613,56 @@
     }
   }
 
+  type OrdemGrade = "series" | "alfabetica" | "grupo";
+  const CHAVE_ORDEM_GRADE = "fitforge_treino_ordem_grade";
+  const ROTULO_ORDEM_GRADE: Record<OrdemGrade, string> = { series: "Séries", alfabetica: "A-Z", grupo: "Grupo" };
+  const CICLO_ORDEM_GRADE: OrdemGrade[] = ["series", "alfabetica", "grupo"];
+
+  function lerOrdemGrade(): OrdemGrade {
+    try {
+      const v = localStorage.getItem(CHAVE_ORDEM_GRADE);
+      return v === "alfabetica" || v === "grupo" ? v : "series";
+    } catch {
+      return "series";
+    }
+  }
+
+  /** Como as linhas (músculos) da grade semanal se ordenam: por séries (Total), alfabética ou por grupo muscular. Preferência do aparelho. */
+  let ordemGrade = $state<OrdemGrade>(lerOrdemGrade());
+
+  function alternarOrdemGrade(): void {
+    ordemGrade = CICLO_ORDEM_GRADE[(CICLO_ORDEM_GRADE.indexOf(ordemGrade) + 1) % CICLO_ORDEM_GRADE.length];
+    try {
+      localStorage.setItem(CHAVE_ORDEM_GRADE, ordemGrade);
+    } catch {
+      // sem localStorage: só não persiste
+    }
+  }
+
+  /** Posição do músculo na ordem por grupo: 1) peito, ombro (anterior, lateral) e tríceps; 2) costas superiores,
+   * latíssimo, bíceps e ombro posterior; 3) quadríceps, posterior, glúteos, adutores e panturrilha; 4) abdômen. */
+  function posicaoGrupoMuscular(nome: string): number {
+    const n = nome.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const regras: [RegExp, number][] = [
+      [/peit/, 1.0],
+      [/(delt|ombro).*post/, 2.3],
+      [/(delt|ombro).*lat/, 1.2],
+      [/delt|ombro/, 1.1],
+      [/tric/, 1.3],
+      [/cost.*sup/, 2.0],
+      [/cost|lat/, 2.1],
+      [/bic/, 2.2],
+      [/quad/, 3.0],
+      [/isqu|poster/, 3.1],
+      [/glut/, 3.2],
+      [/adut/, 3.3],
+      [/pant|gemeo/, 3.4],
+      [/abd/, 4.0],
+    ];
+    for (const [re, pos] of regras) if (re.test(n)) return pos;
+    return 9;
+  }
+
   /** Grade semanal: uma coluna por dia (seg→dom), com a rotina daquele dia (ou descanso) e as séries por músculo.
    * Usa treinosEfetivos (rascunho ao vivo da rotina em edição, se houver) — sem isso, inserir um
    * exercício ou ajustar séries só refletia aqui depois de "Salvar". */
@@ -668,8 +718,12 @@
     const linhas = musculos
       .filter((m) => (totais.get(m.id) ?? 0) > 0)
       .filter((m) => filtroMusculosGrade === null || filtroMusculosGrade.has(m.id))
-      // Ordena pelo mesmo valor mostrado na coluna Total, não pelo bruto por dia (totais).
-      .sort((a, b) => (totaisColuna.get(b.id) ?? 0) - (totaisColuna.get(a.id) ?? 0))
+      // Por séries: mesmo valor mostrado na coluna Total (não o bruto por dia). Ou alfabética, ou por grupo muscular.
+      .sort((a, b) => {
+        if (ordemGrade === "alfabetica") return a.nome.localeCompare(b.nome, "pt-BR");
+        if (ordemGrade === "grupo") return posicaoGrupoMuscular(a.nome) - posicaoGrupoMuscular(b.nome) || a.nome.localeCompare(b.nome, "pt-BR");
+        return (totaisColuna.get(b.id) ?? 0) - (totaisColuna.get(a.id) ?? 0);
+      })
       .map((m) => ({
         musculo: m,
         // Total da semana pra esse músculo no campo escolhido pra coluna Total — mostrado E
@@ -2629,6 +2683,10 @@
   <button class="grade-voltar" onclick={() => (mostrarGradeSemanal = false)} aria-label="Voltar">{@render iconVoltar()}</button>
 {/snippet}
 
+{#snippet ordemGradeBtn()}
+  <button class="abc-toggle-btn" onclick={alternarOrdemGrade} aria-label="Ordenar os músculos da grade">{ROTULO_ORDEM_GRADE[ordemGrade]}</button>
+{/snippet}
+
 {#snippet alternarModoDetalhe()}
   <button
     class="abc-toggle-btn"
@@ -2652,6 +2710,7 @@
       if (modalMusculoRotina?.multiRotina) modalMusculoRotina = null;
     }}
     acaoTituloEsquerda={modalMusculoRotina?.multiRotina ? voltarGradeSemanal : undefined}
+    acaoTituloDireita={ordemGradeBtn}
   >
     <div class="grade-scroll">
       <table class="grade-tabela">
