@@ -554,10 +554,23 @@
   }
 
   /** Grade de onde o usuário saiu pra ajustar a rotina (clique numa série): ao fechar o editor ela reabre igual. */
-  let retornoGrade = $state<{ musculoIds: string[] | null; dia: number | null } | null>(null);
+  let retornoGrade = $state<{
+    musculoIds: string[] | null;
+    dia: number | null;
+    origem: string;
+    musculoModal: typeof modalMusculoRotina;
+  } | null>(null);
+  let retornoSaiu = false;
 
   function abrirRotinaDaGrade(treino: TreinoComExercicios, musculoId: string): void {
-    retornoGrade = { musculoIds: filtroMusculosGrade ? [...filtroMusculosGrade] : null, dia: diaDestacadoGrade };
+    // Vale também pra grade aberta de dentro do editor da rotina ou do modal do músculo: volta pra ela e pro que estava por baixo.
+    retornoGrade = {
+      musculoIds: filtroMusculosGrade ? [...filtroMusculosGrade] : null,
+      dia: diaDestacadoGrade,
+      origem: router.path,
+      musculoModal: modalMusculoRotina?.multiRotina ? modalMusculoRotina : null,
+    };
+    retornoSaiu = false;
     mostrarGradeSemanal = false;
     modalMusculoRotina = null;
     abrirEditorRotina(treino, musculoId, musculoId);
@@ -2107,18 +2120,27 @@
       // Voltar físico já passou pelo guard de rascunho sujo (registrarGuardaSaida) antes da URL
       // mudar de verdade — a essa altura é seguro só limpar o estado local do editor.
       if (modalEditorRotina) fecharEditorSemSalvar();
-      // Veio da grade semanal: reabre ela (só ao voltar pra tela da distribuição, não ao seguir pro detalhe de um exercício).
-      if (retornoGrade && /^\/treino\/distribuicao\/?$/.test(router.path)) {
-        const r = retornoGrade;
-        retornoGrade = null;
-        abrirGradeSemanal(r.musculoIds, r.dia);
-      }
       return;
     }
     const chave = `editor:${editorUrlTreino.id}`;
     if (urlAbertaChave === chave) return;
     urlAbertaChave = chave;
     definirModalEditor(editorUrlTreino);
+  });
+
+  /** Voltou pra tela de onde a grade foi aberta (depois de ajustar a rotina): reabre a grade e o que havia por baixo. */
+  $effect(() => {
+    const r = retornoGrade;
+    if (!r) return;
+    if (router.path !== r.origem) {
+      retornoSaiu = true;
+      return;
+    }
+    if (!retornoSaiu) return;
+    retornoGrade = null;
+    retornoSaiu = false;
+    if (r.musculoModal) modalMusculoRotina = r.musculoModal;
+    abrirGradeSemanal(r.musculoIds, r.dia);
   });
 
   /** Abre o anel da Distribuição Semanal direto — mesmo padrão do anel por rotina (bar clicável, sem menu).
