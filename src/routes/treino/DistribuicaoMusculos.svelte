@@ -556,6 +556,7 @@
     filtroMusculosGrade = musculoIds ? new Set(musculoIds) : null;
     diaDestacadoGrade = diaDestaque;
     modoEdicaoMetas = false;
+    metasRascunho = new Map();
     mostrarGradeSemanal = true;
   }
 
@@ -567,6 +568,19 @@
    * rotina — nada aqui trava a gravação se o saldo ficar negativo (o usuário só vê em vermelho). */
   let metasMusculo = $state<Map<string, { valor: number; tipo: CampoOrdenacaoSeries }>>(new Map());
   let modoEdicaoMetas = $state(false);
+  /** Ajustes feitos nesta edição, ainda NÃO salvos: só valem ao confirmar (✓) e somem ao descartar (✗). null = a
+   * meta desse treino+músculo foi removida no rascunho. */
+  let metasRascunho = $state<Map<string, { valor: number; tipo: CampoOrdenacaoSeries } | null>>(new Map());
+  let salvandoMetas = $state(false);
+  /** O que a grade enxerga: as metas salvas com o rascunho por cima. */
+  const metasGrade = $derived.by(() => {
+    const mapa = new Map(metasMusculo);
+    for (const [chave, v] of metasRascunho) {
+      if (v == null) mapa.delete(chave);
+      else mapa.set(chave, v);
+    }
+    return mapa;
+  });
   let editandoMeta = $state<{
     treinoId: string;
     musculo: Musculo;
@@ -583,7 +597,7 @@
    * está selecionada agora (unidades diferentes não se comparam) — usado tanto célula a célula
    * quanto pra somar a "meta total" da linha na grade. */
   function metaParaCampo(treinoId: string, musculoId: string, campo: CampoOrdenacaoSeries): number | undefined {
-    const metaObj = metasMusculo.get(chaveMeta(treinoId, musculoId));
+    const metaObj = metasGrade.get(chaveMeta(treinoId, musculoId));
     return metaObj && metaObj.tipo === campo ? metaObj.valor : undefined;
   }
 
@@ -619,7 +633,7 @@
    * com o que já foi feito. Uma meta salva antes numa coluna DIFERENTE de `campo` não é reusada
    * como valor inicial (unidades não batem). */
   function abrirEditarMeta(treinoId: string, musculo: Musculo, valorAtualSeries: number, campo: CampoOrdenacaoSeries): void {
-    const existente = metasMusculo.get(chaveMeta(treinoId, musculo.id));
+    const existente = metasGrade.get(chaveMeta(treinoId, musculo.id));
     editandoMeta = {
       treinoId,
       musculo,
@@ -640,21 +654,47 @@
     return opcoes;
   }
 
-  async function salvarMetaSelecionada(valorSelecionado: number | null): Promise<void> {
+  /** Escolher na roleta só atualiza o RASCUNHO: nada é gravado até confirmar (✓); descartar (✗) joga tudo fora. */
+  function salvarMetaSelecionada(valorSelecionado: number | null): void {
     if (!editandoMeta) return;
     const { treinoId, musculo, campo, valorAtualSeries } = editandoMeta;
     // Meta igual ao que já foi feito já está "batida" — limpa em vez de mostrar "6/6".
     const valor = valorSelecionado === valorAtualSeries ? null : valorSelecionado;
-    try {
-      await salvarMetaMusculo(treinoId, musculo.id, valor, campo);
-      const mapa = new Map(metasMusculo);
-      const chave = chaveMeta(treinoId, musculo.id);
-      if (valor == null) mapa.delete(chave);
-      else mapa.set(chave, { valor, tipo: campo });
-      metasMusculo = mapa;
-    } catch (e) {
-      alert("Erro ao salvar meta: " + (e as Error).message);
+    const mapa = new Map(metasRascunho);
+    mapa.set(chaveMeta(treinoId, musculo.id), valor == null ? null : { valor, tipo: campo });
+    metasRascunho = mapa;
+  }
+
+  /** ✓: grava no banco tudo que foi ajustado nesta edição e sai da edição. */
+  async function confirmarEdicaoMetas(): Promise<void> {
+    if (salvandoMetas) return;
+    if (!metasRascunho.size) {
+      modoEdicaoMetas = false;
+      return;
     }
+    salvandoMetas = true;
+    try {
+      const mapa = new Map(metasMusculo);
+      for (const [chave, v] of metasRascunho) {
+        const [treinoId, musculoId] = chave.split(":");
+        await salvarMetaMusculo(treinoId, musculoId, v?.valor ?? null, v?.tipo ?? "ponderado");
+        if (v == null) mapa.delete(chave);
+        else mapa.set(chave, v);
+      }
+      metasMusculo = mapa;
+      metasRascunho = new Map();
+      modoEdicaoMetas = false;
+    } catch (e) {
+      alert("Erro ao salvar ajustes: " + (e as Error).message);
+    } finally {
+      salvandoMetas = false;
+    }
+  }
+
+  /** ✗: descarta os ajustes desta edição (o que já estava salvo continua) e sai da edição. */
+  function descartarEdicaoMetas(): void {
+    metasRascunho = new Map();
+    modoEdicaoMetas = false;
   }
 
   /** Dia (na roleta) e o próprio treino cujo dia está sendo movido, dentro da grade semanal — OU
@@ -2701,6 +2741,12 @@
     <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
   </svg>
 {/snippet}
+{#snippet iconDescartar()}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+{/snippet}
 {#snippet iconConcluir()}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <polyline points="20 6 9 17 4 12" />
@@ -2736,13 +2782,18 @@
 {/snippet}
 
 {#snippet acaoDireitaGrade()}
-  <button
-    class="grade-editar-metas-btn"
-    onclick={() => (modoEdicaoMetas = !modoEdicaoMetas)}
-    aria-label={modoEdicaoMetas ? "Concluir edição de metas" : "Editar metas"}
-  >
-    {#if modoEdicaoMetas}{@render iconConcluir()}{:else}{@render iconEditarMeta()}{/if}
-  </button>
+  {#if modoEdicaoMetas}
+    <button class="grade-editar-metas-btn" onclick={descartarEdicaoMetas} disabled={salvandoMetas} aria-label="Descartar as mudanças">
+      {@render iconDescartar()}
+    </button>
+    <button class="grade-editar-metas-btn" onclick={confirmarEdicaoMetas} disabled={salvandoMetas} aria-label="Salvar as mudanças">
+      {@render iconConcluir()}
+    </button>
+  {:else}
+    <button class="grade-editar-metas-btn" onclick={() => (modoEdicaoMetas = true)} aria-label="Editar metas">
+      {@render iconEditarMeta()}
+    </button>
+  {/if}
 {/snippet}
 
 {#snippet alternarModoDetalhe()}
@@ -2764,6 +2815,8 @@
   <Sheet
     titulo="Distribuição Semanal"
     onFechar={() => {
+      metasRascunho = new Map();
+      modoEdicaoMetas = false;
       mostrarGradeSemanal = false;
       if (modalMusculoRotina?.multiRotina) modalMusculoRotina = null;
     }}
@@ -2826,7 +2879,7 @@
               <td class="grade-col-musculo">{abreviarMusculo(linha.musculo.nome)}</td>
               {#each linha.valores as valor, i (i)}
                 {@const treinoId = gradeSemanal.colunas[i].treinoId}
-                {@const ajuste = treinoId ? metasMusculo.has(chaveMeta(treinoId, linha.musculo.id)) : false}
+                {@const ajuste = treinoId ? metasGrade.has(chaveMeta(treinoId, linha.musculo.id)) : false}
                 {@const metaPond = treinoId ? metaParaCampo(treinoId, linha.musculo.id, "ponderado") : undefined}
                 {@const ponderadoAjustado = metaPond ?? valor.ponderado}
                 <!-- Em edição o dia mostra o valor PONDERADO (com o ajuste, se houver); fora dela, o total de séries. -->
