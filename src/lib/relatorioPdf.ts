@@ -227,7 +227,8 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
         const v = l.porSemana[d.column.index - 1];
         d.cell.styles.halign = "right";
         if (l.planejado > 0) {
-          const r = v / l.planejado;
+          // semana parcial: o esperado é proporcional aos dias que ela tem dentro do período
+          const r = v / (l.planejado * ((modelo.semanas[d.column.index - 1]?.dias ?? 7) / 7));
           d.cell.styles.fillColor = r >= 0.9 ? [220, 245, 227] : r >= 0.6 ? [254, 243, 199] : [254, 226, 226];
         }
       } else if (d.column.index > modelo.semanas.length) {
@@ -239,7 +240,13 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
   doc.setFontSize(7);
   doc.setTextColor(...COR.suave);
   garantir(5);
-  doc.text("Cores: verde = 90% ou mais do plano atual do músculo; amarelo = 60% a 90%; vermelho = abaixo de 60%.", M, y);
+  doc.text(
+    `Cores: verde = 90% ou mais do plano atual do músculo; amarelo = 60% a 90%; vermelho = abaixo de 60%.${
+      modelo.semanas.some((x) => x.dias < 7) ? " (Nd) = semana parcial, com N dias dentro do período; a Média pesa cada semana pelos seus dias e ignora semanas sem treino." : ""
+    }`,
+    M,
+    y,
+  );
   y += 6;
 
   // ---------------- rotinas atuais (o plano de hoje), pelos músculos que cada uma trabalha ----------------

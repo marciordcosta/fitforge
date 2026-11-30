@@ -159,7 +159,8 @@ export interface ModeloRelatorio {
   inicio: string;
   fim: string;
   geradoEm: string;
-  semanas: { chave: string; rotulo: string }[];
+  /** Colunas de semana. `dias` = quantos dias da semana (terça a segunda) caem dentro do período; menos de 7 = semana parcial. */
+  semanas: { chave: string; rotulo: string; dias: number }[];
   semanasComTreino: number;
   sessoes: { realizadas: number; planejadas: number };
   calorias: EntradaRelatorio["calorias"];
@@ -234,9 +235,12 @@ function rotuloSemana(chave: string): string {
 export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
   // ---- semanas do período (início = terça, mesma convenção do app) ----
   const semanasChaves: string[] = [];
+  /** Dias de cada semana (terça a segunda) que ficam DENTRO do período: as pontas costumam ser parciais. */
+  const diasNaSemana = new Map<string, number>();
   for (let d = e.inicio; d <= e.fim; d = somarDias(d, 1)) {
     const k = chaveSemana(parseISODate(d));
     if (!semanasChaves.includes(k)) semanasChaves.push(k);
+    diasNaSemana.set(k, (diasNaSemana.get(k) ?? 0) + 1);
   }
 
   const volumePorMusculoSemana = new Map<string, Map<string, number>>();
@@ -266,8 +270,17 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
   const primeira = comVolume.indexOf(true);
   const ultima = comVolume.lastIndexOf(true);
   const chavesColunas = primeira >= 0 ? semanasChaves.slice(primeira, ultima + 1) : semanasChaves;
-  const semanas = chavesColunas.map((chave) => ({ chave, rotulo: rotuloSemana(chave) }));
-  const divisor = Math.max(semanasComTreino, 1);
+  const semanas = chavesColunas.map((chave) => {
+    const dias = diasNaSemana.get(chave) ?? 7;
+    return { chave, rotulo: dias < 7 ? `${rotuloSemana(chave)} (${dias}d)` : rotuloSemana(chave), dias };
+  });
+  // Semanas equivalentes: só as semanas COM treino entram (semana parada fica de fora), e cada uma pesa pelos
+  // dias que tem dentro do período (uma semana com 1 dia no período vale 1/7). Assim uma ponta parcial não
+  // infla o divisor: 38 séries ponderadas em 4 semanas equivalentes = 9,5 por semana.
+  const divisor = Math.max(
+    Array.from(semanasComVolume).reduce((acc, k) => acc + (diasNaSemana.get(k) ?? 7) / 7, 0),
+    1 / 7,
+  );
 
   const nomeMusculo = new Map(e.musculos.map((m) => [m.id, m.nome]));
 
@@ -434,7 +447,9 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
 
     // volume da semana x janela do próprio músculo
     if (l.classe === "insuficiente") {
-      if (foco) {
+      if (foco && st === "subindo") {
+        itens.push({ p: 2, curto: `abaixo da janela (${fmt1(l.mediaSemanal)} contra ${faixaTxt}), mas progredindo: manter e acompanhar. Subir séries só se estagnar.` });
+      } else if (foco) {
         itens.push({ p: 5, curto: `abaixo da janela (${fmt1(l.mediaSemanal)} contra ${faixaTxt}) num músculo de foco: aumentar séries até a janela, em 2 dias.` });
       } else if (st && st !== "subindo" && st !== "analise") {
         itens.push({ p: 3, curto: `abaixo da janela (${fmt1(l.mediaSemanal)} contra ${faixaTxt}) e ${st === "estavel" ? "estagnado" : "regredindo"}: aumentar séries até a janela.` });
@@ -451,9 +466,9 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
             itens.push({ p: 2 + bump, curto: `estagnado perto do topo da janela (${fmt1(l.mediaSemanal)} de ${faixaTxt}): em vez de subir séries, variar exercício ou intensidade.` });
           } else if (maxDia > LIMITE_DIA_ATENCAO) {
             // há espaço na janela, mas um dia já está cheio: as séries novas vão pra outro dia
-            itens.push({ p: 3 + bump, curto: `estagnado dentro da janela (${faixaTxt}): há espaço pra +2 séries por semana, mas um dia já tem ${maxDia}; colocar as séries novas em outro dia e reavaliar em 3 a 4 semanas.` });
+            itens.push({ p: 3 + bump, curto: `estagnado dentro da janela (${faixaTxt}): antes de subir séries, checar intensidade (perto da falha), execução e recuperação. Se estiver tudo certo, há espaço pra +2 séries por semana, mas um dia já tem ${maxDia}: colocar as novas em outro dia e reavaliar em 3 a 4 semanas.` });
           } else {
-            itens.push({ p: 3 + bump, curto: `estagnado dentro da janela (${faixaTxt}): testar +2 séries por semana (fracionadas) e reavaliar em 3 a 4 semanas.` });
+            itens.push({ p: 3 + bump, curto: `estagnado dentro da janela (${faixaTxt}): antes de subir séries, checar intensidade (perto da falha), execução e recuperação. Se estiver tudo certo, testar +2 séries por semana (fracionadas) e reavaliar em 3 a 4 semanas.` });
           }
         } else if (st === "caindo") {
           itens.push({ p: 4 + bump, curto: `regredindo dentro da janela: checar recuperação (sono, calorias, descanso entre séries); reduzir 2 séries antes de trocar exercício${emQueda.length ? `. O que mais caiu: ${emQueda[0].nome}` : ""}.` });
@@ -607,7 +622,7 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
     geradoEm: e.geradoEm,
     semanas,
     semanasComTreino,
-    sessoes: { realizadas: e.sessoes.realizadas, planejadas: Math.round(e.sessoes.planejadasPorSemana * semanas.length) },
+    sessoes: { realizadas: e.sessoes.realizadas, planejadas: Math.round(e.sessoes.planejadasPorSemana * (semanas.reduce((a, x) => a + x.dias, 0) / 7)) },
     calorias: e.calorias,
     peso: {
       inicio: pInicio != null ? r1(pInicio) : null,
