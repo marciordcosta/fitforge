@@ -25,6 +25,16 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // Peças pesadas e raras (leitor de código de barras e gerador de PDF) saem da pré-carga: o app instala e
+        // atualiza bem mais leve, e elas ficam em cache só depois do primeiro uso (nomes com hash = imutáveis).
+        globIgnores: ['**/DietaScanear-*.js', '**/jspdf*.js', '**/html2canvas*.js', '**/purify*.js', '**/index.es-*.js', '**/relatorio*.js'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }: { url: URL }) => /\/assets\/(DietaScanear|jspdf|html2canvas|purify|index\.es|relatorio)[^/]*\.js$/.test(url.pathname),
+            handler: 'CacheFirst' as const,
+            options: { cacheName: 'chunks-sob-demanda', expiration: { maxEntries: 20 } },
+          },
+        ],
       },
     }),
   ],
