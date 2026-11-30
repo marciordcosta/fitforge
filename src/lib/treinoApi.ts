@@ -587,8 +587,13 @@ async function getHistoricoExercicioImpl(exercicioId: string, antesDe?: string):
     if ((pagina?.length ?? 0) < 1000) break;
   }
 
+  return agruparPontosPorDia(data ?? []);
+}
+
+/** Linhas de série (já em ordem de data) -> um ponto por dia (maior peso, melhor 1RM, volume). */
+function agruparPontosPorDia(linhas: { data: string; peso: number | null; repeticoes: number | null }[]): HistoricoPonto[] {
   const porData = new Map<string, { peso: number; repeticoes: number }[]>();
-  for (const r of data ?? []) {
+  for (const r of linhas) {
     if (r.peso == null) continue;
     const lista = porData.get(r.data) ?? [];
     lista.push({ peso: Number(r.peso), repeticoes: Number(r.repeticoes ?? 0) });
@@ -608,6 +613,62 @@ async function getHistoricoExercicioImpl(exercicioId: string, antesDe?: string):
       volumeTotal += vol;
     }
     return { data, maiorPeso, melhor1rm, melhorVolumeSerie, volumeTotal, numSeries: sets.length };
+  });
+}
+
+/** Histórico (pontos por dia) e marcadores de VÁRIOS exercícios de uma vez: poucas consultas em vez de duas por
+ * exercício, com a primeira página trazendo o total e as demais saindo em paralelo. Fica no cache persistente
+ * (abre na hora e revalida em segundo plano); objetos simples, não Map, pra o cache comparar o conteúdo. */
+export async function getHistoricoEMarcadoresLote(
+  exercicioIds: string[],
+): Promise<{ historico: Record<string, HistoricoPonto[]>; marcadores: Record<string, MarcadorExercicio[]> }> {
+  const ids = [...new Set(exercicioIds)].sort();
+  if (!ids.length) return { historico: {}, marcadores: {} };
+  return comCache(`treino:historicoLote:${ids.join(",")}`, async () => {
+    type Linha = { exercicio_id: string; data: string; peso: number | null; repeticoes: number | null };
+    const TAM = 1000;
+    const pagina = (de: number, primeira: boolean) =>
+      supabase
+        .from("treino_registros")
+        .select("exercicio_id, data, peso, repeticoes", primeira ? { count: "exact" } : undefined)
+        .in("exercicio_id", ids)
+        .not("peso", "is", null)
+        .order("data", { ascending: true })
+        .order("id", { ascending: true })
+        .range(de, de + TAM - 1);
+
+    const [primeira, marcadoresRes] = await Promise.all([
+      pagina(0, true),
+      supabase.from("treino_marcadores").select("exercicio_id, data, observacao, tipo").in("exercicio_id", ids).order("data", { ascending: true }),
+    ]);
+    if (primeira.error) throw primeira.error;
+    if (marcadoresRes.error) throw marcadoresRes.error;
+    const linhas: Linha[] = [...((primeira.data ?? []) as Linha[])];
+    const total = primeira.count ?? linhas.length;
+    const restantes: number[] = [];
+    for (let de = TAM; de < total; de += TAM) restantes.push(de);
+    const outras = await Promise.all(restantes.map((de) => pagina(de, false)));
+    for (const o of outras) {
+      if (o.error) throw o.error;
+      linhas.push(...((o.data ?? []) as Linha[]));
+    }
+
+    const porExercicio = new Map<string, Linha[]>();
+    for (const l of linhas) {
+      const lista = porExercicio.get(l.exercicio_id) ?? [];
+      lista.push(l);
+      porExercicio.set(l.exercicio_id, lista);
+    }
+    const historico: Record<string, HistoricoPonto[]> = {};
+    const marcadores: Record<string, MarcadorExercicio[]> = {};
+    for (const id of ids) {
+      historico[id] = agruparPontosPorDia(porExercicio.get(id) ?? []);
+      marcadores[id] = [];
+    }
+    for (const m of (marcadoresRes.data ?? []) as (MarcadorExercicio & { exercicio_id: string })[]) {
+      marcadores[m.exercicio_id]?.push({ data: m.data, observacao: m.observacao, tipo: m.tipo });
+    }
+    return { historico, marcadores };
   });
 }
 

@@ -4,6 +4,7 @@
   import { levantarRelatorio } from "../../lib/relatorioTreinoDados";
   import CarregandoBloco from "../../components/CarregandoBloco.svelte";
   import { untrack } from "svelte";
+  import { cacheInvalidacao } from "../../lib/offline/cache.svelte";
   import { navigate, voltar, router } from "../../lib/router.svelte";
   import { toISODate, parseISODate, somarDias, hojeISO } from "../../lib/dates";
   import { pontosParaTendencia, variacaoExercicio, classificarTendencia } from "../../lib/tendenciaExercicio";
@@ -34,7 +35,7 @@
     getVolumeRealizadoBruto,
     getUltimoRegistro,
     getHistoricoExercicio,
-    listMarcadoresExercicio,
+    getHistoricoEMarcadoresLote,
     salvarExerciciosRotina,
     trocarExercicioTreinoExercicio,
     adicionarTreinoExercicio,
@@ -103,27 +104,26 @@
     for (const t of treinosCarregados) {
       for (const ex of t.exercicios) ids.add(ex.exercicio_id);
     }
-    const lista = Array.from(ids);
-    const TAMANHO_LOTE = 4;
     try {
-      for (let i = 0; i < lista.length; i += TAMANHO_LOTE) {
-        const lote = lista.slice(i, i + TAMANHO_LOTE);
-        const resultados = await Promise.all(
-          lote.map(async (id) => [id, await getHistoricoExercicio(id), await listMarcadoresExercicio(id)] as const),
-        );
-        const mapa = new Map(historicoPorExercicio);
-        const mapaMarcadores = new Map(marcadoresPorExercicio);
-        for (const [id, pontos, marcadores] of resultados) {
-          mapa.set(id, pontos);
-          mapaMarcadores.set(id, marcadores);
-        }
-        historicoPorExercicio = mapa;
-        marcadoresPorExercicio = mapaMarcadores;
-      }
+      // Poucas consultas (em lote, com cache persistente) em vez de duas por exercício.
+      const { historico, marcadores } = await getHistoricoEMarcadoresLote([...ids]);
+      historicoPorExercicio = new Map(Object.entries(historico));
+      marcadoresPorExercicio = new Map(Object.entries(marcadores));
     } finally {
       historicoPronto = true;
     }
   }
+
+  // O cache em lote revalida em segundo plano: se o conteúdo mudou, recalcula com o dado novo.
+  let versaoTreinoVista = cacheInvalidacao.versao("treino");
+  $effect(() => {
+    const v = cacheInvalidacao.versao("treino");
+    if (v === versaoTreinoVista) return;
+    versaoTreinoVista = v;
+    untrack(() => {
+      if (treinos.length) void carregarHistoricoTodos(treinos);
+    });
+  });
 
   /** Quantas sessões (dias distintos de treino_registros) cada rotina teve DEPOIS do último reset
    * manual da contagem — "registros" no rodapé do card. Não zera sozinho ao editar a rotina; só
