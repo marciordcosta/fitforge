@@ -40,8 +40,6 @@
     adicionarTreinoExercicio,
     removerTreinoExercicio,
     renameTreino,
-    listMetasMusculo,
-    limparMetasMusculoRotina,
     getRegistrosPorTreinoDesde,
     getParametrosDistribuicao,
     fatorPerformanceGradual,
@@ -159,15 +157,13 @@
   }
 
   async function carregarBase() {
-    const [musculosCarregados, treinosCarregados, metasCarregadas, parametros] = await Promise.all([
+    const [musculosCarregados, treinosCarregados, parametros] = await Promise.all([
       listMusculos(),
       listTreinos(),
-      listMetasMusculo(),
       getParametrosDistribuicao(),
     ]);
     musculos = musculosCarregados;
     treinos = ordenarPorDia(treinosCarregados);
-    metasMusculo = new Map(metasCarregadas.map((m) => [chaveMeta(m.treino_id, m.musculo_id), { valor: m.meta_series, tipo: m.meta_tipo }]));
     parametrosDistribuicao = parametros;
     void carregarHistoricoTodos(treinosCarregados);
     void carregarRegistrosPorTreino(treinosCarregados);
@@ -565,55 +561,6 @@
     mostrarGradeSemanal = false;
     modalMusculoRotina = null;
     abrirEditorRotina(treino, musculoId, musculoId);
-  }
-
-  /** Meta manual de séries por músculo dentro de uma rotina (opcional, célula a célula na grade
-   * "Distribuição na Semana"), chave `${treinoId}:${musculoId}`. Guarda também em qual coluna
-   * (Total/Pond./Acum.) foi definida — "atual/meta" só aparece quando essa coluna está
-   * selecionada, pra não misturar unidades (ex: meta "7.5" ponderada não é "7.5" séries totais).
-   * Puramente informativa: some na grade como "atual/meta" e vira o saldo mostrado na edição de
-   * rotina — nada aqui trava a gravação se o saldo ficar negativo (o usuário só vê em vermelho). */
-  let metasMusculo = $state<Map<string, { valor: number; tipo: CampoOrdenacaoSeries }>>(new Map());
-  /** O que a grade enxerga: as metas já salvas (os ajustes agora são feitos dentro da rotina). */
-  const metasGrade = $derived(metasMusculo);
-
-  function chaveMeta(treinoId: string, musculoId: string): string {
-    return `${treinoId}:${musculoId}`;
-  }
-
-  /** Meta salva pra esse treino+músculo, só se tiver sido definida na mesma coluna `campo` que
-   * está selecionada agora (unidades diferentes não se comparam) — usado tanto célula a célula
-   * quanto pra somar a "meta total" da linha na grade. */
-  function metaParaCampo(treinoId: string, musculoId: string, campo: CampoOrdenacaoSeries): number | undefined {
-    const metaObj = metasGrade.get(chaveMeta(treinoId, musculoId));
-    return metaObj && metaObj.tipo === campo ? metaObj.valor : undefined;
-  }
-
-  /** Soma quanto falta pra bater cada meta manual definida pra essa rotina (qualquer músculo,
-   * qualquer coluna) — só conta o que ainda falta (meta acima do atual), não o que já passou.
-   * Usado pro balãozinho de notificação no card da rotina (fechada), avisando que tem ajuste
-   * pendente sem precisar abrir pra conferir músculo a músculo. */
-  function totalAjustePendente(treino: TreinoComExercicios): number {
-    const prefixo = `${treino.id}:`;
-    const chaves = [...metasMusculo.keys()].filter((k) => k.startsWith(prefixo));
-    if (!chaves.length) return 0;
-    const mapaBruto = contarSeriesPorMusculo(treino);
-    const mapaPonderado = contarSeriesPorMusculoPonderado(treino);
-    const mapaPartes = contarSeriesPorFaixaDePosicao(treino);
-    const mapaGradual = contarPesoGradualPorMusculo(treino);
-    let total = 0;
-    for (const chave of chaves) {
-      const musculoId = chave.slice(prefixo.length);
-      const meta = metasMusculo.get(chave)!;
-      const atual =
-        meta.tipo === "total"
-          ? (mapaBruto.get(musculoId) ?? 0)
-          : meta.tipo === "acumulado"
-            ? valorAcumulado({ partes: mapaPartes.get(musculoId) ?? partesVazias(), pesoGradual: mapaGradual.get(musculoId) })
-            : (mapaPonderado.get(musculoId) ?? 0);
-      total += Math.max(0, meta.valor - atual);
-    }
-    return total;
   }
 
   /** Dia (na roleta) e o próprio treino cujo dia está sendo movido, dentro da grade semanal — OU
@@ -1841,7 +1788,6 @@
     const posicaoGradual = contarPesoGradualPorMusculo(modalEditorRotina);
     const resultado: {
       musculo: Musculo;
-      meta: { valor: number; tipo: CampoOrdenacaoSeries } | null;
       atual: number;
       ponderado: number;
       acumulado: number;
@@ -1851,13 +1797,11 @@
     }[] = [];
     for (const m of musculos) {
       const valorAtual = atual.get(m.id) ?? 0;
-      const meta = metasMusculo.get(chaveMeta(modalEditorRotina.id, m.id)) ?? null;
-      if (valorAtual <= 0 && meta == null) continue;
+      if (valorAtual <= 0) continue;
       const partes = posicao.get(m.id) ?? partesVazias();
       const pesoGradual = posicaoGradual.get(m.id) ?? 0;
       resultado.push({
         musculo: m,
-        meta,
         atual: valorAtual,
         ponderado: ponderado.get(m.id) ?? 0,
         acumulado: valorAcumulado({ partes, pesoGradual }),
@@ -1991,15 +1935,6 @@
       if (modalEditorRotina.dia_semana !== diaSemanaOriginalEditor) {
         await renameTreino(treinoId, modalEditorRotina.nome_treino, modalEditorRotina.dia_semana ?? null);
       }
-      // A meta é um alvo pra guiar o ajuste — uma vez salvo o resultado, ela deixa de fazer
-      // sentido e some, até o usuário definir um novo alvo na grade.
-      await limparMetasMusculoRotina(treinoId);
-      const prefixo = `${treinoId}:`;
-      const mapaMetas = new Map(metasMusculo);
-      for (const chave of mapaMetas.keys()) {
-        if (chave.startsWith(prefixo)) mapaMetas.delete(chave);
-      }
-      metasMusculo = mapaMetas;
       const atualizado = await getTreino(treinoId);
       if (atualizado) treinos = treinos.map((t) => (t.id === treinoId ? atualizado : t));
       void carregarRegistrosPorTreino(treinos);
@@ -2338,14 +2273,6 @@
   acumulado: number,
   ordenandoPor: CampoOrdenacaoSeries | null,
   aoTocar: (campo: CampoOrdenacaoSeries) => void,
-  /** Só usado no editor de rotina: a meta manual vai junto do valor da coluna em que foi
-   * definida ("atual/meta" no lugar do valor sozinho, em vez de uma linha à parte embaixo do
-   * nome) — metaCampo diz qual das 3 caixas recebe esse tratamento (a mesma em que a meta foi
-   * salva; nas outras 2, mostra o valor normal). O número atual sempre em branco/negrito (igual
-   * caixa-serie-ativa); o "/meta" sempre em cor neutra sem negrito — por isso ficam em spans
-   * separados, não um texto só. */
-  metaValor: number | null = null,
-  metaCampo: CampoOrdenacaoSeries | null = null,
 )}
   {@const valoresPorCampo: Record<CampoOrdenacaoSeries, number> = { total: bruto, ponderado, acumulado }}
   <div class="caixas-series">
@@ -2353,9 +2280,6 @@
       <button type="button" class="caixa-serie" onclick={(e) => { e.stopPropagation(); aoTocar(campo); }}>
         <span class="caixa-serie-valor" class:caixa-serie-ativa={ordenandoPor === campo}
         >{formatValor(valoresPorCampo[campo])}</span>
-        {#if metaCampo === campo && metaValor != null}
-          <span class="caixa-serie-meta">/{formatValor(metaValor)}</span>
-        {/if}
       </button>
     {/each}
   </div>
@@ -2454,7 +2378,6 @@
 
         {#each distribuicaoPorTreino as { treino, lista } (treino.id)}
           {@const ordemTreino = ordemSemanal}
-          {@const ajustePendente = totalAjustePendente(treino)}
           {@const listaExibida = ordenarPorCampo(lista, ordemTreino)}
           {@const expandido = treinosExpandidos.has(treino.id)}
           <div class="rotina-card">
@@ -2473,10 +2396,6 @@
             >
               <span class="rotina-nome-linha">
                 <h2 class="rotina-nome">{treino.nome_treino}</h2>
-                {#if ajustePendente > 0}
-                  <span class="rotina-ajuste-badge" aria-label={`${formatValor(ajustePendente)} séries por ajustar`}
-                  >{formatValor(ajustePendente)}</span>
-                {/if}
               </span>
               {#if treino.dia_semana != null}
                 <span class="dia-tag">{DIAS_SEMANA_ABREV[treino.dia_semana]}</span>
@@ -2495,7 +2414,6 @@
                   {#each listaExibida as linha (linha.chave)}
                     {@const grupoChave = `${treino.id}:${linha.chave}`}
                     {@const aberto = linha.subItens != null && gruposExpandidos.has(grupoChave)}
-                    {@const metaLinha = linha.musculo ? (metasMusculo.get(chaveMeta(treino.id, linha.musculo.id)) ?? null) : null}
                     <div class="item">
                       {#if linha.subItens}
                         <button class="nome-btn nome-grupo" onclick={() => alternarGrupo(grupoChave)}>
@@ -2506,15 +2424,14 @@
                         {@render nomeComTendencia(linha.nome, linha.musculo ? tendenciaMusculoRotina(treino, linha.musculo.id) : null, () => linha.musculo && abrirExerciciosDaRotina(treino, linha.musculo))}
                       {/if}
                       {@render barraFadiga(linha.partes, linha.valor)}
-                      {@render caixasSeries(linha.bruto, linha.valor, valorAcumulado(linha), ordemTreino, (campo) => (ordemSemanal = campo), metaLinha?.valor ?? null, metaLinha?.tipo ?? null)}
+                      {@render caixasSeries(linha.bruto, linha.valor, valorAcumulado(linha), ordemTreino, (campo) => (ordemSemanal = campo))}
                     </div>
                     {#if aberto && linha.subItens}
                       {#each linha.subItens as sub (sub.musculo.id)}
-                        {@const metaSub = metasMusculo.get(chaveMeta(treino.id, sub.musculo.id)) ?? null}
                         <div class="item item-sub">
                           {@render nomeComTendencia(sub.musculo.nome, tendenciaMusculoRotina(treino, sub.musculo.id), () => abrirExerciciosDaRotina(treino, sub.musculo))}
                           {@render barraFadiga(sub.partes, sub.valor)}
-                          {@render caixasSeries(sub.bruto, sub.valor, valorAcumulado(sub), ordemTreino, (campo) => (ordemSemanal = campo), metaSub?.valor ?? null, metaSub?.tipo ?? null)}
+                          {@render caixasSeries(sub.bruto, sub.valor, valorAcumulado(sub), ordemTreino, (campo) => (ordemSemanal = campo))}
                         </div>
                       {/each}
                     {/if}
@@ -2713,7 +2630,6 @@
     }}
     acaoTituloEsquerda={modalMusculoRotina?.multiRotina ? voltarGradeSemanal : undefined}
   >
-    <p class="grade-legenda">Dias: séries totais · Total: ponderado (* = com ajuste) · toque numa série para ajustar a rotina</p>
     <div class="grade-scroll">
       <table class="grade-tabela">
         <colgroup>
@@ -2745,23 +2661,10 @@
         </thead>
         <tbody>
           {#each gradeSemanal.linhas as linha (linha.musculo.id)}
-            {@const temAjustePond = linha.valores.some((v, i) => {
-              const treinoId = gradeSemanal.colunas[i].treinoId;
-              return treinoId != null && metaParaCampo(treinoId, linha.musculo.id, "ponderado") != null;
-            })}
-            <!-- Total da semana = o total ponderado das rotinas + a diferença de cada ajuste (ajuste - ponderado do dia):
-                 muda sozinho conforme os dias são ajustados em ponderadas. -->
-            {@const totalAjustado = linha.valores.reduce((acc, v, i) => {
-              const treinoId = gradeSemanal.colunas[i].treinoId;
-              const metaDia = treinoId ? metaParaCampo(treinoId, linha.musculo.id, "ponderado") : undefined;
-              return acc + (metaDia != null ? metaDia - v.ponderado : 0);
-            }, linha.totalColuna)}
             <tr>
               <td class="grade-col-musculo">{abreviarMusculo(linha.musculo.nome)}</td>
               {#each linha.valores as valor, i (i)}
                 {@const treinoId = gradeSemanal.colunas[i].treinoId}
-                {@const ajuste = treinoId ? metasGrade.has(chaveMeta(treinoId, linha.musculo.id)) : false}
-                {@const metaPond = treinoId ? metaParaCampo(treinoId, linha.musculo.id, "ponderado") : undefined}
                 {@const valorCor = valor}
                 {@const texto = formatValor(valor.bruto)}
                 <td class="grade-valor">
@@ -2773,19 +2676,16 @@
                         const treino = treinos.find((t) => t.id === treinoId);
                         if (treino) abrirRotinaDaGrade(treino, linha.musculo.id);
                       }}
-                    >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</button>
+                    >{texto}</button>
                   {:else if valor.bruto > 0}
                     <span class="grade-valor-caixa" style={estiloCaixaCor(corSessao(valorCor, linha.valores, i, linha.musculo))}
-                    >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</span>
-                  {:else if ajuste}
-                    <span class="grade-valor-caixa grade-valor-vazio" style={estiloCaixaVolume(0, linha.musculo)}
-                    >0<span class="grade-meta-sub">*</span></span>
+                    >{texto}</span>
                   {/if}
                 </td>
               {/each}
               <td class="grade-valor grade-col-total">
-                <span class="grade-valor-caixa grade-valor-total" style={estiloCaixaVolume(totalAjustado, linha.musculo)}
-                >{formatValor(totalAjustado)}{#if temAjustePond}<span class="grade-meta-sub">*</span>{/if}</span>
+                <span class="grade-valor-caixa grade-valor-total" style={estiloCaixaVolume(linha.totalColuna, linha.musculo)}
+                >{formatValor(linha.totalColuna)}</span>
               </td>
             </tr>
           {/each}
@@ -3248,7 +3148,6 @@
         {@render cabecalhoCaixas(ordemSemanal, (campo) => (ordemSemanal = campo))}
         <div class="editor-musculos-lista">
           {#each metasEditor as item (item.musculo.id)}
-            {@const metaCampo = item.meta?.tipo ?? null}
             {@const tendMusculo = tendenciaMusculoEditor(item.musculo.id)}
             {@const classeVolumeItem = classificarVolumeSemanal(arredondarValor(item.atual), janelaDoMusculo(item.musculo))}
             {@const alertaItem = alertaVolumeTendencia(classeVolumeItem, tendMusculo)}
@@ -3298,7 +3197,7 @@
                 </span>
               </button>
               {@render barraFadiga(item.partes, item.partes.a + item.partes.b + item.partes.c)}
-              {@render caixasSeries(item.atual, item.ponderado, item.acumulado, ordemSemanal, (campo) => (ordemSemanal = campo), item.meta?.valor ?? null, metaCampo)}
+              {@render caixasSeries(item.atual, item.ponderado, item.acumulado, ordemSemanal, (campo) => (ordemSemanal = campo))}
             </div>
           {/each}
         </div>
@@ -3508,21 +3407,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .rotina-ajuste-badge {
-    flex-shrink: 0;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 999px;
-    background: var(--color-danger);
-    color: #fff;
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1;
   }
   .chevron-rotina {
     flex-shrink: 0;
@@ -3767,16 +3651,6 @@
   }
   /* "/meta" ao lado do valor atual — sem peso próprio (o negrito é sempre do valor atual), só
      ganha o mesmo peso quando a meta é batida exatamente (valor-subindo). */
-  .caixa-serie-meta {
-    font-size: 11px;
-    font-weight: 400;
-    color: var(--surface-muted);
-    white-space: nowrap;
-  }
-  .caixa-serie-meta.valor-subindo {
-    color: var(--surface-fg);
-    font-weight: 700;
-  }
   .muted {
     color: var(--surface-muted);
   }
@@ -3996,11 +3870,6 @@
   .grade-valor-total {
     font-weight: 700;
   }
-  .grade-legenda {
-    margin: 0 0 var(--space-2);
-    font-size: var(--font-size-sm);
-    color: var(--surface-muted);
-  }
   .grade-valor-caixa {
     display: inline-flex;
     align-items: center;
@@ -4016,15 +3885,6 @@
     border: none;
     font-family: inherit;
     cursor: pointer;
-  }
-  .grade-meta-sub {
-    font-size: 9px;
-    font-weight: 400;
-    opacity: 0.75;
-    margin-left: 1px;
-  }
-  .grade-valor-vazio {
-    opacity: 0.7;
   }
   .grade-tabela tbody tr:not(:last-child) td {
     border-bottom: 1px solid var(--surface-border);
