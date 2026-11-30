@@ -617,7 +617,8 @@
    * exercício ou ajustar séries só refletia aqui depois de "Salvar". */
   const gradeSemanal = $derived.by(() => {
     const treinosParaGrade = treinosEfetivos;
-    const colunas = ORDEM_DIAS.map((dia) => {
+    // Na grade a semana começa no domingo.
+    const colunas = [0, 1, 2, 3, 4, 5, 6].map((dia) => {
       const treino = treinosParaGrade.find((t) => t.dia_semana === dia) ?? null;
       return {
         dia,
