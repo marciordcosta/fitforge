@@ -26,6 +26,7 @@
   } from "../../lib/treinoApi";
   import { partesFadigaSemanal, partesParaSegmentos, CORES_FAIXA } from "../../lib/fadiga";
   import { cacheInvalidacao } from "../../lib/offline/cache.svelte";
+  import { lerDiaInicialSemana } from "../../lib/treinoProgressaoPrefs";
   import { aguardarCarga } from "../../lib/prontidao.svelte";
 
   let treinos = $state<TreinoComExercicios[]>([]);
@@ -153,14 +154,14 @@
     loading = true;
     erroCarregar = null;
     try {
-      // Os parâmetros vêm antes: o dia inicial da semana define o período dos contadores.
-      const parametros = await getParametrosDistribuicao();
-      const inicioSemanaISO = inicioSemanaTreinoISO(parametros.diaInicialSemana);
-      const [treinosCarregados, musculosCarregados, registros, volumeRealizado, overridesSemana] = await Promise.all([
+      // O dia inicial da semana vem do espelho local (síncrono), então tudo busca em paralelo.
+      const inicioSemanaISO = inicioSemanaTreinoISO(lerDiaInicialSemana());
+      const [treinosCarregados, musculosCarregados, registros, volumeRealizado, parametros, overridesSemana] = await Promise.all([
         listTreinos(),
         listMusculos(),
         getRegistrosPorTreinoPeriodo(inicioSemanaISO, hojeISO()),
         getVolumeRealizadoBruto(inicioSemanaISO, hojeISO()),
+        getParametrosDistribuicao(),
         listOverrideSemana(segundaDaSemana(hojeISO())),
       ]);
       musculos = musculosCarregados;

@@ -90,3 +90,26 @@ export function gravarJanelaProgressaoSemanas(semanas: number): void {
     // sem localStorage: a preferência só não persiste
   }
 }
+
+const CHAVE_DIA_INICIAL = "fitforge_treino_dia_inicial_semana";
+
+/** Dia inicial da semana de treino (0 = domingo ... 6 = sábado): espelho local do valor do banco, pra tela inicial
+ * calcular o período dos contadores sem esperar a rede. Padrão: domingo. */
+export function lerDiaInicialSemana(): number {
+  try {
+    const raw = localStorage.getItem(CHAVE_DIA_INICIAL);
+    if (raw == null) return 0;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 0 && n <= 6 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function gravarDiaInicialSemana(dia: number): void {
+  try {
+    localStorage.setItem(CHAVE_DIA_INICIAL, String(Math.min(6, Math.max(0, Math.floor(dia) || 0))));
+  } catch {
+    // sem localStorage: só não persiste
+  }
+}

@@ -5,6 +5,8 @@ import {
   gravarPausaReiniciarSemanas,
   lerJanelaProgressaoSemanas,
   gravarJanelaProgressaoSemanas,
+  lerDiaInicialSemana,
+  gravarDiaInicialSemana,
 } from "./treinoProgressaoPrefs";
 import { supabase } from "./supabase";
 import { auth } from "./auth.svelte";
@@ -2022,6 +2024,7 @@ export async function getParametrosDistribuicao(): Promise<ParametrosDistribuica
     fadigaAtiva: lerFadigaAtiva(),
     pausaReiniciarSemanas: lerPausaReiniciarSemanas(),
     janelaProgressaoSemanas: lerJanelaProgressaoSemanas(),
+    diaInicialSemana: lerDiaInicialSemana(),
   };
 }
 
@@ -2049,6 +2052,7 @@ async function getParametrosDistribuicaoBase(): Promise<ParametrosDistribuicao> 
       const local = lerJanelaProgressaoSemanas();
       if (local > 0) pendentes.janela_progressao_semanas = local;
     } else gravarJanelaProgressaoSemanas(data.janela_progressao_semanas);
+    if (data.dia_inicial_semana != null) gravarDiaInicialSemana(data.dia_inicial_semana);
     if (Object.keys(pendentes).length) {
       void supabase.from("treino_parametros").update(pendentes).eq("user_id", uid());
     }
@@ -2061,7 +2065,7 @@ async function getParametrosDistribuicaoBase(): Promise<ParametrosDistribuicao> 
       fadigaAtiva: data.fadiga_ativa ?? lerFadigaAtiva(),
       pausaReiniciarSemanas: data.pausa_reiniciar_semanas ?? lerPausaReiniciarSemanas(),
       janelaProgressaoSemanas: data.janela_progressao_semanas ?? lerJanelaProgressaoSemanas(),
-      diaInicialSemana: data.dia_inicial_semana ?? 0,
+      diaInicialSemana: data.dia_inicial_semana ?? lerDiaInicialSemana(),
       fadigaFasesCorteA: data.fadiga_fases_corte_a,
       fadigaFasesCorteB: data.fadiga_fases_corte_b,
       fadigaGradualC: data.fadiga_gradual_c,
@@ -2108,6 +2112,7 @@ export async function salvarParametrosDistribuicao(p: ParametrosDistribuicao): P
   gravarFadigaAtiva(p.fadigaAtiva);
   gravarPausaReiniciarSemanas(p.pausaReiniciarSemanas);
   gravarJanelaProgressaoSemanas(p.janelaProgressaoSemanas);
+  gravarDiaInicialSemana(p.diaInicialSemana);
   // Só essa chave muda de verdade aqui -- invalidarNamespace("treino") apagaria também
   // listTreinos/listMusculos/listMetasMusculo etc. (intactos), forçando a Distribuição a
   // rebuscar tudo da rede ao voltar da Parametrização (reflow/"tela em movimento" visível
