@@ -90,3 +90,52 @@ export function classificarTendencia(pontos: { melhor1rm: number }[]): Tendencia
   if (v < -0.02) return "caindo";
   return "estavel";
 }
+
+/** Variação (reta de mínimos quadrados, do primeiro ao último ponto, em fração do valor médio) de uma lista
+ * qualquer de valores em ordem. Mesma conta do 1RM, só que sobre números soltos. null com menos de 2 valores. */
+function variacaoDeValores(valores: number[]): number | null {
+  const n = valores.length;
+  if (n < 2) return null;
+  const mediaX = (n - 1) / 2;
+  const mediaY = valores.reduce((a, v) => a + v, 0) / n;
+  if (mediaY <= 0) return null;
+  let num = 0;
+  let den = 0;
+  valores.forEach((v, x) => {
+    num += (x - mediaX) * (v - mediaY);
+    den += (x - mediaX) ** 2;
+  });
+  return ((num / den) * (n - 1)) / mediaY;
+}
+
+/** Leitura do VOLUME da sessão (repetições x carga somadas nas séries) de um exercício. Só compara sessões com o
+ * MESMO número de séries: quando o número muda (uma série a mais, por exemplo), a primeira sessão nova é a
+ * referência, sem julgamento, e a leitura só começa na 2ª sessão com a nova configuração. Nas 2 ou 3 primeiras
+ * sessões compara o último com o primeiro; com 4 ou mais usa a reta, como o 1RM. ±2% = manteve. */
+export interface LeituraVolume {
+  /** Número de séries da configuração atual (a das últimas sessões). */
+  numSeries: number;
+  /** Sessões seguidas com esse número de séries. */
+  sessoes: number;
+  inicio: number;
+  fim: number;
+  /** Fração (0,05 = +5%) ou null enquanto só há a sessão de referência. */
+  variacao: number | null;
+  status: "ganho" | "manteve" | "queda" | null;
+}
+
+export function leituraVolumeSessao(pontos: { data: string; volumeTotal?: number; numSeries?: number }[]): LeituraVolume | null {
+  const validos = pontos.filter((p) => (p.volumeTotal ?? 0) > 0 && (p.numSeries ?? 0) > 0);
+  if (!validos.length) return null;
+  const numSeries = validos[validos.length - 1].numSeries as number;
+  let ini = validos.length - 1;
+  while (ini > 0 && validos[ini - 1].numSeries === numSeries) ini--;
+  const seg = validos.slice(ini).map((p) => p.volumeTotal as number);
+  const inicio = seg[0];
+  const fim = seg[seg.length - 1];
+  let variacao: number | null = null;
+  if (seg.length >= 4) variacao = variacaoDeValores(seg);
+  else if (seg.length >= 2 && inicio > 0) variacao = (fim - inicio) / inicio;
+  const status = variacao == null ? null : variacao > 0.02 ? "ganho" : variacao < -0.02 ? "queda" : "manteve";
+  return { numSeries, sessoes: seg.length, inicio, fim, variacao, status };
+}

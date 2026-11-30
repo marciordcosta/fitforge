@@ -87,7 +87,7 @@
 
   /** 1RM histórico de cada exercício usado em alguma rotina — carregado uma vez, em paralelo,
    * pra alimentar a setinha de tendência de cada músculo sem precisar reconsultar por linha. */
-  let historicoPorExercicio = $state<Map<string, { data: string; melhor1rm: number }[]>>(new Map());
+  let historicoPorExercicio = $state<Map<string, { data: string; melhor1rm: number; volumeTotal?: number; numSeries?: number }[]>>(new Map());
 
   /** Marcadores (observações pontuais no gráfico) de cada exercício — carregado junto do
    * histórico. Usado pra ajustar o histórico considerado na tendência conforme o tipo de cada

@@ -1,7 +1,7 @@
 import type { ClasseVolumeSemanal, MarcadorExercicio } from "./treinoApi";
 import { chaveSemana, parseISODate, somarDias } from "./dates";
 import { calcularProgressaoMusculo, type StatusProgressao } from "./progressaoMusculo";
-import { classificarTendencia, pontosParaTendencia, variacaoExercicio, type TendenciaStatus } from "./tendenciaExercicio";
+import { classificarTendencia, leituraVolumeSessao, pontosParaTendencia, variacaoExercicio, type LeituraVolume, type TendenciaStatus } from "./tendenciaExercicio";
 
 /** Monta o modelo do relatório de decisão do Treino (aba Realizado → PDF): tudo que decide "mudo o
  * foco? aumento ou diminuo séries? ajusto exercícios?" num período escolhido. Só cálculo — a tela
@@ -22,9 +22,11 @@ export interface EntradaRelatorio {
   planejadoSemanal: { id: string; total: number; ponderado: number; acumulado: number }[];
   /** Grade da Distribuição Semanal: uma coluna por dia (seg a dom) com a rotina do dia e as séries
    * ponderadas planejadas por músculo naquele dia. */
-  gradeSemanal: { dias: { rotulo: string; rotina: string | null }[]; porMusculo: Map<string, number[]> };
+  gradeSemanal: { dias: { rotulo: string; rotina: string | null }[]; porMusculo: Map<string, number[]>; porMusculoPond?: Map<string, number[]> };
   /** Rotinas atuais (plano de hoje), já ordenadas por dia da semana. */
   rotinas: RotinaRelatorio[];
+  /** Vezes que cada rotina foi feita no período contra as vezes que o dia dela ocorreu (null = rotina sem dia fixo). */
+  consistencia: ConsistenciaRotinaRelatorio[];
   classificar: (musculoId: string, seriesSemana: number) => ClasseVolumeSemanal;
   /** Janela de séries/semana própria de cada músculo (Músculos > Detalhe): é ela que define abaixo/dentro/acima. */
   janela: (musculoId: string) => { min: number; max: number };
@@ -35,7 +37,7 @@ export interface EntradaRelatorio {
     contribuicoes: { musculoId: string; peso: number }[];
     /** Séries planejadas (somadas nas rotinas) — base do ponderamento no músculo. */
     series: number;
-    pontos: { data: string; melhor1rm: number }[];
+    pontos: { data: string; melhor1rm: number; volumeTotal?: number; numSeries?: number }[];
     marcadores: MarcadorExercicio[];
   }[];
   /** % do volume planejado de cada músculo que cai no bloco C (fim do treino); null se a fadiga está desligada. */
@@ -72,6 +74,8 @@ export function curvaPorRazaoDaMedia(razao: number): CurvaABC {
 const LIMITE_DIA_ATENCAO = 8;
 const LIMITE_DIA_MAXIMO = 10;
 const MINIMO_DIA = 5;
+/** Piso do ideal de séries PONDERADAS por sessão (o teto é LIMITE_DIA_ATENCAO). */
+const IDEAL_POND_MIN = 4;
 
 export interface LinhaMusculoRelatorio {
   id: string;
@@ -95,6 +99,8 @@ export interface LinhaMusculoRelatorio {
   frequenciaSemanal: number;
   porSemana: number[];
   progressao: StatusProgressao | null;
+  /** O status Progredindo veio do volume da sessão (o 1RM estava parado). */
+  progressaoPorVolume: boolean;
   variacaoPct: number | null;
   fimDoTreinoPct: number | null;
   acao: string;
@@ -129,10 +135,19 @@ export interface RotinaRelatorio {
   exercicios: { nome: string; series: number }[];
 }
 
+export interface ConsistenciaRotinaRelatorio {
+  nome: string;
+  dia: string | null;
+  feitas: number;
+  esperadas: number | null;
+}
+
 export interface LinhaGradeRelatorio {
   nome: string;
   grupo: string | null;
   porDia: number[];
+  /** Séries PONDERADAS por dia (a leitura principal do volume por sessão; porDia são as totais). */
+  pondDia: number[];
   /** Aviso por dia (mesma ordem de porDia): "max" = acima de 10 séries (fracionar), "atencao" = de 8 a 10 ou
    * abaixo do mínimo do músculo, null = ok. */
   avisosDia: ("max" | "atencao" | null)[];
@@ -152,6 +167,10 @@ export interface LinhaExercicioRelatorio {
   rmFim: number | null;
   variacaoPct: number | null;
   status: TendenciaStatus | null;
+  /** O status Progredindo veio do volume da sessão (o 1RM estava parado). */
+  statusPorVolume: boolean;
+  /** Volume da sessão (repetições x carga) na configuração atual de séries. */
+  volume: LeituraVolume | null;
   ultima: string | null;
 }
 
@@ -179,6 +198,7 @@ export interface ModeloRelatorio {
   grade: { dias: { rotulo: string; rotina: string | null }[]; linhas: LinhaGradeRelatorio[] };
   /** Rotinas atuais (plano de hoje). */
   rotinas: RotinaRelatorio[];
+  consistencia: ConsistenciaRotinaRelatorio[];
   /** Diferenças entre o plano atual e o executado, por músculo (só as que divergem). */
   ajustesPlano: AjusteRotinaRelatorio[];
   decisoes: string[];
@@ -285,10 +305,20 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
   const nomeMusculo = new Map(e.musculos.map((m) => [m.id, m.nome]));
 
   // ---- por exercício: pontos do período, já com marcadores/pausa (sem a janela de hoje) ----
-  const pontosDoPeriodo = (pts: { data: string; melhor1rm: number }[]) => pts.filter((p) => p.data >= e.inicio && p.data <= e.fim);
+  const pontosDoPeriodo = <T extends { data: string }>(pts: T[]) => pts.filter((p) => p.data >= e.inicio && p.data <= e.fim);
   const validosPorExercicio = new Map(
     e.exercicios.map((x) => [x.id, pontosParaTendencia(pontosDoPeriodo(x.pontos), x.marcadores, { semJanela: true })]),
   );
+
+  // Volume da sessão (repetições x carga) por exercício, só entre sessões com o mesmo número de séries.
+  const volumePorExercicio = new Map(e.exercicios.map((x) => [x.id, leituraVolumeSessao(validosPorExercicio.get(x.id) ?? [])]));
+  /** Status do exercício: o do 1RM, mas "Progredindo (volume)" quando o 1RM está parado/sem leitura e o volume da
+   * sessão (mesmo número de séries) subiu. Nunca sobrepõe um Regredindo. */
+  const statusDoExercicio = (id: string, validos: { data: string; melhor1rm: number }[]): { status: TendenciaStatus | null; porVolume: boolean } => {
+    const base = classificarTendencia(validos);
+    if (volumePorExercicio.get(id)?.status === "ganho" && (base === "estavel" || base === "analise" || base === null)) return { status: "subindo", porVolume: true };
+    return { status: base, porVolume: false };
+  };
 
   const planPorMusculo = new Map(e.planejadoSemanal.map((l) => [l.id, l]));
 
@@ -312,7 +342,26 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
       .filter((p) => p.c)
       .map(({ x, c }) => ({ nome: x.nome, peso: x.series * (c?.peso ?? 0), pontos: validosPorExercicio.get(x.id) ?? [] }));
     const prog = itens.length ? calcularProgressaoMusculo(itens) : null;
-    const status = prog?.status ?? null;
+    let status = prog?.status ?? null;
+    let variacaoMusculo = prog?.variacao != null ? Math.round(prog.variacao * 1000) / 10 : null;
+    let porVolume = false;
+    // Volume da sessão do músculo: média das variações dos exercícios dele (que têm leitura), pesada por
+    // séries x contribuição. Só melhora um 1RM parado ou sem leitura; nunca sobrepõe Regredindo.
+    let somaPeso = 0;
+    let somaVar = 0;
+    for (const x of e.exercicios) {
+      const cn = x.contribuicoes.find((q) => q.musculoId === m.id);
+      const vv = volumePorExercicio.get(x.id)?.variacao;
+      if (!cn || vv == null) continue;
+      const w = x.series * cn.peso;
+      somaPeso += w;
+      somaVar += w * vv;
+    }
+    if (somaPeso > 0 && somaVar / somaPeso > 0.02 && (status === "estavel" || status === "analise" || status === null)) {
+      status = "subindo";
+      porVolume = true;
+      variacaoMusculo = Math.round((somaVar / somaPeso) * 1000) / 10;
+    }
     const { texto, prioridade } = acaoSugerida(classe, status);
 
     linhas.push({
@@ -332,7 +381,8 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
       frequenciaSemanal: r1(freq),
       porSemana: chavesColunas.map((k) => r1(porSem?.get(k) ?? 0)),
       progressao: status,
-      variacaoPct: prog?.variacao != null ? Math.round(prog.variacao * 1000) / 10 : null,
+      progressaoPorVolume: porVolume,
+      variacaoPct: variacaoMusculo,
       fimDoTreinoPct: e.fimDoTreino?.get(m.id) != null ? Math.round((e.fimDoTreino.get(m.id) ?? 0) * 100) : null,
       acao: texto,
       prioridade,
@@ -356,25 +406,29 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
   const grupoPorMusculo = new Map(e.musculos.map((m) => [m.id, m.grupo]));
   const linhasGrade: LinhaGradeRelatorio[] = [];
   for (const [id, porDia] of e.gradeSemanal.porMusculo) {
-    // Dias = séries totais; o total da semana é o PONDERADO (a leitura que a faixa de volume usa).
+    // Dias: séries TOTAIS (1 por músculo tocado) e PONDERADAS (x peso de contribuição); o total da semana é o ponderado.
     const total = planPorMusculo.get(id)?.ponderado ?? 0;
     if (total <= 0) continue;
+    const pondDia = e.gradeSemanal.porMusculoPond?.get(id) ?? porDia;
     const janelaMusculo = e.janela(id);
+    // Lente principal = ponderadas por sessão (ideal 4 a 8). Lente de apoio = totais (5 a 10): pesa quando as
+    // ponderadas ficam abaixo do ideal. Dia fraco (abaixo do mínimo) só vira aviso se OUTRO dia passa do ideal.
     const minimoDia = Math.min(MINIMO_DIA, Math.floor(janelaMusculo.max / 2));
-    // Dia fraco (abaixo do mínimo) só vira aviso quando OUTRO dia do mesmo músculo passa de 8: aí dá pra
-    // redistribuir. Sozinho (ex.: 3 séries num dia e o resto bem distribuído) não é problema.
-    const avisosDia = porDia.map((v, i): "max" | "atencao" | null => {
-      if (v > LIMITE_DIA_MAXIMO) return "max";
-      if (v > LIMITE_DIA_ATENCAO) return "atencao";
-      if (v > 0 && v < minimoDia && porDia.some((o, j) => j !== i && o > LIMITE_DIA_ATENCAO)) return "atencao";
+    const passaDoIdeal = (i: number) => pondDia[i] > LIMITE_DIA_ATENCAO || porDia[i] > LIMITE_DIA_MAXIMO;
+    const avisosDia = porDia.map((t, i): "max" | "atencao" | null => {
+      const p = pondDia[i];
+      if (t > LIMITE_DIA_MAXIMO || p > LIMITE_DIA_MAXIMO) return "max";
+      if (p > LIMITE_DIA_ATENCAO) return "atencao";
+      if (t > 0 && p < IDEAL_POND_MIN && t < minimoDia && pondDia.some((_, j) => j !== i && passaDoIdeal(j))) return "atencao";
       return null;
     });
     const observacoes: string[] = [];
-    porDia.forEach((v, i) => {
+    porDia.forEach((t, i) => {
+      const p = String(r1(pondDia[i])).replace(".", ",");
       const dia = e.gradeSemanal.dias[i]?.rotulo ?? "";
-      if (avisosDia[i] === "max") observacoes.push(`${dia}: ${v} séries, fracionar em 2 dias (ex.: ${Math.ceil(v / 2)} + ${Math.floor(v / 2)})`);
-      else if (v > LIMITE_DIA_ATENCAO) observacoes.push(`${dia}: ${v} séries, perto do limite de ${LIMITE_DIA_MAXIMO}`);
-      else if (avisosDia[i] === "atencao") observacoes.push(`${dia}: ${v} série${v === 1 ? "" : "s"}, abaixo do mínimo de ${minimoDia} (outro dia passa de ${LIMITE_DIA_ATENCAO}; dá pra redistribuir)`);
+      if (avisosDia[i] === "max") observacoes.push(`${dia}: ${t} séries (${p} pond.), fracionar em 2 dias (ex.: ${Math.ceil(t / 2)} + ${Math.floor(t / 2)})`);
+      else if (pondDia[i] > LIMITE_DIA_ATENCAO) observacoes.push(`${dia}: ${p} ponderadas (${t} totais), acima do ideal de ${IDEAL_POND_MIN} a ${LIMITE_DIA_ATENCAO}`);
+      else if (avisosDia[i] === "atencao") observacoes.push(`${dia}: ${t} série${t === 1 ? "" : "s"} (${p} pond.), dia fraco; outro dia passa do ideal, dá pra redistribuir`);
     });
     linhasGrade.push({
       nome: nomeMusculo.get(id) ?? "",
@@ -382,6 +436,7 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
       avisosDia,
       observacao: observacoes.join("; "),
       porDia: porDia.map(r1),
+      pondDia: pondDia.map(r1),
       total: r1(total),
       classe: e.classificar(id, Math.round(total * 2) / 2),
     });
@@ -404,7 +459,9 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
         rmInicio: validos.length ? r1(validos[0].melhor1rm) : null,
         rmFim: validos.length ? r1(validos[validos.length - 1].melhor1rm) : null,
         variacaoPct: v != null ? Math.round(v * 1000) / 10 : null,
-        status: classificarTendencia(validos),
+        status: statusDoExercicio(x.id, validos).status,
+        statusPorVolume: statusDoExercicio(x.id, validos).porVolume,
+        volume: volumePorExercicio.get(x.id) ?? null,
         ultima: doPeriodo.length ? doPeriodo[doPeriodo.length - 1].data : null,
       };
     })
@@ -418,7 +475,7 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
     return {
       nome: x.nome,
       contribuicoes: x.contribuicoes,
-      status: classificarTendencia(validos),
+      status: statusDoExercicio(x.id, validos).status,
       sessoesValidas: validos.length,
       variacao: variacaoExercicio(validos),
     };
@@ -434,7 +491,7 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
     const itens: ItemDecisao[] = [];
     const foco = l.curva === "A";
     const bump = foco ? 1 : 0;
-    const dias = (e.gradeSemanal.porMusculo.get(l.id) ?? []).filter((v) => v > 0);
+    const dias = (e.gradeSemanal.porMusculoPond?.get(l.id) ?? e.gradeSemanal.porMusculo.get(l.id) ?? []).filter((v) => v > 0);
     const maxDia = dias.length ? Math.max(...dias) : 0;
     const doMusculo = leituraExercicio.filter((x) => x.contribuicoes.some((cn) => cn.musculoId === l.id && cn.peso > 0));
     const estagnados = doMusculo.filter((x) => x.status === "estavel" && x.sessoesValidas >= MIN_SESSOES_TROCA).sort((a, b) => b.sessoesValidas - a.sessoesValidas);
@@ -466,7 +523,7 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
             itens.push({ p: 2 + bump, curto: `estagnado perto do topo da janela (${fmt1(l.mediaSemanal)} de ${faixaTxt}): em vez de subir séries, variar exercício ou intensidade.` });
           } else if (maxDia > LIMITE_DIA_ATENCAO) {
             // há espaço na janela, mas um dia já está cheio: as séries novas vão pra outro dia
-            itens.push({ p: 3 + bump, curto: `estagnado dentro da janela (${faixaTxt}): antes de subir séries, checar intensidade (perto da falha), execução e recuperação. Se estiver tudo certo, há espaço pra +2 séries por semana, mas um dia já tem ${maxDia}: colocar as novas em outro dia e reavaliar em 3 a 4 semanas.` });
+            itens.push({ p: 3 + bump, curto: `estagnado dentro da janela (${faixaTxt}): antes de subir séries, checar intensidade (perto da falha), execução e recuperação. Se estiver tudo certo, há espaço pra +2 séries por semana, mas um dia já tem ${fmt1(maxDia)} ponderadas: colocar as novas em outro dia e reavaliar em 3 a 4 semanas.` });
           } else {
             itens.push({ p: 3 + bump, curto: `estagnado dentro da janela (${faixaTxt}): antes de subir séries, checar intensidade (perto da falha), execução e recuperação. Se estiver tudo certo, testar +2 séries por semana (fracionadas) e reavaliar em 3 a 4 semanas.` });
           }
@@ -637,6 +694,7 @@ export function montarRelatorio(e: EntradaRelatorio): ModeloRelatorio {
     musculos: linhas,
     grade: { dias: e.gradeSemanal.dias, linhas: linhasGrade },
     rotinas: e.rotinas,
+    consistencia: e.consistencia,
     ajustesPlano,
     decisoes,
     exercicios,

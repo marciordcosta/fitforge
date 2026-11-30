@@ -13,7 +13,7 @@ import {
 import { getPesosDoPeriodo, listMetaHistorico, calcularMediaMovelSerie, calcularLinhaMetaPorDia } from "./pesoApi";
 import { partesFadigaSemanal } from "./fadiga";
 import { getResumoCaloriasPeriodo } from "./dietaApi";
-import { hojeISO } from "./dates";
+import { hojeISO, somarDias } from "./dates";
 import { montarRelatorio, type ModeloRelatorio } from "./relatorioTreino";
 
 /** Levanta os dados de um período (volume realizado, sessões, peso e meta) e junta com o que a tela
@@ -26,7 +26,7 @@ export async function levantarRelatorio(args: {
   treinos: TreinoComExercicios[];
   metaSemanal: Map<string, number>;
   parametros: ParametrosDistribuicao;
-  historico: Map<string, { data: string; melhor1rm: number }[]>;
+  historico: Map<string, { data: string; melhor1rm: number; volumeTotal?: number; numSeries?: number }[]>;
   marcadores: Map<string, MarcadorExercicio[]>;
 }): Promise<ModeloRelatorio> {
   const { inicio, fim, musculos, treinos, metaSemanal, parametros } = args;
@@ -118,6 +118,7 @@ export async function levantarRelatorio(args: {
   const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0];
   const NOMES_DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
   const porMusculoGrade = new Map<string, number[]>();
+  const porMusculoGradePond = new Map<string, number[]>();
   ORDEM_DIAS.forEach((dia, col) => {
     const doDia = treinos.filter((t) => t.dia_semana === dia);
     for (const t of doDia) {
@@ -130,6 +131,10 @@ export async function levantarRelatorio(args: {
           // Séries TOTAIS no dia: 1 por série pra cada músculo que o exercício toca (sem ponderar).
           linha[col] += n;
           porMusculoGrade.set(m.musculo_id, linha);
+          // E as PONDERADAS no dia (séries x peso de contribuição): a leitura principal do volume por sessão.
+          const linhaP = porMusculoGradePond.get(m.musculo_id) ?? ORDEM_DIAS.map(() => 0);
+          linhaP[col] += n * Number(m.peso_contribuicao);
+          porMusculoGradePond.set(m.musculo_id, linhaP);
         }
       }
     }
@@ -140,7 +145,21 @@ export async function levantarRelatorio(args: {
       rotina: treinos.filter((t) => t.dia_semana === dia).map((t) => t.nome_treino).join(" + ") || null,
     })),
     porMusculo: porMusculoGrade,
+    porMusculoPond: porMusculoGradePond,
   };
+
+  // consistência: quantas vezes cada rotina foi feita no período contra quantas vezes o dia dela ocorreu (até hoje)
+  const ateOnde = fim < hojeISO() ? fim : hojeISO();
+  const diasDoPeriodo: number[] = [];
+  for (let d = inicio; d <= ateOnde; d = somarDias(d, 1)) diasDoPeriodo.push(new Date(d + "T00:00:00").getDay());
+  const consistencia = [...treinos]
+    .sort((a, b) => (a.dia_semana == null ? 99 : ORDEM_DIAS.indexOf(a.dia_semana)) - (b.dia_semana == null ? 99 : ORDEM_DIAS.indexOf(b.dia_semana)) || a.ordem - b.ordem)
+    .map((t) => ({
+      nome: t.nome_treino,
+      dia: t.dia_semana != null ? NOMES_DIAS[t.dia_semana] : null,
+      feitas: new Set(registros.filter((r) => r.treino_id === t.id && r.data >= inicio && r.data <= fim).map((r) => r.data)).size,
+      esperadas: t.dia_semana != null ? diasDoPeriodo.filter((dw) => dw === t.dia_semana).length : null,
+    }));
 
   // rotinas atuais, na ordem da semana (seg a dom, sem dia por último), com os músculos que cada uma trabalha
   // (mesma leitura do card da rotina: séries totais, ponderadas e acumuladas)
@@ -195,6 +214,7 @@ export async function levantarRelatorio(args: {
     planejadoSemanal,
     gradeSemanal,
     rotinas,
+    consistencia,
     janela: (musculoId) => janelaDoMusculo(musculoPorId.get(musculoId)),
     classificar: (musculoId, serie) => classificarVolumeSemanal(serie, janelaDoMusculo(musculoPorId.get(musculoId))),
     exercicios,

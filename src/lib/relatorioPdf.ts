@@ -44,6 +44,14 @@ function corClasse(c: string): [number, number, number] {
   return COR.verde;
 }
 
+/** "4s: 1.740 > 1.840 (+5,7%)": volume da sessão (repetições x carga) na configuração atual de séries. */
+function fmtVolume(v: { numSeries: number; sessoes: number; inicio: number; fim: number; variacao: number | null } | null): string {
+  if (!v) return "-";
+  const n = (x: number) => Math.round(x).toLocaleString("pt-BR");
+  if (v.sessoes < 2 || v.variacao == null) return `${v.numSeries}s: ${n(v.fim)} (nova config.)`;
+  return `${v.numSeries}s: ${n(v.inicio)} > ${n(v.fim)} (${fmtSinal(v.variacao * 100, 1, "%")})`;
+}
+
 function corProgressao(s: string | null): [number, number, number] {
   if (s === "subindo") return COR.verde;
   if (s === "caindo") return COR.vermelho;
@@ -176,7 +184,7 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
       l.nome,
       fmtNum(l.mediaSemanal),
       NOME_CLASSE[l.classe],
-      l.progressao ? `${NOME_PROGRESSAO[l.progressao]}${l.variacaoPct != null ? ` ${fmtSinal(l.variacaoPct, 1, "%")}` : ""}` : "-",
+      l.progressao ? `${NOME_PROGRESSAO[l.progressao]}${l.progressaoPorVolume ? " (volume)" : ""}${l.variacaoPct != null ? ` ${fmtSinal(l.variacaoPct, 1, "%")}` : ""}` : "-",
       l.acao,
     ]),
     columnStyles: {
@@ -239,15 +247,15 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
   doc.setTextColor(...COR.suave);
-  garantir(5);
-  doc.text(
+  const legendaVolume = doc.splitTextToSize(
     `Cores: verde = 90% ou mais do plano atual do músculo; amarelo = 60% a 90%; vermelho = abaixo de 60%.${
       modelo.semanas.some((x) => x.dias < 7) ? " (Nd) = semana parcial, com N dias dentro do período; a Média pesa cada semana pelos seus dias e ignora semanas sem treino." : ""
     }`,
-    M,
-    y,
-  );
-  y += 6;
+    util,
+  ) as string[];
+  garantir(legendaVolume.length * 3.2 + 2);
+  doc.text(legendaVolume, M, y);
+  y += legendaVolume.length * 3.2 + 3;
 
   // ---------------- rotinas atuais (o plano de hoje), pelos músculos que cada uma trabalha ----------------
   if (modelo.rotinas.length) {
@@ -300,20 +308,67 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
     y += notaRot.length * 3.2 + 4;
   }
 
+  // ---------------- consistência de execução por rotina ----------------
+  if (modelo.consistencia.length) {
+    y += 3;
+    titulo("Consistência de execução (rotinas feitas contra esperadas)", 26);
+    tabela({
+      head: [["Rotina", "Dia", "Feitas", "Esperadas", "Cumprimento"]],
+      body: modelo.consistencia.map((r) => [
+        r.nome,
+        r.dia ?? "-",
+        String(r.feitas),
+        r.esperadas != null ? String(r.esperadas) : "-",
+        r.esperadas ? `${Math.round((r.feitas / r.esperadas) * 100)}%` : "-",
+      ]),
+      columnStyles: {
+        0: { cellWidth: 60, fontStyle: "bold" },
+        1: { cellWidth: 20 },
+        2: { halign: "right", cellWidth: 24 },
+        3: { halign: "right", cellWidth: 24 },
+        4: { halign: "right" },
+      },
+      didParseCell: (d) => {
+        if (d.section !== "body" || d.column.index !== 4) return;
+        const r = modelo.consistencia[d.row.index];
+        if (!r.esperadas) return;
+        const pct = r.feitas / r.esperadas;
+        d.cell.styles.fontStyle = "bold";
+        d.cell.styles.textColor = pct >= 0.9 ? COR.verde : pct >= 0.6 ? COR.ambar : COR.vermelho;
+      },
+    });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(...COR.suave);
+    const notaCons = doc.splitTextToSize(
+      "Feitas: dias distintos em que a rotina teve registro no período. Esperadas: quantas vezes o dia da rotina (como está hoje) ocorreu no período, até hoje; rotina sem dia fixo não tem esperado. Uma rotina pulada explica um músculo abaixo da janela melhor do que aumentar séries.",
+      util,
+    ) as string[];
+    garantir(notaCons.length * 3.2);
+    doc.text(notaCons, M, y);
+    y += notaCons.length * 3.2 + 4;
+  }
+
   // ---- Distribuição Semanal: a grade de dias (seg a dom) com as séries ponderadas planejadas ----
   if (modelo.grade.linhas.length) {
     y += 3;
-    titulo("Distribuição semanal planejada (séries totais por dia, total ponderado)");
+    titulo("Distribuição semanal planejada (séries por dia: totais e ponderadas)");
     const dias = modelo.grade.dias;
     tabela({
       head: [
         ["Músculo", ...dias.map((d) => d.rotulo), "Total", "Observação"],
         ["", ...dias.map((d) => d.rotina ?? "descanso"), "", ""],
       ],
-      body: modelo.grade.linhas.map((l) => [l.nome, ...l.porDia.map((v) => (v > 0 ? fmtNum(v) : "-")), fmtNum(l.total), l.observacao || "-"]),
+      body: modelo.grade.linhas.map((l) => [
+        l.nome,
+        // "totais (ponderadas)"; quando iguais, só o número
+        ...l.porDia.map((t, i) => (t > 0 ? (Math.abs(l.pondDia[i] - t) < 0.05 ? fmtNum(t, 0) : `${fmtNum(t, 0)} (${fmtNum(l.pondDia[i])})`) : "-")),
+        fmtNum(l.total),
+        l.observacao || "-",
+      ]),
       columnStyles: {
         0: { cellWidth: 26, fontStyle: "bold" },
-        ...Object.fromEntries(dias.map((_, i) => [i + 1, { cellWidth: 12.5 }])),
+        ...Object.fromEntries(dias.map((_, i) => [i + 1, { cellWidth: 13.5 }])),
         [dias.length + 1]: { cellWidth: 13 },
       },
       didParseCell: (d) => {
@@ -334,6 +389,7 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
           d.cell.styles.textColor = corClasse(l.classe);
         }
         if (col >= 1 && col <= dias.length) {
+          d.cell.styles.fontSize = 6.8;
           const aviso = l.avisosDia[col - 1];
           if (aviso === "max") {
             d.cell.styles.textColor = COR.vermelho;
@@ -353,7 +409,7 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
     doc.setFontSize(7);
     doc.setTextColor(...COR.suave);
     const notaGrade = doc.splitTextToSize(
-      "Cada dia mostra as séries TOTAIS planejadas (1 por série, para cada músculo que o exercício trabalha). O Total é a soma da semana PONDERADA pelo peso de contribuição de cada exercício (a mesma leitura do Realizado), por isso não é a soma dos dias. A linha de baixo do cabeçalho mostra a rotina do dia. O Total segue a cor da faixa do músculo (vermelho abaixo, cinza em manutenção, amarelo em moderado, verde em prioridade, azul em foco). Dias em vermelho passam de 10 séries (fracionar); em âmbar ficam de 8 a 10 (perto do limite) ou abaixo do mínimo do músculo (o menor entre 5 e a metade do máximo semanal dele), este só quando outro dia do mesmo músculo passa de 8 e dá pra redistribuir.",
+      "Cada dia mostra as séries TOTAIS planejadas (1 por série, para cada músculo que o exercício trabalha) e, entre parênteses, as PONDERADAS (pelo peso de contribuição do exercício no músculo). O Total da semana é a soma PONDERADA (a mesma leitura do Realizado), por isso não é a soma dos dias. A linha de baixo do cabeçalho mostra a rotina do dia; o Total segue a cor da faixa do músculo (vermelho abaixo, cinza em manutenção, amarelo em moderado, verde em prioridade, azul em foco). Leitura por sessão: o ideal é de 4 a 8 ponderadas; acima de 8 fica em âmbar (atenção); acima de 10 (ponderadas ou totais) fica em vermelho (fracionar). Ponderadas abaixo de 4 não é problema se as totais ficam de 5 a 10 (há trabalho indireto). Dia fraco (poucas séries totais, abaixo do mínimo do músculo: o menor entre 5 e a metade do máximo semanal dele) só vira aviso, em âmbar, quando outro dia do mesmo músculo passa do ideal e dá pra redistribuir.",
       util,
     ) as string[];
     garantir(notaGrade.length * 3.2);
@@ -414,7 +470,7 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
   y += 3;
   titulo("Por exercício (1RM estimado no período, 4 sessões ou mais)");
   tabela({
-    head: [["Músculo principal", "Exercício", "Sessões", "1RM início", "1RM fim", "Var. %", "Status", "Última"]],
+    head: [["Músculo principal", "Exercício", "Sessões", "1RM início", "1RM fim", "Var. %", "Volume da sessão", "Status", "Última"]],
     body: exerciciosComLeitura.map((x) => [
       x.musculo,
       x.nome,
@@ -422,24 +478,31 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
       fmtNum(x.rmInicio),
       fmtNum(x.rmFim),
       fmtSinal(x.variacaoPct, 1, "%"),
-      x.status ? NOME_PROGRESSAO[x.status] : "-",
+      fmtVolume(x.volume),
+      x.status ? `${NOME_PROGRESSAO[x.status]}${x.statusPorVolume ? " (volume)" : ""}` : "-",
       x.ultima ? fmtData(x.ultima) : "-",
     ]),
+    styles: { fontSize: 7, cellPadding: 1.2, textColor: COR.texto, lineColor: COR.linha, lineWidth: 0.1 },
+    headStyles: { fillColor: COR.cabecalho, textColor: 255, fontStyle: "bold", fontSize: 7 },
     columnStyles: {
-      0: { cellWidth: 28 },
-      2: { halign: "right", cellWidth: 14 },
-      3: { halign: "right", cellWidth: 17 },
-      4: { halign: "right", cellWidth: 16 },
-      5: { halign: "right", cellWidth: 14 },
-      6: { cellWidth: 20 },
-      7: { cellWidth: 20 },
+      0: { cellWidth: 24 },
+      2: { halign: "right", cellWidth: 13.5 },
+      3: { halign: "right", cellWidth: 14 },
+      4: { halign: "right", cellWidth: 13 },
+      5: { halign: "right", cellWidth: 13 },
+      6: { cellWidth: 34 },
+      7: { cellWidth: 24 },
+      8: { cellWidth: 17 },
     },
     didParseCell: (d) => {
       if (d.section !== "body") return;
       const x = exerciciosComLeitura[d.row.index];
-      if (d.column.index === 5 || d.column.index === 6) {
+      if (d.column.index === 5 || d.column.index === 7) {
         d.cell.styles.textColor = corProgressao(x.status);
         d.cell.styles.fontStyle = "bold";
+      }
+      if (d.column.index === 6 && x.volume?.status) {
+        d.cell.styles.textColor = x.volume.status === "ganho" ? COR.verde : x.volume.status === "queda" ? COR.vermelho : COR.suave;
       }
     },
   });
@@ -448,7 +511,7 @@ export async function gerarRelatorioPdf(modelo: ModeloRelatorio): Promise<Blob> 
   doc.setFontSize(7);
   doc.setTextColor(...COR.suave);
   const notaEx = doc.splitTextToSize(
-    "* Músculo da tabela Consolidado que tem exercício listado aqui. 1RM início e fim: primeira e última sessão válida do período, depois do último reinício marcado ou pausa (sessões marcadas como desconsiderar ficam de fora). Var. % e Status vêm da reta de tendência dessas mesmas sessões, não só do início e do fim; sem sessões válidas suficientes ficam em branco ou Em análise.",
+    "* Músculo da tabela Consolidado que tem exercício listado aqui. 1RM início e fim: primeira e última sessão válida do período, depois do último reinício marcado ou pausa (sessões marcadas como desconsiderar ficam de fora). Var. % e Status vêm da reta de tendência dessas mesmas sessões, não só do início e do fim; sem sessões válidas suficientes ficam em branco ou Em análise. Volume da sessão (repetições x carga somadas): compara só sessões com o mesmo número de séries (4s = 4 séries); ao mudar o número de séries, a primeira sessão é a referência (nova config.) e a leitura começa na segunda. Se o 1RM está parado mas o volume subiu, o status vira Progredindo (volume); o volume nunca sobrepõe um Regredindo.",
     util,
   ) as string[];
   garantir(notaEx.length * 3.2);
