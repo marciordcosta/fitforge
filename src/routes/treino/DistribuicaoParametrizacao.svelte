@@ -15,6 +15,7 @@
     zerarRegistrosRotina,
     getRegistrosPorTreinoDesde,
     PARAMETROS_DISTRIBUICAO_PADRAO,
+    DIAS_SEMANA_COMPLETO,
     type ParametrosDistribuicao,
     type TreinoComExercicios,
   } from "../../lib/treinoApi";
@@ -49,6 +50,7 @@
   let seriesManutencaoMax = $state(PARAMETROS_DISTRIBUICAO_PADRAO.seriesManutencaoMax);
   let seriesFocoMin = $state(PARAMETROS_DISTRIBUICAO_PADRAO.seriesFocoMin);
   let seriesFocoMax = $state(PARAMETROS_DISTRIBUICAO_PADRAO.seriesFocoMax);
+  let diaInicialSemana = $state(PARAMETROS_DISTRIBUICAO_PADRAO.diaInicialSemana);
   let fadigaAtiva = $state(lerFadigaAtiva());
   let fadigaFasesCorteA = $state(PARAMETROS_DISTRIBUICAO_PADRAO.fadigaFasesCorteA);
   let fadigaFasesCorteB = $state(PARAMETROS_DISTRIBUICAO_PADRAO.fadigaFasesCorteB);
@@ -125,6 +127,7 @@
       fadigaAtiva = p.fadigaAtiva;
       pausaReiniciarSemanas = p.pausaReiniciarSemanas || null;
       janelaProgressaoSemanas = p.janelaProgressaoSemanas || null;
+      diaInicialSemana = p.diaInicialSemana;
       fadigaFasesCorteA = p.fadigaFasesCorteA;
       fadigaFasesCorteB = p.fadigaFasesCorteB;
       mostrarSeriesTotais = p.mostrarSeriesTotais;
@@ -187,6 +190,7 @@
         fadigaAtiva,
         pausaReiniciarSemanas: pausaReiniciarSemanas ?? 0,
         janelaProgressaoSemanas: janelaProgressaoSemanas ?? 0,
+        diaInicialSemana,
         fadigaFasesCorteA,
         fadigaFasesCorteB,
         fadigaGradualC: PARAMETROS_DISTRIBUICAO_PADRAO.fadigaGradualC,
@@ -302,6 +306,32 @@
         <input type="checkbox" bind:checked={destacarExerciciosSemRotina} />
         <span>Destacar na lista Exercícios os que ainda não estão em nenhuma rotina (em vez dos que já estão)</span>
       </label>
+        </div>
+      {/if}
+    </div>
+
+    <div class="param-card">
+      <button type="button" class="param-card-header" onclick={() => alternarCard("Dia inicial da semana")}>
+        <span>Dia inicial da semana</span>
+        <span class="chevron" class:aberto={cardsAbertos.has("Dia inicial da semana")}>{@render iconChevron()}</span>
+      </button>
+      {#if cardsAbertos.has("Dia inicial da semana")}
+        <div class="param-card-body">
+          <p class="param-card-desc">
+            Primeiro dia da semana de treino: define a ordem dos dias na Distribuição Semanal e a ordem das rotinas na lista.
+          </p>
+          <div class="param-linha">
+            <div class="param-linha-topo">
+              <p class="param-nome">Semana começa em</p>
+              <div class="param-campos">
+                <select class="param-input param-select" aria-label="Dia inicial da semana" bind:value={diaInicialSemana}>
+                  {#each [0, 1, 2, 3, 4, 5, 6] as dia (dia)}
+                    <option value={dia}>{DIAS_SEMANA_COMPLETO[dia]}</option>
+                  {/each}
+                </select>
+              </div>
+            </div>
+          </div>
         </div>
       {/if}
     </div>
@@ -579,6 +609,10 @@
     font-size: var(--font-size-base);
     text-align: center;
     color-scheme: dark;
+  }
+  .param-select {
+    width: auto;
+    min-width: 140px;
   }
   .legenda-cor {
     font-size: 10px;

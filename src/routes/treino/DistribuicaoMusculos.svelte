@@ -163,8 +163,8 @@
       getParametrosDistribuicao(),
     ]);
     musculos = musculosCarregados;
-    treinos = ordenarPorDia(treinosCarregados);
     parametrosDistribuicao = parametros;
+    treinos = ordenarPorDia(treinosCarregados);
     void carregarHistoricoTodos(treinosCarregados);
     void carregarRegistrosPorTreino(treinosCarregados);
     await carregarRealizado();
@@ -537,7 +537,8 @@
     return { exercicios, series };
   });
 
-  const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0];
+  /** Dias da semana na ordem escolhida em Parametrização (dia inicial da semana). */
+  const ORDEM_DIAS = $derived([0, 1, 2, 3, 4, 5, 6].map((i) => (parametrosDistribuicao.diaInicialSemana + i) % 7));
 
   let mostrarGradeSemanal = $state(false);
   /** null = mostra todos os músculos; caso contrário, restringe a grade a esses ids (série clicada ou rotina do card). */
@@ -585,7 +586,7 @@
     movendoDiaTreino = { treinoId, treinoNome, diaAtual, doEditor };
   }
 
-  const opcoesDiaSemana = ORDEM_DIAS.map((dia) => ({ valor: dia, label: DIAS_SEMANA_COMPLETO[dia] }));
+  const opcoesDiaSemana = $derived(ORDEM_DIAS.map((dia) => ({ valor: dia, label: DIAS_SEMANA_COMPLETO[dia] })));
 
   async function moverTreinoParaDia(novoDia: number): Promise<void> {
     if (!movendoDiaTreino) return;
@@ -617,8 +618,7 @@
    * exercício ou ajustar séries só refletia aqui depois de "Salvar". */
   const gradeSemanal = $derived.by(() => {
     const treinosParaGrade = treinosEfetivos;
-    // Na grade a semana começa no domingo.
-    const colunas = [0, 1, 2, 3, 4, 5, 6].map((dia) => {
+    const colunas = ORDEM_DIAS.map((dia) => {
       const treino = treinosParaGrade.find((t) => t.dia_semana === dia) ?? null;
       return {
         dia,

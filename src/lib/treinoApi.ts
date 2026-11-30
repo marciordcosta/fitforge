@@ -1858,6 +1858,8 @@ export interface ParametrosDistribuicao {
   pausaReiniciarSemanas: number;
   /** Janela da progressão: só as últimas N semanas entram na conta (0 = tudo). */
   janelaProgressaoSemanas: number;
+  /** Primeiro dia da semana na Distribuição (0 = domingo ... 6 = sábado). */
+  diaInicialSemana: number;
   /** % da sessão (não nº de séries) até onde a posição na rotina (modo Fases) conta como
    * bloco de maior prioridade/retorno (faixa A) — depois disso até fadigaFasesCorteB é o
    * bloco intermediário (faixa B), e além dele o bloco final (faixa C). Não modela fadiga
@@ -1900,6 +1902,7 @@ export const PARAMETROS_DISTRIBUICAO_PADRAO: ParametrosDistribuicao = {
   fadigaAtiva: true,
   pausaReiniciarSemanas: 0,
   janelaProgressaoSemanas: 0,
+  diaInicialSemana: 0,
   fadigaFasesCorteA: 20,
   fadigaFasesCorteB: 50,
   fadigaGradualC: 0.12,
@@ -1966,7 +1969,7 @@ async function getParametrosDistribuicaoBase(): Promise<ParametrosDistribuicao> 
     const { data, error } = await supabase
       .from("treino_parametros")
       .select(
-        "series_manutencao_min, series_manutencao_max, series_foco_min, series_foco_max, fadiga_modo, fadiga_ativa, pausa_reiniciar_semanas, janela_progressao_semanas, fadiga_fases_corte_a, fadiga_fases_corte_b, fadiga_gradual_c, fadiga_gradual_d, mostrar_series_totais, mostrar_series_ponderadas, mostrar_series_acumuladas, campo_grade, grafico_campo, home_modo_grupos, destacar_exercicios_sem_rotina, ordenacao_home",
+        "series_manutencao_min, series_manutencao_max, series_foco_min, series_foco_max, fadiga_modo, fadiga_ativa, pausa_reiniciar_semanas, janela_progressao_semanas, dia_inicial_semana, fadiga_fases_corte_a, fadiga_fases_corte_b, fadiga_gradual_c, fadiga_gradual_d, mostrar_series_totais, mostrar_series_ponderadas, mostrar_series_acumuladas, campo_grade, grafico_campo, home_modo_grupos, destacar_exercicios_sem_rotina, ordenacao_home",
       )
       .maybeSingle();
     if (error) throw error;
@@ -1997,6 +2000,7 @@ async function getParametrosDistribuicaoBase(): Promise<ParametrosDistribuicao> 
       fadigaAtiva: data.fadiga_ativa ?? lerFadigaAtiva(),
       pausaReiniciarSemanas: data.pausa_reiniciar_semanas ?? lerPausaReiniciarSemanas(),
       janelaProgressaoSemanas: data.janela_progressao_semanas ?? lerJanelaProgressaoSemanas(),
+      diaInicialSemana: data.dia_inicial_semana ?? 0,
       fadigaFasesCorteA: data.fadiga_fases_corte_a,
       fadigaFasesCorteB: data.fadiga_fases_corte_b,
       fadigaGradualC: data.fadiga_gradual_c,
@@ -2024,6 +2028,7 @@ export async function salvarParametrosDistribuicao(p: ParametrosDistribuicao): P
     fadiga_ativa: p.fadigaAtiva,
     pausa_reiniciar_semanas: Math.max(0, Math.floor(p.pausaReiniciarSemanas) || 0),
     janela_progressao_semanas: Math.max(0, Math.floor(p.janelaProgressaoSemanas) || 0),
+    dia_inicial_semana: Math.min(6, Math.max(0, Math.floor(p.diaInicialSemana) || 0)),
     fadiga_fases_corte_a: p.fadigaFasesCorteA,
     fadiga_fases_corte_b: p.fadigaFasesCorteB,
     fadiga_gradual_c: p.fadigaGradualC,
