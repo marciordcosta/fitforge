@@ -41,7 +41,6 @@
     removerTreinoExercicio,
     renameTreino,
     listMetasMusculo,
-    salvarMetaMusculo,
     limparMetasMusculoRotina,
     getRegistrosPorTreinoDesde,
     getParametrosDistribuicao,
@@ -555,9 +554,17 @@
   function abrirGradeSemanal(musculoIds: string[] | null, diaDestaque: number | null = null): void {
     filtroMusculosGrade = musculoIds ? new Set(musculoIds) : null;
     diaDestacadoGrade = diaDestaque;
-    modoEdicaoMetas = false;
-    metasRascunho = new Map();
     mostrarGradeSemanal = true;
+  }
+
+  /** Grade de onde o usuário saiu pra ajustar a rotina (clique numa série): ao fechar o editor ela reabre igual. */
+  let retornoGrade = $state<{ musculoIds: string[] | null; dia: number | null } | null>(null);
+
+  function abrirRotinaDaGrade(treino: TreinoComExercicios, musculoId: string): void {
+    retornoGrade = { musculoIds: filtroMusculosGrade ? [...filtroMusculosGrade] : null, dia: diaDestacadoGrade };
+    mostrarGradeSemanal = false;
+    modalMusculoRotina = null;
+    abrirEditorRotina(treino, musculoId, musculoId);
   }
 
   /** Meta manual de séries por músculo dentro de uma rotina (opcional, célula a célula na grade
@@ -567,27 +574,8 @@
    * Puramente informativa: some na grade como "atual/meta" e vira o saldo mostrado na edição de
    * rotina — nada aqui trava a gravação se o saldo ficar negativo (o usuário só vê em vermelho). */
   let metasMusculo = $state<Map<string, { valor: number; tipo: CampoOrdenacaoSeries }>>(new Map());
-  let modoEdicaoMetas = $state(false);
-  /** Ajustes feitos nesta edição, ainda NÃO salvos: só valem ao confirmar (✓) e somem ao descartar (✗). null = a
-   * meta desse treino+músculo foi removida no rascunho. */
-  let metasRascunho = $state<Map<string, { valor: number; tipo: CampoOrdenacaoSeries } | null>>(new Map());
-  let salvandoMetas = $state(false);
-  /** O que a grade enxerga: as metas salvas com o rascunho por cima. */
-  const metasGrade = $derived.by(() => {
-    const mapa = new Map(metasMusculo);
-    for (const [chave, v] of metasRascunho) {
-      if (v == null) mapa.delete(chave);
-      else mapa.set(chave, v);
-    }
-    return mapa;
-  });
-  let editandoMeta = $state<{
-    treinoId: string;
-    musculo: Musculo;
-    campo: CampoOrdenacaoSeries;
-    valorAtual: number | null;
-    valorAtualSeries: number;
-  } | null>(null);
+  /** O que a grade enxerga: as metas já salvas (os ajustes agora são feitos dentro da rotina). */
+  const metasGrade = $derived(metasMusculo);
 
   function chaveMeta(treinoId: string, musculoId: string): string {
     return `${treinoId}:${musculoId}`;
@@ -626,75 +614,6 @@
       total += Math.max(0, meta.valor - atual);
     }
     return total;
-  }
-
-  /** `valorAtualSeries` é o valor JÁ MOSTRADO naquela célula (não a meta), na mesma coluna que
-   * está sendo editada — guardado à parte pra, ao salvar, detectar quando a meta escolhida bate
-   * com o que já foi feito. Uma meta salva antes numa coluna DIFERENTE de `campo` não é reusada
-   * como valor inicial (unidades não batem). */
-  function abrirEditarMeta(treinoId: string, musculo: Musculo, valorAtualSeries: number, campo: CampoOrdenacaoSeries): void {
-    const existente = metasGrade.get(chaveMeta(treinoId, musculo.id));
-    editandoMeta = {
-      treinoId,
-      musculo,
-      campo,
-      valorAtual: existente && existente.tipo === campo ? existente.valor : valorAtualSeries,
-      valorAtualSeries,
-    };
-  }
-
-  const TEXTO_CAMPO_META: Record<CampoOrdenacaoSeries, string> = { total: "totais", ponderado: "ponderadas", acumulado: "acumuladas" };
-
-  /** Bruto (Total) continua em inteiros; ponderado/acumulado passam a aceitar meio em meio,
-   * mesmo grão dos valores que aparecem nessas colunas (ex: 4.5, 7.5). */
-  function opcoesMeta(campo: CampoOrdenacaoSeries): { valor: number | null; label: string }[] {
-    const passo = campo === "total" ? 1 : 0.5;
-    const opcoes: { valor: number | null; label: string }[] = [{ valor: null, label: "Sem meta" }];
-    for (let v = 0; v <= 30; v += passo) opcoes.push({ valor: v, label: formatValor(v) });
-    return opcoes;
-  }
-
-  /** Escolher na roleta só atualiza o RASCUNHO: nada é gravado até confirmar (✓); descartar (✗) joga tudo fora. */
-  function salvarMetaSelecionada(valorSelecionado: number | null): void {
-    if (!editandoMeta) return;
-    const { treinoId, musculo, campo, valorAtualSeries } = editandoMeta;
-    // Meta igual ao que já foi feito já está "batida" — limpa em vez de mostrar "6/6".
-    const valor = valorSelecionado === valorAtualSeries ? null : valorSelecionado;
-    const mapa = new Map(metasRascunho);
-    mapa.set(chaveMeta(treinoId, musculo.id), valor == null ? null : { valor, tipo: campo });
-    metasRascunho = mapa;
-  }
-
-  /** ✓: grava no banco tudo que foi ajustado nesta edição e sai da edição. */
-  async function confirmarEdicaoMetas(): Promise<void> {
-    if (salvandoMetas) return;
-    if (!metasRascunho.size) {
-      modoEdicaoMetas = false;
-      return;
-    }
-    salvandoMetas = true;
-    try {
-      const mapa = new Map(metasMusculo);
-      for (const [chave, v] of metasRascunho) {
-        const [treinoId, musculoId] = chave.split(":");
-        await salvarMetaMusculo(treinoId, musculoId, v?.valor ?? null, v?.tipo ?? "ponderado");
-        if (v == null) mapa.delete(chave);
-        else mapa.set(chave, v);
-      }
-      metasMusculo = mapa;
-      metasRascunho = new Map();
-      modoEdicaoMetas = false;
-    } catch (e) {
-      alert("Erro ao salvar ajustes: " + (e as Error).message);
-    } finally {
-      salvandoMetas = false;
-    }
-  }
-
-  /** ✗: descarta os ajustes desta edição (o que já estava salvo continua) e sai da edição. */
-  function descartarEdicaoMetas(): void {
-    metasRascunho = new Map();
-    modoEdicaoMetas = false;
   }
 
   /** Dia (na roleta) e o próprio treino cujo dia está sendo movido, dentro da grade semanal — OU
@@ -2253,6 +2172,12 @@
       // Voltar físico já passou pelo guard de rascunho sujo (registrarGuardaSaida) antes da URL
       // mudar de verdade — a essa altura é seguro só limpar o estado local do editor.
       if (modalEditorRotina) fecharEditorSemSalvar();
+      // Veio da grade semanal: reabre ela (só ao voltar pra tela da distribuição, não ao seguir pro detalhe de um exercício).
+      if (retornoGrade && /^\/treino\/distribuicao\/?$/.test(router.path)) {
+        const r = retornoGrade;
+        retornoGrade = null;
+        abrirGradeSemanal(r.musculoIds, r.dia);
+      }
       return;
     }
     const chave = `editor:${editorUrlTreino.id}`;
@@ -2735,23 +2660,6 @@
     <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
   </svg>
 {/snippet}
-{#snippet iconEditarMeta()}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 20h9" />
-    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-  </svg>
-{/snippet}
-{#snippet iconDescartar()}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </svg>
-{/snippet}
-{#snippet iconConcluir()}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-{/snippet}
 
 {#snippet linkDistribuicao()}
   {#if graficoMusculoPodeAmpliar}
@@ -2781,21 +2689,6 @@
   <button class="grade-voltar" onclick={() => (mostrarGradeSemanal = false)} aria-label="Voltar">{@render iconVoltar()}</button>
 {/snippet}
 
-{#snippet acaoDireitaGrade()}
-  {#if modoEdicaoMetas}
-    <button class="grade-editar-metas-btn" onclick={descartarEdicaoMetas} disabled={salvandoMetas} aria-label="Descartar as mudanças">
-      {@render iconDescartar()}
-    </button>
-    <button class="grade-editar-metas-btn" onclick={confirmarEdicaoMetas} disabled={salvandoMetas} aria-label="Salvar as mudanças">
-      {@render iconConcluir()}
-    </button>
-  {:else}
-    <button class="grade-editar-metas-btn" onclick={() => (modoEdicaoMetas = true)} aria-label="Editar metas">
-      {@render iconEditarMeta()}
-    </button>
-  {/if}
-{/snippet}
-
 {#snippet alternarModoDetalhe()}
   <button
     class="abc-toggle-btn"
@@ -2815,15 +2708,12 @@
   <Sheet
     titulo="Distribuição Semanal"
     onFechar={() => {
-      metasRascunho = new Map();
-      modoEdicaoMetas = false;
       mostrarGradeSemanal = false;
       if (modalMusculoRotina?.multiRotina) modalMusculoRotina = null;
     }}
     acaoTituloEsquerda={modalMusculoRotina?.multiRotina ? voltarGradeSemanal : undefined}
-    acaoTituloDireita={acaoDireitaGrade}
   >
-    <p class="grade-legenda">{modoEdicaoMetas ? "Edição: dias em séries ponderadas · o Total soma os ajustes (*)" : "Dias: séries totais · Total: ponderado (* = com ajuste)"}</p>
+    <p class="grade-legenda">Dias: séries totais · Total: ponderado (* = com ajuste) · toque numa série para ajustar a rotina</p>
     <div class="grade-scroll">
       <table class="grade-tabela">
         <colgroup>
@@ -2838,16 +2728,7 @@
             <th class="grade-col-musculo"></th>
             {#each gradeSemanal.colunas as col (col.dia)}
               <th class:grade-col-destacada={col.dia === diaDestacadoGrade}>
-                {#if col.treinoId && col.treinoNome && modoEdicaoMetas}
-                  <button
-                    class="grade-cabecalho-btn"
-                    onclick={() => abrirMoverDiaTreino(col.treinoId!, col.treinoNome!, col.dia)}
-                    aria-label={`Mover ${col.treinoNome} pra outro dia`}
-                  >
-                    <span class="grade-dia com-treino">{DIAS_SEMANA_ABREV[col.dia]}</span>
-                    <span class="grade-rotina-nome">{col.treinoNome}</span>
-                  </button>
-                {:else if col.treinoId && col.treinoNome}
+                {#if col.treinoId && col.treinoNome}
                   <div class="grade-dia com-treino">{DIAS_SEMANA_ABREV[col.dia]}</div>
                   <div class="grade-rotina-nome">{col.treinoNome}</div>
                 {:else}
@@ -2881,29 +2762,16 @@
                 {@const treinoId = gradeSemanal.colunas[i].treinoId}
                 {@const ajuste = treinoId ? metasGrade.has(chaveMeta(treinoId, linha.musculo.id)) : false}
                 {@const metaPond = treinoId ? metaParaCampo(treinoId, linha.musculo.id, "ponderado") : undefined}
-                {@const ponderadoAjustado = metaPond ?? valor.ponderado}
-                <!-- Em edição o dia mostra o valor PONDERADO (com o ajuste, se houver); fora dela, o total de séries. -->
-                {@const mostrado = modoEdicaoMetas ? ponderadoAjustado : valor.bruto}
-                {@const valorCor = modoEdicaoMetas ? { bruto: valor.bruto, ponderado: ponderadoAjustado } : valor}
-                {@const texto = formatValor(mostrado)}
+                {@const valorCor = valor}
+                {@const texto = formatValor(valor.bruto)}
                 <td class="grade-valor">
-                  {#if modoEdicaoMetas && treinoId}
-                    <button
-                      class="grade-valor-caixa grade-valor-meta-edit"
-                      style={estiloCaixaCor(corSessao(valorCor, linha.valores, i, linha.musculo))}
-                      onclick={() => abrirEditarMeta(treinoId!, linha.musculo, valor.ponderado, "ponderado")}
-                    >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</button>
-                  {:else if valor.bruto > 0 && treinoId}
+                  {#if valor.bruto > 0 && treinoId}
                     <button
                       class="grade-valor-caixa grade-valor-link"
                       style={estiloCaixaCor(corSessao(valorCor, linha.valores, i, linha.musculo))}
                       onclick={() => {
                         const treino = treinos.find((t) => t.id === treinoId);
-                        if (treino) {
-                          mostrarGradeSemanal = false;
-                          modalMusculoRotina = null;
-                          abrirEditorRotina(treino, linha.musculo.id);
-                        }
+                        if (treino) abrirRotinaDaGrade(treino, linha.musculo.id);
                       }}
                     >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</button>
                   {:else if valor.bruto > 0}
@@ -2939,21 +2807,6 @@
       valorAtual={movendoDiaTreino.diaAtual}
       onSelecionar={(v) => moverTreinoParaDia(v)}
       onFechar={() => (movendoDiaTreino = null)}
-    />
-  </div>
-{/if}
-
-{#if editandoMeta}
-  <!-- Precisa ficar acima da grade semanal (Sheet dentro de .acima-editor) — vem depois no DOM,
-       então já ganha por ordem mesmo com o mesmo z-index. -->
-  <div class="acima-editor">
-    <WheelPicker
-      titulo={editandoMeta.musculo.nome}
-      subtitulo={`Meta de séries ${TEXTO_CAMPO_META[editandoMeta.campo]} nessa rotina`}
-      opcoes={opcoesMeta(editandoMeta.campo)}
-      valorAtual={editandoMeta.valorAtual}
-      onSelecionar={(v) => salvarMetaSelecionada(v)}
-      onFechar={() => (editandoMeta = null)}
     />
   </div>
 {/if}
@@ -4085,17 +3938,6 @@
   .grade-tabela td:not(:first-child) {
     border-left: 1px solid var(--surface-border);
   }
-  .grade-cabecalho-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-    background: none;
-    border: none;
-    padding: 0;
-    font-family: inherit;
-    cursor: pointer;
-  }
   .grade-dia {
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -4175,13 +4017,6 @@
     font-family: inherit;
     cursor: pointer;
   }
-  .grade-valor-meta-edit {
-    border: none;
-    font-family: inherit;
-    cursor: pointer;
-    outline: 2px dashed currentColor;
-    outline-offset: 1px;
-  }
   .grade-meta-sub {
     font-size: 9px;
     font-weight: 400;
@@ -4190,22 +4025,6 @@
   }
   .grade-valor-vazio {
     opacity: 0.7;
-  }
-  .grade-editar-metas-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border: none;
-    border-radius: 50%;
-    background: none;
-    color: var(--surface-fg);
-    cursor: pointer;
-  }
-  .grade-editar-metas-btn :global(svg) {
-    width: 16px;
-    height: 16px;
   }
   .grade-tabela tbody tr:not(:last-child) td {
     border-bottom: 1px solid var(--surface-border);
