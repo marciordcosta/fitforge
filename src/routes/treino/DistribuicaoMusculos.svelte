@@ -674,6 +674,8 @@
         dia,
         treinoId: treino?.id ?? null,
         treinoNome: treino?.nome_treino ?? null,
+        // Séries dos exercícios da rotina do dia (não por músculo): mostra se ainda cabe aumentar no dia.
+        totalSeries: treino ? treino.exercicios.reduce((acc, ex) => acc + ex.series.length, 0) : 0,
         mapa: treino ? contarSeriesPorMusculo(treino) : new Map<string, number>(),
         mapaPonderado: treino ? contarSeriesPorMusculoPonderado(treino) : new Map<string, number>(),
         // Partes A/B/C (posição no treino) e peso gradual desse dia — só pra classificar/mostrar
@@ -736,7 +738,7 @@
         })),
       }));
 
-    return { colunas, linhas };
+    return { colunas, linhas, totalSeriesSemana: colunas.reduce((acc, c) => acc + c.totalSeries, 0) };
   });
 
   /** Distribuição semanal (todas as rotinas somadas), ponderada pelo peso de contribuição parametrizado de cada músculo. */
@@ -2776,6 +2778,15 @@
             </tr>
           {/each}
         </tbody>
+        <tfoot>
+          <tr>
+            <td class="grade-col-musculo">Séries</td>
+            {#each gradeSemanal.colunas as col (col.dia)}
+              <td class="grade-valor">{col.treinoId ? col.totalSeries : ""}</td>
+            {/each}
+            <td class="grade-valor grade-col-total">{gradeSemanal.totalSeriesSemana}</td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   </Sheet>
@@ -3976,6 +3987,14 @@
   .grade-valor-link-vazio {
     width: 100%;
     background: none;
+  }
+  .grade-tabela tfoot td {
+    border-top: 1px solid var(--surface-fg);
+    border-bottom: none;
+    font-weight: 700;
+    font-size: var(--font-size-sm);
+    color: var(--surface-fg);
+    padding-top: var(--space-2);
   }
   .grade-tabela tbody tr:not(:last-child) td {
     border-bottom: 1px solid var(--surface-border);
