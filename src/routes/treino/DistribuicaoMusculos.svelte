@@ -2690,15 +2690,18 @@
                 {@const valorCor = valor}
                 {@const texto = formatValor(valor.bruto)}
                 <td class="grade-valor">
-                  {#if valor.bruto > 0 && treinoId}
+                  {#if treinoId}
+                    <!-- Qualquer dia com rotina abre ela, mesmo sem o músculo nesse dia (dá pra incluir lá). -->
                     <button
                       class="grade-valor-caixa grade-valor-link"
-                      style={estiloCaixaCor(corSessao(valorCor, linha.valores, i, linha.musculo))}
+                      class:grade-valor-link-vazio={valor.bruto <= 0}
+                      style={valor.bruto > 0 ? estiloCaixaCor(corSessao(valorCor, linha.valores, i, linha.musculo)) : ""}
+                      aria-label={`Ajustar ${linha.musculo.nome} na rotina`}
                       onclick={() => {
                         const treino = treinos.find((t) => t.id === treinoId);
                         if (treino) abrirRotinaDaGrade(treino, linha.musculo.id);
                       }}
-                    >{texto}</button>
+                    >{valor.bruto > 0 ? texto : ""}</button>
                   {:else if valor.bruto > 0}
                     <span class="grade-valor-caixa" style={estiloCaixaCor(corSessao(valorCor, linha.valores, i, linha.musculo))}
                     >{texto}</span>
@@ -3907,6 +3910,11 @@
     border: none;
     font-family: inherit;
     cursor: pointer;
+  }
+  /* Dia sem o músculo: sem caixa visível, mas a área toda da célula abre a rotina. */
+  .grade-valor-link-vazio {
+    width: 100%;
+    background: none;
   }
   .grade-tabela tbody tr:not(:last-child) td {
     border-bottom: 1px solid var(--surface-border);
