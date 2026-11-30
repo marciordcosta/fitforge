@@ -1,4 +1,5 @@
 import { chaveSemana, parseISODate } from "./dates";
+import { leituraVolumeSessao } from "./tendenciaExercicio";
 
 /** Progressão de um músculo "lida do gráfico": a mesma conta alimenta o gráfico do modal e o texto
  * Progredindo/Estagnado/Regredindo, então os dois nunca discordam.
@@ -17,7 +18,7 @@ export interface ItemProgressao {
   /** Ponderamento do exercício no músculo. */
   peso: number;
   /** Sessões já filtradas (marcadores/pausa), com o melhor 1RM de cada dia. */
-  pontos: { data: string; melhor1rm: number }[];
+  pontos: { data: string; melhor1rm: number; volumeTotal?: number; numSeries?: number }[];
 }
 
 export interface ProgressaoMusculo {
@@ -88,4 +89,26 @@ export function calcularProgressaoMusculo(itens: ItemProgressao[]): ProgressaoMu
     }
   }
   return { semanas, curvas, ponderada, reta, variacao, status };
+}
+
+/** Status do músculo com a leitura do VOLUME da sessão: se o 1RM está parado ou sem leitura e o volume (repetições x
+ * carga, só entre sessões com o mesmo número de séries) subiu, vira "subindo" (Progredindo por volume). A média das
+ * variações de volume dos exercícios é pesada pelo `peso` de cada um. Nunca sobrepõe "caindo". */
+export function statusComVolume(
+  status: StatusProgressao | null,
+  itens: ItemProgressao[],
+): { status: StatusProgressao | null; porVolume: boolean; variacao: number | null } {
+  let soma = 0;
+  let somaPeso = 0;
+  for (const it of itens) {
+    const v = leituraVolumeSessao(it.pontos)?.variacao;
+    if (v == null || !(it.peso > 0)) continue;
+    soma += it.peso * v;
+    somaPeso += it.peso;
+  }
+  const media = somaPeso > 0 ? soma / somaPeso : null;
+  if (media != null && media > 0.02 && (status === "estavel" || status === "analise" || status === null)) {
+    return { status: "subindo", porVolume: true, variacao: media };
+  }
+  return { status, porVolume: false, variacao: media };
 }

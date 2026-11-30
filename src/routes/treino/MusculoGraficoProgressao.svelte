@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { Chart, type ChartDataset } from "chart.js/auto";
   import { PALETA } from "../../components/PieChart.svelte";
-  import { calcularProgressaoMusculo, type ItemProgressao, type StatusProgressao } from "../../lib/progressaoMusculo";
+  import { calcularProgressaoMusculo, statusComVolume, type ItemProgressao, type StatusProgressao } from "../../lib/progressaoMusculo";
 
   /** Gráfico de progressão do músculo (no modal por músculo). Uma linha clara por exercício (1RM
    * semanal em % da primeira semana válida) e, em destaque, a linha ponderada (média pesando cada
@@ -14,16 +14,19 @@
     cheia = $bindable(false),
     podeAmpliar = $bindable(false),
     status = $bindable(null),
+    statusPorVolume = $bindable(false),
     carregando = $bindable(true),
   }: {
     /** `peso` = ponderamento do exercício no músculo (séries × contribuição, somado se aparecer em mais de uma rotina). */
     itens: { exercicioId: string; nome: string; peso: number }[];
-    obterPontos: (exercicioId: string) => Promise<{ data: string; melhor1rm: number }[]>;
+    obterPontos: (exercicioId: string) => Promise<{ data: string; melhor1rm: number; volumeTotal?: number; numSeries?: number }[]>;
     /** Tela cheia: controlada por fora (o botão de ampliar fica no cabeçalho do modal). */
     cheia?: boolean;
     podeAmpliar?: boolean;
     /** Status lido da reta do gráfico (o modal mostra no topo). */
     status?: StatusProgressao | null;
+    /** O status Progredindo veio do volume da sessão (o 1RM estava parado). */
+    statusPorVolume?: boolean;
     carregando?: boolean;
   } = $props();
 
@@ -63,8 +66,11 @@
 
   const prog = $derived(calcularProgressaoMusculo(carregados));
 
+  const leitura = $derived(statusComVolume(prog.status, carregados));
+
   $effect(() => {
-    status = carregando ? null : prog.status;
+    status = carregando ? null : leitura.status;
+    statusPorVolume = carregando ? false : leitura.porVolume;
   });
 
   /** Só faz sentido desenhar com pelo menos 2 semanas com dados. */

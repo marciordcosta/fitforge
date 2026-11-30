@@ -1,6 +1,6 @@
 <script lang="ts">
   import MusculoGraficoProgressao from "./MusculoGraficoProgressao.svelte";
-  import { calcularProgressaoMusculo, type ItemProgressao } from "../../lib/progressaoMusculo";
+  import { calcularProgressaoMusculo, statusComVolume, type ItemProgressao } from "../../lib/progressaoMusculo";
   import { levantarRelatorio } from "../../lib/relatorioTreinoDados";
   import CarregandoBloco from "../../components/CarregandoBloco.svelte";
   import { untrack } from "svelte";
@@ -949,6 +949,32 @@
     return `color: ${cor}; background: color-mix(in srgb, ${cor} 20%, transparent);`;
   }
 
+  /** Cor de um dia (sessão) na grade semanal pela leitura POR SESSÃO, não pela janela da semana: ideal de 4 a 8
+   * séries ponderadas (verde); acima de 8 atenção (amarelo); acima de 10 ponderadas ou totais, fracionar
+   * (vermelho). Ponderadas abaixo de 4 ficam neutras (cinza) quando as totais dão 5 a 10 (há trabalho indireto).
+   * Dia fraco (totais abaixo do mínimo: o menor entre 5 e a metade do máximo semanal do músculo) só vira aviso,
+   * em amarelo, se OUTRO dia do mesmo músculo passa do ideal. */
+  function corSessao(
+    valor: { bruto: number; ponderado: number },
+    todos: { bruto: number; ponderado: number }[],
+    indice: number,
+    musculo: Musculo,
+  ): string {
+    const t = valor.bruto;
+    const p = valor.ponderado;
+    if (t > 10 || p > 10) return "var(--color-danger)";
+    if (p > 8) return "#fbbf24";
+    if (p >= 4) return "var(--color-success)";
+    const minimoDia = Math.min(5, Math.floor(janelaDoMusculo(musculo).max / 2));
+    const outroPassa = todos.some((o, j) => j !== indice && (o.ponderado > 8 || o.bruto > 10));
+    if (t > 0 && t < minimoDia && outroPassa) return "#fbbf24";
+    return "var(--color-neutral)";
+  }
+
+  function estiloCaixaCor(cor: string): string {
+    return `color: ${cor}; background: color-mix(in srgb, ${cor} 20%, transparent);`;
+  }
+
   const SEMANAS_MES = [
     { label: "Semana 1", subtitulo: "01–07", diaIni: 1, diaFim: 7 },
     { label: "Semana 2", subtitulo: "08–14", diaIni: 8, diaFim: 14 },
@@ -956,14 +982,20 @@
     { label: "Semana 4", subtitulo: "22–fim", diaIni: 22, diaFim: 31 },
   ];
 
-  /** Quantas das 4 semanas do mês tiveram ao menos um treino registrado (base pra calcular a média semanal). */
+  /** Dias do mês que cada fatia cobre (a última vai até o fim do mês: 28 a 31 dias). */
+  function diasDaFatia(sem: { diaIni: number; diaFim: number }): number {
+    return Math.min(sem.diaFim, mesFim.getDate()) - sem.diaIni + 1;
+  }
+
+  /** Semanas EQUIVALENTES do mês (base da média semanal): só as fatias com treino entram, cada uma pesando pelos
+   * seus dias / 7 — a última fatia (22 ao fim) tem 7 a 10 dias e antes contava como uma semana inteira. */
   const semanasComTreino = $derived.by(() => {
     return SEMANAS_MES.filter((sem) =>
       linhasRealizadoMes.some((l) => {
         const dia = parseISODate(l.data).getDate();
         return dia >= sem.diaIni && dia <= sem.diaFim;
       }),
-    ).length;
+    ).reduce((acc, sem) => acc + diasDaFatia(sem) / 7, 0);
   });
 
   /** Meta semanal por músculo (mesmo valor de distribuicaoSemanal, só num Map pra achar rápido) — usada pra comparar com o realizado do mês. */
@@ -971,7 +1003,7 @@
 
   /** Distribuição realizada no mês: média semanal (soma do mês ÷ semanas com treino), com o peso de contribuição parametrizado. */
   const listaRealizado = $derived.by(() => {
-    const divisor = Math.max(semanasComTreino, 1);
+    const divisor = Math.max(semanasComTreino, 1 / 7);
     const mapa = new Map<string, number>();
     for (const l of linhasRealizadoMes) {
       mapa.set(l.musculo_id, (mapa.get(l.musculo_id) ?? 0) + Number(l.series_equivalentes));
@@ -1046,7 +1078,7 @@
           mapa.set(l.musculo_id, (mapa.get(l.musculo_id) ?? 0) + Number(l.series_equivalentes));
         }
       }
-      return { label: sem.label, subtitulo: sem.subtitulo, mapa };
+      return { label: sem.label, subtitulo: sem.subtitulo, mapa, peso: diasDaFatia(sem) / 7 };
     });
 
     const totais = new Map<string, number>();
@@ -1281,6 +1313,7 @@
 
   /** Status e carregamento lidos do gráfico de progressão do modal por músculo (ver MusculoGraficoProgressao). */
   let statusModalMusculo = $state<Tend | null>(null);
+  let statusModalPorVolume = $state(false);
   let carregandoModalMusculo = $state(true);
 
   /** Tendência de um exercício específico (não agregada por músculo) — mostrada como texto
@@ -1350,7 +1383,7 @@
         });
       }
     }
-    return calcularProgressaoMusculo(itens).status;
+    return statusComVolume(calcularProgressaoMusculo(itens).status, itens).status;
   }
 
   /** Tendência de um músculo dentro da rotina aberta no editor — texto discreto embaixo do nome. */
@@ -1394,7 +1427,7 @@
   function alertaVolumeTendencia(classe: ClasseVolumeSemanal, tendencia: Tend | null): string | null {
     if (tendencia == null || tendencia === "subindo") return null;
     if (classe === "insuficiente") return null;
-    if (classe === "manutencao" || classe === "moderado") return tendencia === "estavel" ? "Testar mais séries" : null;
+    if (classe === "manutencao" || classe === "moderado") return tendencia === "estavel" ? "Checar intensidade antes de subir séries" : null;
     return tendencia === "estavel" ? "Sem resposta nesse volume" : "Considerar reduzir";
   }
 
@@ -2799,13 +2832,13 @@
                   {#if modoEdicaoMetas && treinoId}
                     <button
                       class="grade-valor-caixa grade-valor-meta-edit"
-                      style={estiloCaixaVolume(mostrado, linha.musculo)}
+                      style={estiloCaixaCor(corSessao(valor, linha.valores, i, linha.musculo))}
                       onclick={() => abrirEditarMeta(treinoId!, linha.musculo, mostrado, campoGrade)}
                     >{texto}{#if meta != null}<span class="grade-meta-sub">/{formatValor(meta)}</span>{/if}</button>
                   {:else if valor.bruto > 0 && treinoId}
                     <button
                       class="grade-valor-caixa grade-valor-link"
-                      style={estiloCaixaVolume(mostrado, linha.musculo)}
+                      style={estiloCaixaCor(corSessao(valor, linha.valores, i, linha.musculo))}
                       onclick={() => {
                         const treino = treinos.find((t) => t.id === treinoId);
                         if (treino) {
@@ -2816,7 +2849,7 @@
                       }}
                     >{texto}{#if meta != null}<span class="grade-meta-sub">/{formatValor(meta)}</span>{/if}</button>
                   {:else if valor.bruto > 0}
-                    <span class="grade-valor-caixa" style={estiloCaixaVolume(mostrado, linha.musculo)}
+                    <span class="grade-valor-caixa" style={estiloCaixaCor(corSessao(valor, linha.valores, i, linha.musculo))}
                     >{texto}{#if meta != null}<span class="grade-meta-sub">/{formatValor(meta)}</span>{/if}</span>
                   {:else if meta != null}
                     <span class="grade-valor-caixa grade-valor-vazio" style={estiloCaixaVolume(0, linha.musculo)}
@@ -2916,7 +2949,7 @@
               {#each linha.valores as valor, i (i)}
                 <td class="grade-valor">
                   {#if valor > 0}
-                    <span class="grade-valor-caixa" style={estiloCaixaVolume(valor, linha.musculo)}>{valor}</span>
+                    <span class="grade-valor-caixa" style={estiloCaixaVolume(valor / (gradeRealizado.colunas[i]?.peso ?? 1), linha.musculo)}>{valor}</span>
                   {/if}
                 </td>
               {/each}
@@ -2977,7 +3010,7 @@
     {#if carregandoModalMusculo && itensGraficoMusculo.length}
       <p class="tendencia-musculo muted">Verificando progressão…</p>
     {:else if statusModalMusculo}
-      <p class="tendencia-musculo tendencia-{statusModalMusculo}">{TEXTO_TENDENCIA[statusModalMusculo]}</p>
+      <p class="tendencia-musculo tendencia-{statusModalMusculo}">{TEXTO_TENDENCIA[statusModalMusculo]}{statusModalPorVolume ? " (volume)" : ""}</p>
     {:else}
       <p class="tendencia-musculo tendencia-sem-info">Sem info</p>
     {/if}
@@ -2985,7 +3018,7 @@
       <p class="status-ajuste status-ajuste-{statusAjusteMusculo.tipo}">{statusAjusteMusculo.texto}</p>
     {/if}
     {#if itensGraficoMusculo.length}
-      <MusculoGraficoProgressao itens={itensGraficoMusculo} obterPontos={pontosGraficoMusculo} bind:cheia={graficoMusculoCheio} bind:podeAmpliar={graficoMusculoPodeAmpliar} bind:status={statusModalMusculo} bind:carregando={carregandoModalMusculo} />
+      <MusculoGraficoProgressao itens={itensGraficoMusculo} obterPontos={pontosGraficoMusculo} bind:cheia={graficoMusculoCheio} bind:podeAmpliar={graficoMusculoPodeAmpliar} bind:status={statusModalMusculo} bind:statusPorVolume={statusModalPorVolume} bind:carregando={carregandoModalMusculo} />
     {/if}
     {#if !modalMusculoRotina.itens.length}
       <p class="muted">Nenhum exercício encontrado.</p>
