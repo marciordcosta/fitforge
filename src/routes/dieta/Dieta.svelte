@@ -1,15 +1,6 @@
 <script lang="ts">
   import { router } from "../../lib/router.svelte";
   import DiarioAlimentar from "./DiarioAlimentar.svelte";
-  import DietaRefeicaoVisualizar from "./DietaRefeicaoVisualizar.svelte";
-  import DietaAlimentos from "./DietaAlimentos.svelte";
-  import DietaItemForm from "./DietaItemForm.svelte";
-  import DietaReceitaForm from "./DietaReceitaForm.svelte";
-  import DietaReceitas from "./DietaReceitas.svelte";
-  import DietaReceitaVisualizar from "./DietaReceitaVisualizar.svelte";
-  import DietaRefeicoesGerenciar from "./DietaRefeicoesGerenciar.svelte";
-  import DietaRefeicaoMetaEditar from "./DietaRefeicaoMetaEditar.svelte";
-  import DietaParametrizacao from "./DietaParametrizacao.svelte";
   import Placeholder from "../Placeholder.svelte";
   import { hojeISO } from "../../lib/dates";
   import { prepararCatalogoAlimentos } from "../../lib/dietaApi";
@@ -22,37 +13,65 @@
 </script>
 
 {#if segmentos[0] === "refeicao" && segmentos[1]}
-  <DietaRefeicaoVisualizar refeicaoId={segmentos[1]} />
+  {#await import("./DietaRefeicaoVisualizar.svelte") then { default: DietaRefeicaoVisualizar }}
+    <DietaRefeicaoVisualizar refeicaoId={segmentos[1]} />
+  {/await}
 {:else if segmentos[0] === "item" && segmentos[1]}
-  <DietaItemForm itemDiarioId={segmentos[1]} />
+  {#await import("./DietaItemForm.svelte") then { default: DietaItemForm }}
+    <DietaItemForm itemDiarioId={segmentos[1]} />
+  {/await}
 {:else if segmentos[0] === "alimento" && segmentos[1] && segmentos[2] === "receita"}
-  <DietaItemForm alimentoId={segmentos[1]} modoReceita={true} receitaIdExistente={segmentos[3]} />
+  {#await import("./DietaItemForm.svelte") then { default: DietaItemForm }}
+    <DietaItemForm alimentoId={segmentos[1]} modoReceita={true} receitaIdExistente={segmentos[3]} />
+  {/await}
 {:else if segmentos[0] === "alimento" && segmentos[1] && segmentos[3] === "receita" && segmentos[4]}
-  <DietaItemForm alimentoId={segmentos[1]} data={segmentos[2]} voltarPara={`/dieta/receitas/ver/${segmentos[4]}`} />
+  {#await import("./DietaItemForm.svelte") then { default: DietaItemForm }}
+    <DietaItemForm alimentoId={segmentos[1]} data={segmentos[2]} voltarPara={`/dieta/receitas/ver/${segmentos[4]}`} />
+  {/await}
 {:else if segmentos[0] === "alimento" && segmentos[1]}
-  <DietaItemForm
-    alimentoId={segmentos[1]}
-    data={segmentos[2] ?? hojeISO()}
-    refeicaoIdInicial={segmentos[3] ?? null}
-  />
+  {#await import("./DietaItemForm.svelte") then { default: DietaItemForm }}
+    <DietaItemForm
+      alimentoId={segmentos[1]}
+      data={segmentos[2] ?? hojeISO()}
+      refeicaoIdInicial={segmentos[3] ?? null}
+    />
+  {/await}
 {:else if segmentos[0] === "alimentos" && segmentos[1] === "refeicao" && segmentos[2]}
-  <DietaAlimentos refeicaoId={segmentos[2]} />
+  {#await import("./DietaAlimentos.svelte") then { default: DietaAlimentos }}
+    <DietaAlimentos refeicaoId={segmentos[2]} />
+  {/await}
 {:else if segmentos[0] === "alimentos" && segmentos[1] === "receita"}
-  <DietaAlimentos modoReceita={true} receitaIdExistente={segmentos[2]} />
+  {#await import("./DietaAlimentos.svelte") then { default: DietaAlimentos }}
+    <DietaAlimentos modoReceita={true} receitaIdExistente={segmentos[2]} />
+  {/await}
 {:else if segmentos[0] === "alimentos"}
-  <DietaAlimentos />
+  {#await import("./DietaAlimentos.svelte") then { default: DietaAlimentos }}
+    <DietaAlimentos />
+  {/await}
 {:else if segmentos[0] === "receitas" && segmentos[1] === "nova"}
-  <DietaReceitaForm />
+  {#await import("./DietaReceitaForm.svelte") then { default: DietaReceitaForm }}
+    <DietaReceitaForm />
+  {/await}
 {:else if segmentos[0] === "receitas" && segmentos[1] === "ver" && segmentos[2]}
-  <DietaReceitaVisualizar receitaId={segmentos[2]} />
+  {#await import("./DietaReceitaVisualizar.svelte") then { default: DietaReceitaVisualizar }}
+    <DietaReceitaVisualizar receitaId={segmentos[2]} />
+  {/await}
 {:else if segmentos[0] === "receitas"}
-  <DietaReceitas />
+  {#await import("./DietaReceitas.svelte") then { default: DietaReceitas }}
+    <DietaReceitas />
+  {/await}
 {:else if segmentos[0] === "refeicoes" && segmentos[1] === "gerenciar"}
-  <DietaRefeicoesGerenciar />
+  {#await import("./DietaRefeicoesGerenciar.svelte") then { default: DietaRefeicoesGerenciar }}
+    <DietaRefeicoesGerenciar />
+  {/await}
 {:else if segmentos[0] === "refeicoes" && segmentos[1] === "meta" && segmentos[2] && segmentos[3] && segmentos[4]}
-  <DietaRefeicaoMetaEditar modeloId={segmentos[2]} nome={decodeURIComponent(segmentos[3])} diasSemana={segmentos[4].split(",").map(Number)} />
+  {#await import("./DietaRefeicaoMetaEditar.svelte") then { default: DietaRefeicaoMetaEditar }}
+    <DietaRefeicaoMetaEditar modeloId={segmentos[2]} nome={decodeURIComponent(segmentos[3])} diasSemana={segmentos[4].split(",").map(Number)} />
+  {/await}
 {:else if segmentos[0] === "refeicoes" && segmentos[1] === "meta" && segmentos[2] && segmentos[3]}
-  <DietaRefeicaoMetaEditar modeloId={segmentos[2]} nome={decodeURIComponent(segmentos[3])} />
+  {#await import("./DietaRefeicaoMetaEditar.svelte") then { default: DietaRefeicaoMetaEditar }}
+    <DietaRefeicaoMetaEditar modeloId={segmentos[2]} nome={decodeURIComponent(segmentos[3])} />
+  {/await}
 {:else if segmentos[0] === "scanear" && segmentos[1] === "receita"}
   {#await import("./DietaScanear.svelte") then { default: DietaScanear }}
     <DietaScanear modoReceita={true} receitaIdExistente={segmentos[2]} />
@@ -68,7 +87,9 @@
 {:else if segmentos[0] === "meta"}
   <Placeholder titulo="Meta" />
 {:else if segmentos[0] === "parametrizacao"}
-  <DietaParametrizacao />
+  {#await import("./DietaParametrizacao.svelte") then { default: DietaParametrizacao }}
+    <DietaParametrizacao />
+  {/await}
 {:else}
   <DiarioAlimentar />
 {/if}

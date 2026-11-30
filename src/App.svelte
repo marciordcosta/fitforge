@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { router, navigate, substituir } from "./lib/router.svelte";
   import { prontidao, marcarAbasMontadas } from "./lib/prontidao.svelte";
+  import { precarregarTelas } from "./lib/precarregarTelas";
   import { auth, logout } from "./lib/auth.svelte";
   import { treinoLogSessao } from "./lib/treinoLogSessao.svelte";
   import { iniciarSyncEngine, configurarAvisoFalha } from "./lib/offline/syncEngine";
@@ -142,6 +143,15 @@
     // Sem tela inicial: "/" (ou o fim do login) abre direto na última aba usada.
     if (router.path === "/login" || router.path === "/" || router.path === "") {
       substituir(`/${lerUltimaAba()}`);
+    }
+  });
+
+  /** Com o app liberado, baixa as telas secundárias em segundo plano (ver precarregarTelas). */
+  let telasPrecarregadas = false;
+  $effect(() => {
+    if (prontidao.pronto && !telasPrecarregadas) {
+      telasPrecarregadas = true;
+      precarregarTelas();
     }
   });
 
