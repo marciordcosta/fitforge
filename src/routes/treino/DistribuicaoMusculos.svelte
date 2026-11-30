@@ -1139,6 +1139,50 @@
     }
   }
 
+  let compartilhando = $state(false);
+
+  /** Compartilhar: PDF do plano (rotinas com exercícios e séries + distribuição semanal em séries ponderadas). */
+  async function compartilharPlano(): Promise<void> {
+    if (compartilhando) return;
+    compartilhando = true;
+    const abaPdf = abrirAbaParaPdf();
+    try {
+      const ordemRotinas = [...ORDEM_DIAS];
+      const lista = [...treinos].sort((a, b) => {
+        const ia = a.dia_semana == null ? 99 : ordemRotinas.indexOf(a.dia_semana);
+        const ib = b.dia_semana == null ? 99 : ordemRotinas.indexOf(b.dia_semana);
+        return ia - ib || a.ordem - b.ordem;
+      });
+      const totais = new Map<string, number>();
+      for (const t of lista) {
+        for (const [id, v] of contarSeriesPorMusculoPonderado(t)) totais.set(id, (totais.get(id) ?? 0) + v);
+      }
+      const modelo = {
+        geradoEm: hojeISO(),
+        rotinas: lista.map((t) => ({
+          nome: t.nome_treino,
+          dia: t.dia_semana != null ? DIAS_SEMANA_COMPLETO[t.dia_semana] : null,
+          exercicios: t.exercicios
+            .slice()
+            .sort((a, b) => a.ordem - b.ordem)
+            .map((te) => ({ nome: te.exercicio?.nome ?? "Exercício", series: te.series.length })),
+        })),
+        musculos: musculos
+          .filter((m) => (totais.get(m.id) ?? 0) > 0)
+          .map((m) => ({ nome: m.nome, series: totais.get(m.id) ?? 0 }))
+          .sort((a, b) => b.series - a.series || a.nome.localeCompare(b.nome, "pt-BR")),
+      };
+      const [{ gerarRotinasPdf }, { entregarPdf }] = await Promise.all([import("../../lib/relatorioRotinasPdf"), import("../../lib/relatorioEntrega")]);
+      const blob = await gerarRotinasPdf(modelo);
+      await entregarPdf(blob, `plano-de-treino-${hojeISO()}.pdf`, abaPdf);
+    } catch (err) {
+      abaPdf?.close();
+      mostrarToast(`Não consegui gerar o PDF: ${(err as Error).message}`, 4000);
+    } finally {
+      compartilhando = false;
+    }
+  }
+
   function abrirMenuRealizado(): void {
     modalAberto = {
       titulo: "Realizado",
@@ -2389,7 +2433,7 @@
   <div class="header">
     <button class="back" onclick={() => voltar("/treino")} aria-label="Voltar">{@render iconVoltar()}</button>
     <h1>Distribuição Muscular</h1>
-    <span class="spacer"></span>
+    <button class="back" onclick={compartilharPlano} disabled={compartilhando || !treinos.length} aria-label="Compartilhar plano em PDF">{@render iconCompartilhar()}</button>
   </div>
 
   <div class="tabs">
@@ -2593,6 +2637,15 @@
   {/if}
 </div>
 
+{#snippet iconCompartilhar()}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+    <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+  </svg>
+{/snippet}
 {#snippet iconRelatorio()}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
