@@ -742,7 +742,8 @@
 
     // Qual dos três totais a coluna Total soma/mostra/classifica — segue campoGrade
     // (Parametrização > Modo de Distribuição).
-    const totaisColuna = campoGrade === "ponderado" ? totaisPonderado : campoGrade === "acumulado" ? totaisAcumulado : totais;
+    // A grade semanal é fixa: dias em séries TOTAIS e a coluna Total sempre PONDERADA (sem alternar).
+    const totaisColuna = totaisPonderado;
 
     const linhas = musculos
       .filter((m) => (totais.get(m.id) ?? 0) > 0)
@@ -2761,17 +2762,15 @@
        por baixo quando essa grade abre a partir do ícone de calendário dele. -->
   <div class="acima-editor">
   <Sheet
-    titulo={LABEL_TITULO_GRADE[campoGrade]}
+    titulo="Distribuição Semanal"
     onFechar={() => {
       mostrarGradeSemanal = false;
       if (modalMusculoRotina?.multiRotina) modalMusculoRotina = null;
     }}
     acaoTituloEsquerda={modalMusculoRotina?.multiRotina ? voltarGradeSemanal : undefined}
     acaoTituloDireita={acaoDireitaGrade}
-    aoClicarTitulo={colunasAtivas.length > 1 && parametrosDistribuicao.campoGrade === "destacada"
-      ? alternarColunaDestacada
-      : undefined}
   >
+    <p class="grade-legenda">Dias: séries totais · Total: ponderado{modoEdicaoMetas ? " · ajuste em ponderadas (*)" : ""}</p>
     <div class="grade-scroll">
       <table class="grade-tabela">
         <colgroup>
@@ -2806,7 +2805,7 @@
             {/each}
             <th class="grade-col-total">
               <div class="grade-dia">Total</div>
-              <div class="grade-rotina-nome">{LABEL_CAMPO_LONGO[campoGrade]}</div>
+              <div class="grade-rotina-nome">ponderado</div>
             </th>
           </tr>
         </thead>
@@ -2814,27 +2813,27 @@
           {#each gradeSemanal.linhas as linha (linha.musculo.id)}
             {@const temMetaNaLinha = linha.valores.some((v, i) => {
               const treinoId = gradeSemanal.colunas[i].treinoId;
-              return treinoId != null && metaParaCampo(treinoId, linha.musculo.id, campoGrade) != null;
+              return treinoId != null && metaParaCampo(treinoId, linha.musculo.id, "ponderado") != null;
             })}
             {@const totalMetaLinha = linha.valores.reduce((acc, v, i) => {
               const treinoId = gradeSemanal.colunas[i].treinoId;
-              const metaDia = treinoId ? metaParaCampo(treinoId, linha.musculo.id, campoGrade) : undefined;
-              return acc + (metaDia ?? valorGradeDia(v, campoGrade));
+              const metaDia = treinoId ? metaParaCampo(treinoId, linha.musculo.id, "ponderado") : undefined;
+              return acc + (metaDia ?? v.ponderado);
             }, 0)}
             <tr>
               <td class="grade-col-musculo">{abreviarMusculo(linha.musculo.nome)}</td>
               {#each linha.valores as valor, i (i)}
                 {@const treinoId = gradeSemanal.colunas[i].treinoId}
-                {@const meta = treinoId ? metaParaCampo(treinoId, linha.musculo.id, campoGrade) : undefined}
-                {@const mostrado = valorGradeDia(valor, campoGrade)}
+                {@const ajuste = treinoId ? metasMusculo.has(chaveMeta(treinoId, linha.musculo.id)) : false}
+                {@const mostrado = valor.bruto}
                 {@const texto = formatValor(mostrado)}
                 <td class="grade-valor">
                   {#if modoEdicaoMetas && treinoId}
                     <button
                       class="grade-valor-caixa grade-valor-meta-edit"
                       style={estiloCaixaCor(corSessao(valor, linha.valores, i, linha.musculo))}
-                      onclick={() => abrirEditarMeta(treinoId!, linha.musculo, mostrado, campoGrade)}
-                    >{texto}{#if meta != null}<span class="grade-meta-sub">/{formatValor(meta)}</span>{/if}</button>
+                      onclick={() => abrirEditarMeta(treinoId!, linha.musculo, valor.ponderado, "ponderado")}
+                    >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</button>
                   {:else if valor.bruto > 0 && treinoId}
                     <button
                       class="grade-valor-caixa grade-valor-link"
@@ -2847,13 +2846,13 @@
                           abrirEditorRotina(treino, linha.musculo.id);
                         }
                       }}
-                    >{texto}{#if meta != null}<span class="grade-meta-sub">/{formatValor(meta)}</span>{/if}</button>
+                    >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</button>
                   {:else if valor.bruto > 0}
                     <span class="grade-valor-caixa" style={estiloCaixaCor(corSessao(valor, linha.valores, i, linha.musculo))}
-                    >{texto}{#if meta != null}<span class="grade-meta-sub">/{formatValor(meta)}</span>{/if}</span>
-                  {:else if meta != null}
+                    >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</span>
+                  {:else if ajuste}
                     <span class="grade-valor-caixa grade-valor-vazio" style={estiloCaixaVolume(0, linha.musculo)}
-                    >0<span class="grade-meta-sub">/{formatValor(meta)}</span></span>
+                    >0<span class="grade-meta-sub">*</span></span>
                   {/if}
                 </td>
               {/each}
@@ -4095,6 +4094,11 @@
   }
   .grade-valor-total {
     font-weight: 700;
+  }
+  .grade-legenda {
+    margin: 0 0 var(--space-2);
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
   }
   .grade-valor-caixa {
     display: inline-flex;
