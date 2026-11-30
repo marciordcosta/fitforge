@@ -126,7 +126,7 @@
   }
 
   /** Parametrização "Por rotina pendente": pula rotinas já executadas essa semana (têm série
-   * registrada de segunda até hoje) e sobe a próxima ainda não feita, mesmo que o dia dela não
+   * registrada desde o início da semana até hoje) e sobe a próxima ainda não feita, mesmo que o dia dela não
    * seja o mais próximo — só depois delas voltam as já feitas, ambas na ordem de dia mais próximo
    * entre si. Sem dia efetivo essa semana, entram por último, na ordem manual. */
   function ordenarPorPendente(
@@ -141,10 +141,11 @@
     return [...pendentes, ...jaFeitas, ...semDia];
   }
 
-  /** Semana ancorada em segunda-feira (exceção — o resto do app usa terça, ver inicioSemana em dates.ts), só pros cards de progresso semanal de treino. */
-  function segundaISO(): string {
+  /** Início da semana dos cards de progresso semanal de treino: o último "dia inicial da semana" (Parametrização do
+   * Treino, 0 = domingo) até hoje. Exceção ao resto do app, que ancora a semana na terça (ver inicioSemana em dates.ts). */
+  function inicioSemanaTreinoISO(diaInicial: number): string {
     const hoje = new Date();
-    const delta = (hoje.getDay() + 6) % 7;
+    const delta = (hoje.getDay() - diaInicial + 7) % 7;
     return toISODate(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - delta));
   }
 
@@ -152,12 +153,14 @@
     loading = true;
     erroCarregar = null;
     try {
-      const [treinosCarregados, musculosCarregados, registros, volumeRealizado, parametros, overridesSemana] = await Promise.all([
+      // Os parâmetros vêm antes: o dia inicial da semana define o período dos contadores.
+      const parametros = await getParametrosDistribuicao();
+      const inicioSemanaISO = inicioSemanaTreinoISO(parametros.diaInicialSemana);
+      const [treinosCarregados, musculosCarregados, registros, volumeRealizado, overridesSemana] = await Promise.all([
         listTreinos(),
         listMusculos(),
-        getRegistrosPorTreinoPeriodo(segundaISO(), hojeISO()),
-        getVolumeRealizadoBruto(segundaISO(), hojeISO()),
-        getParametrosDistribuicao(),
+        getRegistrosPorTreinoPeriodo(inicioSemanaISO, hojeISO()),
+        getVolumeRealizadoBruto(inicioSemanaISO, hojeISO()),
         listOverrideSemana(segundaDaSemana(hojeISO())),
       ]);
       musculos = musculosCarregados;
