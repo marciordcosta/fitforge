@@ -3106,7 +3106,7 @@
               {#each rotinasParaMover as treinoOpcao (treinoOpcao.id)}
                 <li>
                   <button class="picker-item-mover" disabled={processandoPickerRotina} onclick={() => moverExercicio(treinoOpcao)}>
-                    <span class="picker-item-mover-nome">{treinoOpcao.nome_treino}</span>
+                    <span class="picker-item-mover-nome">{treinoOpcao.nome_treino}{#if treinoOpcao.dia_semana != null} <span class="dia-tag">{DIAS_SEMANA_ABREV[treinoOpcao.dia_semana]}</span>{/if}</span>
                     <span class="picker-item-mover-sub"
                     >{treinoOpcao.exercicios.length} {treinoOpcao.exercicios.length === 1 ? "exercício" : "exercícios"}</span>
                   </button>
@@ -3120,7 +3120,7 @@
           <ul class="troca-rotinas-lista">
             {#each rotinasParaTrocar as treinoOpcao (treinoOpcao.id)}
               <li class="troca-rotina-card">
-                <p class="troca-rotina-nome">{treinoOpcao.nome_treino}</p>
+                <p class="troca-rotina-nome">{treinoOpcao.nome_treino}{#if treinoOpcao.dia_semana != null} <span class="dia-tag">{DIAS_SEMANA_ABREV[treinoOpcao.dia_semana]}</span>{/if}</p>
                 <ul class="troca-exercicios-lista">
                   {#each treinoOpcao.exercicios.slice().sort((a, b) => a.ordem - b.ordem) as te (te.id)}
                     <li class="troca-exercicio-linha">
