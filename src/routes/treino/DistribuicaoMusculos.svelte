@@ -2770,7 +2770,7 @@
     acaoTituloEsquerda={modalMusculoRotina?.multiRotina ? voltarGradeSemanal : undefined}
     acaoTituloDireita={acaoDireitaGrade}
   >
-    <p class="grade-legenda">Dias: séries totais · Total: ponderado{modoEdicaoMetas ? " · ajuste em ponderadas (*)" : ""}</p>
+    <p class="grade-legenda">{modoEdicaoMetas ? "Edição: dias em séries ponderadas · o Total soma os ajustes (*)" : "Dias: séries totais · Total: ponderado (* = com ajuste)"}</p>
     <div class="grade-scroll">
       <table class="grade-tabela">
         <colgroup>
@@ -2811,33 +2811,39 @@
         </thead>
         <tbody>
           {#each gradeSemanal.linhas as linha (linha.musculo.id)}
-            {@const temMetaNaLinha = linha.valores.some((v, i) => {
+            {@const temAjustePond = linha.valores.some((v, i) => {
               const treinoId = gradeSemanal.colunas[i].treinoId;
               return treinoId != null && metaParaCampo(treinoId, linha.musculo.id, "ponderado") != null;
             })}
-            {@const totalMetaLinha = linha.valores.reduce((acc, v, i) => {
+            <!-- Total da semana = o total ponderado das rotinas + a diferença de cada ajuste (ajuste - ponderado do dia):
+                 muda sozinho conforme os dias são ajustados em ponderadas. -->
+            {@const totalAjustado = linha.valores.reduce((acc, v, i) => {
               const treinoId = gradeSemanal.colunas[i].treinoId;
               const metaDia = treinoId ? metaParaCampo(treinoId, linha.musculo.id, "ponderado") : undefined;
-              return acc + (metaDia ?? v.ponderado);
-            }, 0)}
+              return acc + (metaDia != null ? metaDia - v.ponderado : 0);
+            }, linha.totalColuna)}
             <tr>
               <td class="grade-col-musculo">{abreviarMusculo(linha.musculo.nome)}</td>
               {#each linha.valores as valor, i (i)}
                 {@const treinoId = gradeSemanal.colunas[i].treinoId}
                 {@const ajuste = treinoId ? metasMusculo.has(chaveMeta(treinoId, linha.musculo.id)) : false}
-                {@const mostrado = valor.bruto}
+                {@const metaPond = treinoId ? metaParaCampo(treinoId, linha.musculo.id, "ponderado") : undefined}
+                {@const ponderadoAjustado = metaPond ?? valor.ponderado}
+                <!-- Em edição o dia mostra o valor PONDERADO (com o ajuste, se houver); fora dela, o total de séries. -->
+                {@const mostrado = modoEdicaoMetas ? ponderadoAjustado : valor.bruto}
+                {@const valorCor = modoEdicaoMetas ? { bruto: valor.bruto, ponderado: ponderadoAjustado } : valor}
                 {@const texto = formatValor(mostrado)}
                 <td class="grade-valor">
                   {#if modoEdicaoMetas && treinoId}
                     <button
                       class="grade-valor-caixa grade-valor-meta-edit"
-                      style={estiloCaixaCor(corSessao(valor, linha.valores, i, linha.musculo))}
+                      style={estiloCaixaCor(corSessao(valorCor, linha.valores, i, linha.musculo))}
                       onclick={() => abrirEditarMeta(treinoId!, linha.musculo, valor.ponderado, "ponderado")}
                     >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</button>
                   {:else if valor.bruto > 0 && treinoId}
                     <button
                       class="grade-valor-caixa grade-valor-link"
-                      style={estiloCaixaCor(corSessao(valor, linha.valores, i, linha.musculo))}
+                      style={estiloCaixaCor(corSessao(valorCor, linha.valores, i, linha.musculo))}
                       onclick={() => {
                         const treino = treinos.find((t) => t.id === treinoId);
                         if (treino) {
@@ -2848,7 +2854,7 @@
                       }}
                     >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</button>
                   {:else if valor.bruto > 0}
-                    <span class="grade-valor-caixa" style={estiloCaixaCor(corSessao(valor, linha.valores, i, linha.musculo))}
+                    <span class="grade-valor-caixa" style={estiloCaixaCor(corSessao(valorCor, linha.valores, i, linha.musculo))}
                     >{texto}{#if ajuste}<span class="grade-meta-sub">*</span>{/if}</span>
                   {:else if ajuste}
                     <span class="grade-valor-caixa grade-valor-vazio" style={estiloCaixaVolume(0, linha.musculo)}
@@ -2857,8 +2863,8 @@
                 </td>
               {/each}
               <td class="grade-valor grade-col-total">
-                <span class="grade-valor-caixa grade-valor-total" style={estiloCaixaVolume(linha.totalColuna, linha.musculo)}
-                >{formatValor(linha.totalColuna)}{#if temMetaNaLinha}<span class="grade-meta-sub">/{formatValor(totalMetaLinha)}</span>{/if}</span>
+                <span class="grade-valor-caixa grade-valor-total" style={estiloCaixaVolume(totalAjustado, linha.musculo)}
+                >{formatValor(totalAjustado)}{#if temAjustePond}<span class="grade-meta-sub">*</span>{/if}</span>
               </td>
             </tr>
           {/each}
