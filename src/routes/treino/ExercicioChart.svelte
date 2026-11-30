@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Chart, type ChartDataset } from "chart.js/auto";
+  import { Chart } from "../../lib/chartLinha";
+  import type { ChartDataset } from "chart.js";
   import { getHistoricoExercicio, calcular1RM, type HistoricoPonto, type Exercicio, type MarcadorExercicio } from "../../lib/treinoApi";
   import { treinoLogSessao } from "../../lib/treinoLogSessao.svelte";
   import { hojeISO } from "../../lib/dates";

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { Chart, type ChartDataset } from "chart.js/auto";
+  import { Chart } from "../../lib/chartLinha";
+  import type { ChartDataset } from "chart.js";
   import { PALETA } from "../../components/PieChart.svelte";
   import { calcularProgressaoMusculo, statusComVolume, type ItemProgressao, type StatusProgressao } from "../../lib/progressaoMusculo";
 

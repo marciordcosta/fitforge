@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Chart } from "chart.js/auto";
+  import { Chart } from "../../lib/chartLinha";
   import { suavizarDegraus, type PesoRegistro } from "../../lib/pesoApi";
   import { parseISODate } from "../../lib/dates";
   import { DIAS_SEMANA_ABREV } from "../../lib/treinoApi";

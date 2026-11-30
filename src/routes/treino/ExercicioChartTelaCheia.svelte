@@ -1,7 +1,8 @@
 <script lang="ts">
   import CarregandoBloco from "../../components/CarregandoBloco.svelte";
   import { untrack } from "svelte";
-  import { Chart, type ChartDataset } from "chart.js/auto";
+  import { Chart } from "../../lib/chartLinha";
+  import type { ChartDataset } from "chart.js";
   import { getHistoricoExercicio, listExercicios, type HistoricoPonto, type Exercicio, type MarcadorExercicio } from "../../lib/treinoApi";
   import { chaveSemana, parseISODate } from "../../lib/dates";
   import { pontosParaTendencia, retaDeTendencia } from "../../lib/tendenciaExercicio";

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { aguardarCarga } from "../../lib/prontidao.svelte";
-  import { Chart } from "chart.js/auto";
+  import { Chart } from "../../lib/chartLinha";
   import { fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { navigate, router, voltar } from "../../lib/router.svelte";
