@@ -4,6 +4,7 @@
   import ActionSheet from "../../components/ActionSheet.svelte";
   import ConfirmDialog from "../../components/ConfirmDialog.svelte";
   import { toISODate, hojeISO, somarDias } from "../../lib/dates";
+  import { arrastarComMouse } from "../../lib/arrastarComMouse";
   import TreinoAjusteDiaFluxo from "../../components/TreinoAjusteDiaFluxo.svelte";
   import TreinoMudarDiaSheet from "./TreinoMudarDiaSheet.svelte";
   import { treinoLogSessao } from "../../lib/treinoLogSessao.svelte";
@@ -481,7 +482,7 @@
         <p class="card-titulo">Grupos Musculares</p>
         <p class="muted">Nenhum músculo planejado ainda — adicione exercícios às rotinas.</p>
       {:else}
-        <div class="musculos-grid">
+        <div class="musculos-grid" use:arrastarComMouse>
           {#each top6 as item (item.musculo.id)}
             <div class="musculo-col">
               <p class="musculo-nome">{item.musculo.nome}</p>
@@ -729,6 +730,7 @@
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
+    user-select: none;
   }
   .musculos-grid::-webkit-scrollbar {
     display: none;
