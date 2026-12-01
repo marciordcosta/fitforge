@@ -658,7 +658,7 @@
     padding: 0;
     font-family: inherit;
     font-size: inherit;
-    font-weight: 700;
+    font-weight: 400;
     color: var(--surface-fg);
     cursor: pointer;
     text-align: left;
