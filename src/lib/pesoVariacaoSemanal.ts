@@ -17,7 +17,13 @@ export interface BlocoVariacaoSemanal {
 
 const MS_DIA = 86_400_000;
 
-export function calcularBlocosVariacaoSemanal(pontos: PesoRegistro[], historicoCompleto: PesoRegistro[]): BlocoVariacaoSemanal[] {
+/** `diasBloco`: 7 (semana) nos filtros até 3 meses; 28 (4 semanas) acima disso, onde as colunas ficam estreitas demais
+ * pra uma semana. Em qualquer tamanho, o valor compara a média móvel de 7 dias do fim do bloco com a do bloco anterior. */
+export function calcularBlocosVariacaoSemanal(
+  pontos: PesoRegistro[],
+  historicoCompleto: PesoRegistro[],
+  diasBloco = 7,
+): BlocoVariacaoSemanal[] {
   if (!pontos.length || !historicoCompleto.length) return [];
   const ancora = pontos[pontos.length - 1].data;
   const tAncora = parseISODate(ancora).getTime();
@@ -37,7 +43,7 @@ export function calcularBlocosVariacaoSemanal(pontos: PesoRegistro[], historicoC
 
   const porBloco = new Map<number, { i0: number; i1: number }>();
   pontos.forEach((p, i) => {
-    const k = Math.floor(Math.round((tAncora - parseISODate(p.data).getTime()) / MS_DIA) / 7);
+    const k = Math.floor(Math.round((tAncora - parseISODate(p.data).getTime()) / MS_DIA) / diasBloco);
     const b = porBloco.get(k);
     if (b) b.i1 = i;
     else porBloco.set(k, { i0: i, i1: i });
@@ -46,9 +52,9 @@ export function calcularBlocosVariacaoSemanal(pontos: PesoRegistro[], historicoC
   return [...porBloco.entries()]
     .sort((a, b) => b[0] - a[0])
     .map(([k, { i0, i1 }]) => {
-      const fim = somarDias(ancora, -7 * k);
+      const fim = somarDias(ancora, -diasBloco * k);
       const atual = mediaAte(fim);
-      const anterior = mediaAte(somarDias(fim, -7));
+      const anterior = mediaAte(somarDias(fim, -diasBloco));
       const variacao = atual != null && anterior != null && anterior !== 0 ? ((atual - anterior) / anterior) * 100 : null;
       return { i0, i1, variacao };
     });
@@ -61,7 +67,6 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
   const total = c.getDatasetMeta(0).data.length;
   if (!escalaX || !blocos.length || !total) return;
   const px = (i: number) => escalaX.getPixelForValue(i);
-  const larguraMedia = total > 1 ? (px(total - 1) - px(0)) / (total - 1) : 0;
 
   ctx.save();
   ctx.font = "9px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
@@ -72,8 +77,8 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
     const esquerda = b.i0 > 0 ? px(b.i0 - 0.5) : chartArea.left;
     const direita = b.i1 < total - 1 ? px(b.i1 + 0.5) : chartArea.right;
     const largura = direita - esquerda;
-    // Semanas muito apertadas (períodos longos): sem linhas, só o gráfico.
-    if (larguraMedia * 7 >= 10) {
+    // Blocos muito apertados: sem linhas, só o gráfico.
+    if (largura >= 10) {
       ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
@@ -86,7 +91,9 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
       }
     }
     if (b.variacao == null) return;
-    const texto = `${b.variacao > 0 ? "+" : b.variacao < 0 ? "−" : ""}${Math.abs(b.variacao).toFixed(1).replace(".", ",")}%`;
+    const numero = `${b.variacao > 0 ? "+" : b.variacao < 0 ? "−" : ""}${Math.abs(b.variacao).toFixed(1).replace(".", ",")}`;
+    // Cabe com "%"? senão tenta sem ele; senão não escreve.
+    const texto = largura >= ctx.measureText(`${numero}%`).width + 4 ? `${numero}%` : numero;
     if (largura < ctx.measureText(texto).width + 4) return;
     ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
     ctx.fillText(texto, (esquerda + direita) / 2, topo + 7);

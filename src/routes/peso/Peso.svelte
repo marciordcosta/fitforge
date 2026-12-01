@@ -484,7 +484,7 @@
 
   /** Semanas (blocos de 7 dias a partir do último ponto) com a variação da média móvel — ver lib/pesoVariacaoSemanal. */
   const blocosVariacaoSemanal = $derived.by(() =>
-    mostrarVariacaoSemanal ? calcularBlocosVariacaoSemanal(pontosGrafico, pesosCompletos) : null,
+    mostrarVariacaoSemanal ? calcularBlocosVariacaoSemanal(pontosGrafico, pesosCompletos, periodo.dias != null && periodo.dias <= 90 ? 7 : 28) : null,
   );
 
   /** Recorte de metaAlvoCompletoPorData pros dias efetivamente exibidos no período/filtro
