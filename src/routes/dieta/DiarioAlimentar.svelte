@@ -19,7 +19,6 @@
     getMetasDoDiaSemana,
     getParametros,
     getPerfilDietaEditavel,
-    getStatusAdesaoDieta,
     reordenarRefeicoesDoDia,
     getPreferenciasRefeicoesHome,
     getAcumularCalorias,
@@ -35,7 +34,6 @@
     type MetasDiarias,
     type LimiteParametro,
     type RefeicaoModelo,
-    type StatusAdesaoDieta,
     type PreferenciasRefeicoesHome,
     type BaseReferenciaRefeicao,
   } from "../../lib/dietaApi";
@@ -150,14 +148,6 @@
   }
   let rotinaHoje = $state<Treino | null>(null);
   let mostrarResumo = $state(false);
-  /** Status de aderência à dieta (ritmo real de peso vs. ritmo esperado pela meta) — mesmo chip
-   * que antes mostrava "X dias para o objetivo". */
-  let statusAdesao = $state<StatusAdesaoDieta | null>(null);
-  const TEXTO_STATUS_ADESAO: Record<StatusAdesaoDieta, string> = {
-    dentro_do_plano: "Dentro do plano",
-    ajustar_calorias: "Ajustar calorias",
-    calibrando: "Calibrando…",
-  };
   let metasRefeicaoPorNome = $state<Map<string, RefeicaoModelo>>(new Map());
   let parametros = $state<Map<string, LimiteParametro>>(new Map(Object.entries(PARAMETROS_PADRAO)));
 
@@ -404,10 +394,9 @@
 
   async function carregarInfoTopo() {
     try {
-      const [treinos, status] = await Promise.all([listTreinos(), getStatusAdesaoDieta()]);
+      const treinos = await listTreinos();
       const diaSemanaHoje = new Date().getDay();
       rotinaHoje = treinos.find((t: Treino) => t.dia_semana === diaSemanaHoje) ?? null;
-      statusAdesao = status;
     } catch {
       // informativo, não impede o uso do diário se falhar
     }
@@ -839,23 +828,10 @@
             <span class="chip-texto">{rotinaHoje.nome_treino}</span>
           </button>
         {/if}
-        {#if statusAdesao}
-          <button
-            class="chip-info"
-            onclick={() => {
-              if (statusAdesao === "ajustar_calorias") navigate("/dieta/refeicoes/gerenciar");
-              else mostrarResumo = true;
-            }}
-          >
-            {@render iconPesoMeta()}
-            <span
-              class="chip-texto"
-              class:status-dentro={statusAdesao === "dentro_do_plano"}
-              class:status-calibrando={statusAdesao === "calibrando"}
-              class:status-ajustar={statusAdesao === "ajustar_calorias"}
-            >{TEXTO_STATUS_ADESAO[statusAdesao]}</span>
-          </button>
-        {/if}
+        <!-- Só o ícone (sem o texto da análise de aderência): abre o resumo. -->
+        <button class="chip-info" onclick={() => (mostrarResumo = true)} aria-label="Abrir resumo">
+          {@render iconPesoMeta()}
+        </button>
       </div>
     {/if}
     <button class="icon-btn" onclick={() => (mostrarMenuMais = true)} aria-label="Adicionar">+</button>
@@ -1334,15 +1310,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .chip-texto.status-dentro {
-    color: var(--color-success);
-  }
-  .chip-texto.status-calibrando {
-    color: var(--color-neutral);
-  }
-  .chip-texto.status-ajustar {
-    color: var(--color-negative);
   }
   .icon-btn {
     flex-shrink: 0;
