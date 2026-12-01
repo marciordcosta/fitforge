@@ -1489,7 +1489,7 @@
   </svg>
 {/snippet}
 
-{#snippet metaDonut(carboidratoG: number, gorduraG: number, proteinaG: number, calorias: number, refMacros: MacrosReceita | null, aoClicarCalorias: () => void, extras: { fibraG: number; satG: number } | null)}
+{#snippet metaDonut(carboidratoG: number, gorduraG: number, proteinaG: number, calorias: number, refMacros: MacrosReceita | null, aoClicarCalorias: () => void, extras: { fibraG: number; satG: number; listaFibraG: number | null; listaSatG: number | null } | null)}
   {@const alvoFibraG = (fibrasMinG + fibrasMaxG) / 2}
   {@const diffFibra = extras?.listaFibraG != null ? extras.listaFibraG - extras.fibraG : null}
   {@const diffSat = extras?.listaSatG != null ? extras.listaSatG - extras.satG : null}
