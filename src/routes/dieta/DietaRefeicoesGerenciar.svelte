@@ -261,13 +261,12 @@
   });
 
 
-  /** Dias com a mesma meta de calorias E as mesmas refeições (na mesma ordem) viram um único bloco — dias diferentes em qualquer um dos dois saem em blocos separados. Ordem preservada pela primeira ocorrência (Dom..Sáb). */
+  /** Só duas divisões: dias de Treino (marcados) e dias de Descanso (não marcados). Um dia de descanso nunca vira bloco à parte por ter outra lista de refeições ou treino no app — o bloco mostra a lista do primeiro dia dele. Ordem preservada pela primeira ocorrência (Dom..Sáb). */
   const gruposDias = $derived.by((): GrupoDias[] => {
     const grupos = new Map<string, GrupoDias>();
     for (const d of diasResolvidosOrdenados) {
-      const chaveCal = Math.round(d.calorias);
       const listaDia = modelosDoDia(d.diaSemana);
-      const chave = `${chaveCal}|${listaDia.map((m) => m.id).join(",")}`;
+      const chave = d.manual ? "treino" : "descanso";
       let g = grupos.get(chave);
       if (!g) {
         const nome = d.manual ? nomeDoDia(d.diaSemana) : null;
