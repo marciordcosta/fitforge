@@ -2412,7 +2412,7 @@ export interface ReceitaResumo {
   calorias: number;
 }
 
-const RECEITA_RESUMO_SELECT = "id, nome, itens:dieta_receita_itens(quantidade, alimento:alimentos(porcao_padrao_qtd, calorias_por_porcao, proteina_g, gordura_g, carboidrato_g))";
+const RECEITA_RESUMO_SELECT = "id, nome, itens:dieta_receita_itens(quantidade, alimento:alimentos(porcao_padrao_qtd, calorias_por_porcao, proteina_g, gordura_g, carboidrato_g, fibra_g, gordura_saturada_g))";
 
 function mapReceitaResumo(l: Record<string, unknown>): ReceitaResumo {
   const itens = (l.itens as ItemReceitaBruto[]) ?? [];
@@ -2491,6 +2491,9 @@ export interface MacrosReceita {
   proteinaG: number;
   gorduraG: number;
   carboidratoG: number;
+  /** Fibras e gordura saturada da lista (só informativos: soma do que os alimentos têm cadastrado). */
+  fibraG: number;
+  gorduraSaturadaG: number;
 }
 
 /** Soma de calorias/macros de cada lista de alimentos privada de refeição (dieta_receitas ocultas),
@@ -2507,7 +2510,14 @@ export async function getMacrosReceitas(receitaIds: string[]): Promise<Map<strin
       const totais = somarTotaisItensReceita(itens);
       return [
         registro.id as string,
-        { calorias: round1(totais.calorias), proteinaG: round1(totais.proteinaG), gorduraG: round1(totais.gorduraG), carboidratoG: round1(totais.carboidratoG) },
+        {
+          calorias: round1(totais.calorias),
+          proteinaG: round1(totais.proteinaG),
+          gorduraG: round1(totais.gorduraG),
+          carboidratoG: round1(totais.carboidratoG),
+          fibraG: round1(totais.fibraG),
+          gorduraSaturadaG: round1(totais.gorduraSaturadaG),
+        },
       ] as const;
     }),
   );

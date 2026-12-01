@@ -54,6 +54,8 @@
   const COR_CARBO = "#5eead4";
   const COR_GORDURA = "#f9a8d4";
   const COR_PROTEINA = "#fbbf24";
+  const COR_FIBRA = "#86efac";
+  const COR_SATURADA = "#fdba74";
   /** Dias de treino da dieta (selecionados) em azul; dia com treino no app que ainda não está na dieta, em amarelo. */
   const COR_DIA_TREINO_DIETA = "#60a5fa";
   const COR_DIA_TREINO_APP = "#fbbf24";
@@ -1220,6 +1222,29 @@
    * Sem efeito se a refeição não tem lista de alimentos (ícone nem aparece nesse caso). */
   /** A meta numérica da refeição (proteína, gordura, carboidrato) é diferente da lista de alimentos cadastrada nela —
    * só nesse caso o botão "Redefinir meta" aparece, porque é isso que ele ajusta. */
+  /** Fibras e gordura saturada mostradas no card (só informativo, não editável). Metas do dia: fibras = ponto médio da
+   * faixa; saturada = o teto (Parametrização > Metas de Consumo). Refeição comum: o que a lista dela tem; refeição
+   * automática (a última): o que RESTA do dia depois das outras. Sem lista cadastrada, null (o card mostra "–"). */
+  function extrasDaRefeicao(m: RefeicaoModelo, lista: RefeicaoModelo[], dia: number | undefined, ultima: boolean): { fibraG: number; satG: number } | null {
+    if (ultima) {
+      let fibra = 0;
+      let sat = 0;
+      for (const x of lista) {
+        if (x.id === m.id) continue;
+        const r = macrosRefeicaoEfetivos(x, dia);
+        fibra += r?.fibraG ?? 0;
+        sat += r?.gorduraSaturadaG ?? 0;
+      }
+      return { fibraG: Math.max(0, (fibrasMinG + fibrasMaxG) / 2 - fibra), satG: Math.max(0, gorduraSaturadaMaxG - sat) };
+    }
+    const r = macrosRefeicaoEfetivos(m, dia);
+    return r ? { fibraG: r.fibraG, satG: r.gorduraSaturadaG } : null;
+  }
+
+  function textoGramasExtra(v: number): string {
+    return `${v < 10 ? v.toFixed(1).replace(".", ",") : v.toFixed(0)} g`;
+  }
+
   function metaDifereDaRefeicao(meta: { proteinaG: number | null; gorduraG: number | null; carboidratoG: number | null }, ref: MacrosReceita | null): boolean {
     if (!ref) return false;
     return (
@@ -1445,7 +1470,8 @@
   </svg>
 {/snippet}
 
-{#snippet metaDonut(carboidratoG: number, gorduraG: number, proteinaG: number, calorias: number, refMacros: MacrosReceita | null, aoClicarCalorias: () => void)}
+{#snippet metaDonut(carboidratoG: number, gorduraG: number, proteinaG: number, calorias: number, refMacros: MacrosReceita | null, aoClicarCalorias: () => void, extras: { fibraG: number; satG: number } | null)}
+  {@const alvoFibraG = (fibrasMinG + fibrasMaxG) / 2}
   {@const pctCarbo = calorias > 0 ? ((carboidratoG * 4) / calorias) * 100 : 0}
   {@const pctGordura = calorias > 0 ? ((gorduraG * 9) / calorias) * 100 : 0}
   {@const pctProteina = calorias > 0 ? ((proteinaG * 4) / calorias) * 100 : 0}
@@ -1492,6 +1518,19 @@
         <span class="valor-g">{proteinaG.toFixed(0)} g</span>
         <span class="rotulo-macro">Proteínas</span>
         <span class="meta-macro-diff" class:invisivel={!diffProteina}>{diffProteina ? textoDiffMeta(diffProteina, "g") : ""}</span>
+      </span>
+      <!-- Arrastando pro lado: fibras e gordura saturada (só informativos), % da meta do dia. -->
+      <span class="meta-macro-col">
+        <strong class="pct" style={`color:${COR_FIBRA}`}>{extras && alvoFibraG > 0 ? `${((extras.fibraG / alvoFibraG) * 100).toFixed(0)}%` : "–"}</strong>
+        <span class="valor-g">{extras ? textoGramasExtra(extras.fibraG) : "–"}</span>
+        <span class="rotulo-macro">Fibras</span>
+        <span class="meta-macro-diff invisivel"></span>
+      </span>
+      <span class="meta-macro-col">
+        <strong class="pct" style={`color:${COR_SATURADA}`}>{extras && gorduraSaturadaMaxG > 0 ? `${((extras.satG / gorduraSaturadaMaxG) * 100).toFixed(0)}%` : "–"}</strong>
+        <span class="valor-g">{extras ? textoGramasExtra(extras.satG) : "–"}</span>
+        <span class="rotulo-macro">G. Sat.</span>
+        <span class="meta-macro-diff invisivel"></span>
       </span>
     </div>
   </div>
@@ -1741,7 +1780,7 @@
                         </span>
                       </span>
                     </div>
-                    {@render metaDonut(meta.carboidratoG ?? 0, meta.gorduraG ?? 0, meta.proteinaG ?? 0, meta.calorias ?? 0, macrosRefeicaoEfetivos(m, grupo.dias[0]), () => abrirCaloriasRefeicao(m, grupo))}
+                    {@render metaDonut(meta.carboidratoG ?? 0, meta.gorduraG ?? 0, meta.proteinaG ?? 0, meta.calorias ?? 0, macrosRefeicaoEfetivos(m, grupo.dias[0]), () => abrirCaloriasRefeicao(m, grupo), extrasDaRefeicao(m, grupo.modelos, grupo.dias[0], ultima))}
                   </div>
                 </div>
               {/if}
@@ -1811,7 +1850,7 @@
                       </span>
                     </span>
                   </div>
-                  {@render metaDonut(efetivo.carboidratoG, efetivo.gorduraG, efetivo.proteinaG, efetivo.calorias, macrosRefeicaoEfetivos(m), () => abrirCaloriasRefeicao(m))}
+                  {@render metaDonut(efetivo.carboidratoG, efetivo.gorduraG, efetivo.proteinaG, efetivo.calorias, macrosRefeicaoEfetivos(m), () => abrirCaloriasRefeicao(m), extrasDaRefeicao(m, modelos, undefined, ultima))}
                 </div>
               </div>
             {/if}
@@ -2367,12 +2406,20 @@
   }
   .meta-resumo-macros {
     flex: 1;
+    min-width: 0;
     display: flex;
-    justify-content: space-between;
     gap: var(--space-2);
+    /* Carb, Gorduras e Proteínas à vista; Fibras e G. Sat. aparecem arrastando pro lado. */
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .meta-resumo-macros::-webkit-scrollbar {
+    display: none;
   }
   .meta-macro-col {
-    flex: 1;
+    flex: 0 0 calc((100% - 2 * var(--space-2)) / 3);
+    scroll-snap-align: start;
     display: flex;
     flex-direction: column;
     gap: 0;
