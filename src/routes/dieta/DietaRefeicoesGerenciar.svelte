@@ -1593,6 +1593,7 @@
         <WheelPickerMacros
           titulo={tituloMacros()}
           colunas={colunasMacros()}
+          mostrarPct={false}
           onSelecionar={confirmarMacros}
           onFechar={() => (mostrarMacros = false)}
         />
