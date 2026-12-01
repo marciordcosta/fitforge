@@ -331,11 +331,31 @@
     return ids;
   });
 
+  /** Rotina a que cada músculo é associado no anel: a primeira que ainda não foi feita na semana (na ordem do card) que o
+   * trabalha, senão a primeira que o trabalha — aparece discreta embaixo do anel. */
+  const rotinaDoMusculo = $derived.by(() => {
+    const mapa = new Map<string, string>();
+    const ordem = [...treinos.filter((t) => !seriesPorTreino.has(t.id)), ...treinos.filter((t) => seriesPorTreino.has(t.id))];
+    for (const t of ordem) {
+      for (const ex of t.exercicios) {
+        for (const m of ex.exercicio?.musculos ?? []) if (!mapa.has(m.musculo_id)) mapa.set(m.musculo_id, t.nome_treino);
+      }
+    }
+    return mapa;
+  });
+
   /** Todos os músculos planejados (de todas as rotinas consideradas, ou só da próxima, conforme planejadoPorMusculo):
    * primeiro os da próxima rotina não feita, depois os demais, cada grupo por maior volume planejado. */
   const aneisMusculos = $derived.by(() =>
     musculos
-      .map((m) => ({ musculo: m, planejado: planejadoPorMusculo.get(m.id) ?? 0, feito: feitoPorMusculo.get(m.id) ?? 0 }))
+      .map((m) => ({
+        musculo: m,
+        planejado: planejadoPorMusculo.get(m.id) ?? 0,
+        feito: feitoPorMusculo.get(m.id) ?? 0,
+        rotina: rotinaDoMusculo.get(m.id) ?? null,
+        // Músculos de outras rotinas (fora da próxima não feita) ficam apagados, em cinza.
+        apagado: musculosDaProximaRotina.size > 0 && !musculosDaProximaRotina.has(m.id),
+      }))
       .filter((item) => item.planejado > 0)
       .sort(
         (a, b) =>
@@ -374,8 +394,15 @@
    * de macro de Dieta): o anel passa a representar o FEITO como 100%, os segmentos de fadiga ficam
    * comprimidos até onde o planejado ficou, e o resto vira hachurado — mantido em sincronia manual
    * com CardFadigaMuscular.svelte (Home). */
-  function gradienteFadiga(musculoId: string, feito: number, planejado: number): string {
+  function gradienteFadiga(musculoId: string, feito: number, planejado: number, apagado = false): string {
     const pct = pctMeta(feito, planejado);
+    if (apagado) {
+      // Anel de músculo de outra rotina: o mesmo preenchimento, mas todo em cinza.
+      const cinza = "#4b5563";
+      if (pct >= 100 || planejado <= 0) return `conic-gradient(${cinza} 0% ${pct >= 100 ? 100 : 0}%, var(--surface-border) 0% 100%)`;
+      const l = larguraBarra(pct);
+      return `conic-gradient(${cinza} 0% ${l}%, var(--surface-border) ${l}% 100%)`;
+    }
     const partes = partesPorMusculo.get(musculoId);
     const total = partes ? partes.a + partes.b + partes.c : 0;
     const segmentos = total > 0 ? partesParaSegmentos(partes!) : [{ valor: 1, cor: CORES_FAIXA.a }];
@@ -497,11 +524,11 @@
       {:else}
         <div class="musculos-grid" use:arrastarComMouse>
           {#each aneisMusculos as item (item.musculo.id)}
-            <div class="musculo-col">
+            <div class="musculo-col" class:apagado={item.apagado}>
               <p class="musculo-nome">{item.musculo.nome}</p>
               <div
                 class="musculo-anel"
-                style={`background: ${gradienteFadiga(item.musculo.id, item.feito, item.planejado)};`}
+                style={`background: ${gradienteFadiga(item.musculo.id, item.feito, item.planejado, item.apagado)};`}
               >
                 <div class="musculo-anel-centro">
                   {#if modoRestante && passouMeta(item.feito, item.planejado)}
@@ -516,6 +543,7 @@
                   {/if}
                 </div>
               </div>
+              <p class="musculo-rotina">{item.rotina ?? ""}</p>
             </div>
           {/each}
         </div>
@@ -764,6 +792,24 @@
   }
   .musculo-meta {
     color: var(--surface-muted);
+  }
+  /* Músculo de outra rotina (não a próxima): tudo mais apagado. */
+  .musculo-col.apagado .musculo-nome,
+  .musculo-col.apagado .musculo-anel {
+    opacity: 0.55;
+  }
+  /* Nome da rotina embaixo do anel: pequeno e discreto; a linha sempre ocupa espaço (altura igual com ou sem nome). */
+  .musculo-rotina {
+    margin: var(--space-1) 0 0;
+    min-height: 12px;
+    font-size: 9px;
+    line-height: 12px;
+    color: var(--surface-muted);
+    opacity: 0.75;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .musculo-anel {
     position: relative;
