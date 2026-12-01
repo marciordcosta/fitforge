@@ -1034,7 +1034,7 @@ export interface RefeicaoDia {
  * sempre usava o nome global mesmo quando o dia tem um nome próprio configurado — Gerenciar
  * Refeições mostrava o nome do dia, mas o Diário materializava/procurava a refeição pelo nome
  * global, nunca batendo os dois. */
-function resolverCatalogoEfetivoDoDia(
+export function resolverCatalogoEfetivoDoDia(
   diaSemana: number,
   catalogo: RefeicaoModelo[],
   modelosPorDia: RefeicaoModeloDia[],

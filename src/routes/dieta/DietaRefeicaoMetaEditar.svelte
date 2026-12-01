@@ -12,6 +12,8 @@
   import {
     listRefeicoesModelo,
     listMetasDiaModelo,
+    listRefeicoesModeloDia,
+    resolverCatalogoEfetivoDoDia,
     getReceita,
     getContextoMetaCatalogo,
     salvarMetaNumericaRefeicao,
@@ -31,6 +33,7 @@
     getPreferenciasRefeicoesHome,
     type RefeicaoModelo,
     type MetaDiaModelo,
+    type RefeicaoModeloDia,
     type Receita,
     type ReceitaItem,
     type ContextoMetaCatalogo,
@@ -89,6 +92,8 @@
   /** Catálogo inteiro e overrides de todas as refeições — só usados pra montar a lista de
    * destinos do "Mover" (outras refeições) e resolver a receita efetiva de cada uma. */
   let modelosCatalogo = $state<RefeicaoModelo[]>([]);
+  /** Quais refeições do catálogo valem em cada dia da semana (listas por dia/grupo da Ondulatória). */
+  let modelosPorDiaTodos = $state<RefeicaoModeloDia[]>([]);
   let metasDiaModeloTodos = $state<MetaDiaModelo[]>([]);
   let overrideDia = $state<MetaDiaModelo | null>(null);
   let receita = $state<Receita | null>(null);
@@ -126,15 +131,17 @@
     loading = true;
     erro = null;
     try {
-      const [modelos, metasDiaModelo, contextoRes, metasDiaRes, prefs] = await Promise.all([
+      const [modelos, metasDiaModelo, modelosPorDia, contextoRes, metasDiaRes, prefs] = await Promise.all([
         listRefeicoesModelo(),
         listMetasDiaModelo(),
+        listRefeicoesModeloDia(),
         getContextoMetaCatalogo(modeloId, diasSemana),
         getMetasDiarias(),
         getPreferenciasRefeicoesHome(),
       ]);
       modelo = modelos.find((m) => m.id === modeloId) ?? null;
       modelosCatalogo = modelos;
+      modelosPorDiaTodos = modelosPorDia;
       metasDiaModeloTodos = metasDiaModelo;
       overrideDia = diasSemana?.length ? (metasDiaModelo.find((m) => m.modeloId === modeloId && m.diaSemana === diasSemana![0]) ?? null) : null;
       // A prop `nome` vem da URL e pode estar desatualizada (ex: um link antigo, ou o nome global
@@ -278,9 +285,14 @@
     return override?.metaReceitaId ?? m.metaReceitaId ?? null;
   }
 
-  /** Opções de destino pro "Mover" — as outras refeições do catálogo, mesmo contexto de dias desta
-   * tela (Ondulatória). */
-  const opcoesMoverPara = $derived(modelosCatalogo.filter((m) => m.id !== modeloId));
+  /** Opções de destino pro "Mover": só as refeições que valem nesse mesmo grupo de dias (Ondulatória) — o catálogo
+   * inteiro traz refeições de outros grupos (ex: três "Lanche") e antigas que não existem nesse dia. Em Fixa, a lista toda. */
+  const opcoesMoverPara = $derived.by(() => {
+    const base = diasSemana?.length
+      ? resolverCatalogoEfetivoDoDia(diasSemana[0], modelosCatalogo, modelosPorDiaTodos, metasDiaModeloTodos)
+      : modelosCatalogo;
+    return base.filter((m) => m.id !== modeloId);
+  });
 
   async function moverItemPara(destino: RefeicaoModelo): Promise<void> {
     if (!itemParaMover) return;
