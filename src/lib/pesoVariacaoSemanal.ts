@@ -68,8 +68,8 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
   if (!escalaX || !blocos.length || !total) return;
   const px = (i: number) => escalaX.getPixelForValue(i);
 
+  const FAMILIA = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
   ctx.save();
-  ctx.font = "9px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const topo = chartArea.top - 16;
@@ -78,7 +78,7 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
     const direita = b.i1 < total - 1 ? px(b.i1 + 0.5) : chartArea.right;
     const largura = direita - esquerda;
     // Blocos muito apertados: sem linhas, só o gráfico.
-    if (largura >= 10) {
+    if (largura >= 6) {
       ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
@@ -92,11 +92,26 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
     }
     if (b.variacao == null) return;
     const numero = `${b.variacao > 0 ? "+" : b.variacao < 0 ? "−" : ""}${Math.abs(b.variacao).toFixed(1).replace(".", ",")}`;
-    // Cabe com "%"? senão tenta sem ele; senão não escreve.
-    const texto = largura >= ctx.measureText(`${numero}%`).width + 4 ? `${numero}%` : numero;
-    if (largura < ctx.measureText(texto).width + 4) return;
+    // Sempre dá um jeito de caber: fonte menor (9 a 6 px), sem o "%" e, se a coluna for mesmo estreita, o texto
+    // gira na vertical (ocupa só a altura da letra) dentro da faixa acima do gráfico.
+    const centro = (esquerda + direita) / 2;
     ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
-    ctx.fillText(texto, (esquerda + direita) / 2, topo + 7);
+    for (const tamanho of [9, 8, 7, 6]) {
+      ctx.font = `${tamanho}px ${FAMILIA}`;
+      for (const texto of [`${numero}%`, numero]) {
+        if (largura >= ctx.measureText(texto).width + 3) {
+          ctx.fillText(texto, centro, topo + 7);
+          return;
+        }
+      }
+    }
+    if (largura < 7) return;
+    ctx.font = `${Math.min(8, largura - 1)}px ${FAMILIA}`;
+    ctx.save();
+    ctx.translate(centro, chartArea.top - 13);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText(`${numero}%`, 0, 0);
+    ctx.restore();
   });
   ctx.restore();
 }
