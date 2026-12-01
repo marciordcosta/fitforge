@@ -2,6 +2,7 @@
   import { aguardarCarga } from "../../lib/prontidao.svelte";
   import { navigate } from "../../lib/router.svelte";
   import { parseISODate, toISODate, hojeISO, somarDias } from "../../lib/dates";
+  import { arrastarComMouse } from "../../lib/arrastarComMouse";
   import Sheet from "../../components/Sheet.svelte";
   import Button from "../../components/Button.svelte";
   import ActionSheet from "../../components/ActionSheet.svelte";
@@ -880,7 +881,7 @@
         <button class="toggle-btn" onclick={() => (modoExibicao = proximoModoExibicao(modoExibicao))} aria-label="Alternar exibição">
           {@render iconToggle()}
         </button>
-        <div class="macros-grid">
+        <div class="macros-grid" use:arrastarComMouse>
           <div class="macro-col">
             <p class="macro-nome">Carb</p>
             <div
@@ -1420,8 +1421,8 @@
     gap: var(--space-3);
     width: calc(100% - 40px);
     overflow-x: auto;
-    scroll-snap-type: x mandatory;
     scrollbar-width: none;
+    user-select: none;
   }
   .macros-grid::-webkit-scrollbar {
     display: none;
@@ -1429,7 +1430,6 @@
   .macro-col {
     flex: 0 0 calc((100% - 2 * var(--space-3)) / 3);
     min-width: 0;
-    scroll-snap-align: start;
   }
   .macro-nome {
     margin: 0 0 var(--space-2);
