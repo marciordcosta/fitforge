@@ -275,6 +275,7 @@
   </div>
 {:else}
   <div class="chart-toolbar">
+    <span class="total-registros">{historico.length} {historico.length === 1 ? "registro" : "registros"}</span>
     <button class="icone-topo" class:ativo={filtroQtd !== 6} onclick={() => (mostrarFiltro = true)} aria-label="Filtrar registros">
       {@render iconFiltro()}
     </button>
@@ -333,6 +334,13 @@
     justify-content: flex-end;
     gap: var(--space-2);
     margin-bottom: var(--space-2);
+  }
+  .total-registros {
+    margin-right: auto;
+    align-self: center;
+    font-size: var(--font-size-sm, 13px);
+    font-weight: 700;
+    color: var(--surface-muted);
   }
   .icone-topo {
     width: 30px;
