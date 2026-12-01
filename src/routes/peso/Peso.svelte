@@ -33,6 +33,7 @@
   import PesoDiaSheet from "./PesoDiaSheet.svelte";
   import PesoMetaFormSheet from "./PesoMetaFormSheet.svelte";
   import PesoGraficoTelaCheia from "./PesoGraficoTelaCheia.svelte";
+  import { calcularBlocosVariacaoSemanal, desenharVariacaoSemanal } from "../../lib/pesoVariacaoSemanal";
   import WheelPicker from "../../components/WheelPicker.svelte";
   import AlertDialog from "../../components/AlertDialog.svelte";
 
@@ -150,6 +151,17 @@
 
   const CHAVE_META_VISIVEL = "fitforge_peso_meta_visivel";
   let metaVisivel = $state(typeof localStorage !== "undefined" ? localStorage.getItem(CHAVE_META_VISIVEL) === "1" : false);
+
+  /** Toque no card "Variação": liga/desliga as linhas verticais com a variação de cada semana (7 em 7 dias) no gráfico. */
+  const CHAVE_VARIACAO_SEMANAL = "fitforge_peso_variacao_semanal_visivel";
+  let mostrarVariacaoSemanal = $state(typeof localStorage !== "undefined" ? localStorage.getItem(CHAVE_VARIACAO_SEMANAL) === "1" : false);
+
+  function alternarVariacaoSemanal() {
+    mostrarVariacaoSemanal = !mostrarVariacaoSemanal;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(CHAVE_VARIACAO_SEMANAL, mostrarVariacaoSemanal ? "1" : "0");
+    }
+  }
 
   function alternarMetaVisivel() {
     metaVisivel = !metaVisivel;
@@ -470,6 +482,11 @@
     variacaoPeriodo == null ? "—" : `${variacaoPeriodo > 0 ? "+" : ""}${variacaoPeriodo.toFixed(1).replace(".", ",")}%`,
   );
 
+  /** Semanas (blocos de 7 dias a partir do último ponto) com a variação da média móvel — ver lib/pesoVariacaoSemanal. */
+  const blocosVariacaoSemanal = $derived.by(() =>
+    mostrarVariacaoSemanal ? calcularBlocosVariacaoSemanal(pontosGrafico, pesosCompletos) : null,
+  );
+
   /** Recorte de metaAlvoCompletoPorData pros dias efetivamente exibidos no período/filtro
    * escolhido — mesma ordem/tamanho de mediaMovelGrafico, pra alinhar com pontosGrafico. */
   const metaAlvoPorPonto = $derived.by(() => {
@@ -658,6 +675,14 @@
     // Com "Destacar registro" desligado, as bolinhas somem — exceto nos dias de treino quando
     // "Informar treino" está ligado, que continuam marcados mesmo assim.
     const raioPonto = (data: string) => (destacarRegistro || (informarTreino && diasComTreinoGrafico.has(data)) ? 3 : 0);
+    // Lido aqui (dentro do efeito) pra ligar/desligar redesenhar o gráfico.
+    const blocosVar = blocosVariacaoSemanal;
+    const pluginVariacaoSemanal = {
+      id: "variacaoSemanal",
+      afterDatasetsDraw(c: Chart) {
+        if (blocosVar) desenharVariacaoSemanal(c, blocosVar);
+      },
+    };
     chart = new Chart(canvas, {
       type: "line",
       data: {
@@ -731,7 +756,7 @@
           },
         },
       },
-      plugins: [pluginRotulosMeta, pluginDatasEixo],
+      plugins: [pluginRotulosMeta, pluginDatasEixo, pluginVariacaoSemanal],
     });
   }
 
@@ -858,13 +883,27 @@
       <span class="quick-card-label">Meta semanal</span>
       {#if metaCarregada}<span class="quick-card-valor">{metaSemanalTexto}</span>{:else}<span class="skeleton valor-skel"></span>{/if}
     </button>
-    <div class="quick-card quick-card-variacao">
+    <div
+      class="quick-card quick-card-btn quick-card-variacao"
+      class:quick-card-ativo={mostrarVariacaoSemanal}
+      role="button"
+      tabindex="0"
+      aria-pressed={mostrarVariacaoSemanal}
+      aria-label={mostrarVariacaoSemanal ? "Ocultar variação por semana no gráfico" : "Mostrar variação por semana no gráfico"}
+      onclick={alternarVariacaoSemanal}
+      onkeydown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          alternarVariacaoSemanal();
+        }
+      }}
+    >
       <span class="quick-card-label">Variação</span>
       {#if !loadingGrafico}<span class="quick-card-valor">{variacaoPeriodoTexto}</span>{:else}<span class="skeleton valor-skel"></span>{/if}
       <!-- Aviso de desvio da meta: só um ícone no canto do card (não ocupa espaço nem empurra nada);
            o texto abre num modal central ao tocar. -->
       {#if observacaoMeta}
-        <button type="button" class="alerta-variacao" onclick={() => (mostrarObservacaoMeta = true)} aria-label="Ver aviso sobre a meta semanal">!</button>
+        <button type="button" class="alerta-variacao" onclick={(e) => { e.stopPropagation(); mostrarObservacaoMeta = true; }} aria-label="Ver aviso sobre a meta semanal">!</button>
       {/if}
     </div>
   </div>
@@ -970,6 +1009,7 @@
     {mostrarDiaSemanaGrafico}
     {informarTreino}
     {destacarRegistro}
+    {blocosVariacaoSemanal}
     onFechar={() => (mostrarGraficoCheio = false)}
   />
 {/if}

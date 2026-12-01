@@ -3,6 +3,7 @@
   import { suavizarDegraus, type PesoRegistro } from "../../lib/pesoApi";
   import { parseISODate } from "../../lib/dates";
   import { DIAS_SEMANA_ABREV } from "../../lib/treinoApi";
+  import { desenharVariacaoSemanal, type BlocoVariacaoSemanal } from "../../lib/pesoVariacaoSemanal";
 
   let {
     pontosGrafico,
@@ -18,6 +19,7 @@
     mostrarDiaSemanaGrafico,
     informarTreino,
     destacarRegistro,
+    blocosVariacaoSemanal,
     onFechar,
   }: {
     pontosGrafico: PesoRegistro[];
@@ -38,6 +40,8 @@
     mostrarDiaSemanaGrafico: boolean;
     informarTreino: boolean;
     destacarRegistro: boolean;
+    /** Semanas com a variação (null = desligado no card Variação de Peso.svelte). */
+    blocosVariacaoSemanal: BlocoVariacaoSemanal[] | null;
     onFechar: () => void;
   } = $props();
 
@@ -202,7 +206,15 @@
           },
         },
       },
-      plugins: [pluginRotulosMeta],
+      plugins: [
+        pluginRotulosMeta,
+        {
+          id: "variacaoSemanalTelaCheia",
+          afterDatasetsDraw(c: Chart) {
+            if (blocosVariacaoSemanal) desenharVariacaoSemanal(c, blocosVariacaoSemanal);
+          },
+        },
+      ],
     });
   }
 
