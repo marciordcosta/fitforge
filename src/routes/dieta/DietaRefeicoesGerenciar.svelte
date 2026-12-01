@@ -1218,6 +1218,17 @@
   /** Só "inicia" a meta com os macros da lista de alimentos cadastrada pra essa refeição (arredondado
    * pra grama) — depois disso o ajuste manual continua livre, igual a qualquer outra edição de meta.
    * Sem efeito se a refeição não tem lista de alimentos (ícone nem aparece nesse caso). */
+  /** A meta numérica da refeição (proteína, gordura, carboidrato) é diferente da lista de alimentos cadastrada nela —
+   * só nesse caso o botão "Redefinir meta" aparece, porque é isso que ele ajusta. */
+  function metaDifereDaRefeicao(meta: { proteinaG: number | null; gorduraG: number | null; carboidratoG: number | null }, ref: MacrosReceita | null): boolean {
+    if (!ref) return false;
+    return (
+      Math.round(ref.proteinaG) !== Math.round(meta.proteinaG ?? 0) ||
+      Math.round(ref.gorduraG) !== Math.round(meta.gorduraG ?? 0) ||
+      Math.round(ref.carboidratoG) !== Math.round(meta.carboidratoG ?? 0)
+    );
+  }
+
   async function iniciarMetaPelaRefeicao(m: RefeicaoModelo, grupo?: GrupoDias): Promise<void> {
     const receitaId = receitaIdEfetivo(m, grupo?.dias[0]);
     const macros = receitaId ? macrosListaRefeicao.get(receitaId) : undefined;
@@ -1706,14 +1717,14 @@
                     <div class="card-header">
                       <span class="card-header-esquerda">
                         <h2 class="refeicao-nome">{nomeEfetivo(m, grupo.dias[0])}{#if ultima}<span class="nome-auto"> · automática</span>{/if}</h2>
-                        {#if !ultima && receitaIdEfetivo(m, grupo.dias[0])}
+                        {#if !ultima && receitaIdEfetivo(m, grupo.dias[0]) && metaDifereDaRefeicao(meta, macrosRefeicaoEfetivos(m, grupo.dias[0]))}
                           <button
                             type="button"
                             class="item-iniciar-meta"
                             onclick={(e) => { e.stopPropagation(); iniciarMetaPelaRefeicao(m, grupo); }}
-                            aria-label="Atualizar meta pela refeição"
+                            aria-label="Redefinir meta pela refeição"
                           >
-                            Atualizar meta
+                            Redefinir meta
                           </button>
                         {/if}
                       </span>
@@ -1776,14 +1787,14 @@
                   <div class="card-header">
                     <span class="card-header-esquerda">
                       <h2 class="refeicao-nome">{m.nome}{#if ultima}<span class="nome-auto"> · automática</span>{/if}</h2>
-                      {#if !ultima && receitaIdEfetivo(m)}
+                      {#if !ultima && receitaIdEfetivo(m) && metaDifereDaRefeicao(efetivo, macrosRefeicaoEfetivos(m))}
                         <button
                           type="button"
                           class="item-iniciar-meta"
                           onclick={(e) => { e.stopPropagation(); iniciarMetaPelaRefeicao(m); }}
-                          aria-label="Atualizar meta pela refeição"
+                          aria-label="Redefinir meta pela refeição"
                         >
-                          Atualizar meta
+                          Redefinir meta
                         </button>
                       {/if}
                     </span>
