@@ -130,7 +130,7 @@
   <div class="colunas">
     {#each colunas as coluna, idx (coluna.chave)}
       <div class="coluna">
-        <p class="coluna-titulo" style={`color:${coluna.cor}`}>
+        <p class="coluna-titulo">
           {coluna.titulo}
           {#if mostrarPct}<span class="coluna-pct">{pctColuna(idx).toFixed(0)}%</span>{/if}
         </p>
@@ -193,6 +193,7 @@
   }
   .coluna-titulo {
     margin: 0 0 var(--space-1);
+    color: var(--surface-fg);
     text-align: center;
     font-size: var(--font-size-sm);
     font-weight: 600;
