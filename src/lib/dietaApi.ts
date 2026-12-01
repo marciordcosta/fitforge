@@ -1153,6 +1153,25 @@ async function garantirRefeicoesPadraoDoDiaImpl(data: string): Promise<RefeicaoD
         listaAtual = await getRefeicoesDoDia(data);
       }
     }
+    // Linhas repetidas do mesmo nome no dia (criadas em duplicidade, ex: duas telas/aparelhos abrindo o
+    // dia ao mesmo tempo): mantém uma por nome (a que tem alimento lançado, senão a primeira) e remove as
+    // repetidas SÓ se estiverem vazias — nunca apaga uma com alimento.
+    const porNome = new Map<string, RefeicaoDia[]>();
+    for (const r of listaAtual) porNome.set(r.nome, [...(porNome.get(r.nome) ?? []), r]);
+    if ([...porNome.values()].some((g) => g.length > 1)) {
+      const itensDia = await getDiarioDoDia(data);
+      const comItens = new Set(itensDia.map((i) => i.refeicaoId));
+      const repetidasVazias: RefeicaoDia[] = [];
+      for (const grupo of porNome.values()) {
+        if (grupo.length < 2) continue;
+        const manter = grupo.find((r) => comItens.has(r.id)) ?? grupo[0];
+        for (const r of grupo) if (r.id !== manter.id && !comItens.has(r.id)) repetidasVazias.push(r);
+      }
+      if (repetidasVazias.length) {
+        await Promise.all(repetidasVazias.map((r) => removerRefeicaoDia(r.id)));
+        listaAtual = await getRefeicoesDoDia(data);
+      }
+    }
     // O que sobrou removido (linha órfã com item lançado, fica mesmo) mais o que nunca tinha sido
     // criado pra hoje (dia mudou de Ondulatória, refeição nova no catálogo etc.) — sem isso, uma
     // refeição removida acima simplesmente sumia da lista em vez de reaparecer com o nome novo.

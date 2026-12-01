@@ -186,7 +186,15 @@
     itemMenu = null;
     try {
       const [todas, nomesAtivos] = await Promise.all([getRefeicoesDoDia(dataRefeicao), getNomesCatalogoEfetivoDoDia(dataRefeicao)]);
-      const opcoes = todas.filter((r) => r.id !== refeicaoId && nomesAtivos.has(r.nome));
+      // Só refeições vigentes, uma por nome (o dia pode ter linhas repetidas) e sem a própria refeição de origem
+      // nem outra com o mesmo nome dela.
+      const nomeAtual = todas.find((r) => r.id === refeicaoId)?.nome;
+      const vistos = new Set<string>();
+      const opcoes = todas.filter((r) => {
+        if (r.id === refeicaoId || r.nome === nomeAtual || !nomesAtivos.has(r.nome) || vistos.has(r.nome)) return false;
+        vistos.add(r.nome);
+        return true;
+      });
       if (!opcoes.length) {
         alert("Não há outra refeição hoje pra mover.");
         return;
