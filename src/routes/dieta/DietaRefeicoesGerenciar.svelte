@@ -1260,6 +1260,61 @@
     return `${a < 10 ? a.toFixed(1).replace(".", ",") : a.toFixed(0)}g ${diff > 0 ? "acima" : "rest."}`;
   }
 
+  /** Ação: no computador o mouse também arrasta a faixa pro lado (no celular o toque já rola sozinho). Um arrasto não conta
+   * como clique no card. */
+  function arrastarComMouse(el: HTMLElement) {
+    let inicioX = 0;
+    let inicioScroll = 0;
+    let arrastando = false;
+    let moveu = false;
+
+    function aoPressionar(e: PointerEvent) {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      arrastando = true;
+      moveu = false;
+      inicioX = e.clientX;
+      inicioScroll = el.scrollLeft;
+    }
+    function aoMover(e: PointerEvent) {
+      if (!arrastando) return;
+      const dx = e.clientX - inicioX;
+      if (!moveu && Math.abs(dx) < 5) return;
+      if (!moveu) {
+        moveu = true;
+        el.style.scrollSnapType = "none";
+        el.style.cursor = "grabbing";
+      }
+      el.scrollLeft = inicioScroll - dx;
+    }
+    function aoSoltar() {
+      if (!arrastando) return;
+      arrastando = false;
+      el.style.scrollSnapType = "";
+      el.style.cursor = "";
+    }
+    function aoClicar(e: MouseEvent) {
+      if (moveu) {
+        e.stopPropagation();
+        e.preventDefault();
+        moveu = false;
+      }
+    }
+    el.addEventListener("pointerdown", aoPressionar);
+    window.addEventListener("pointermove", aoMover);
+    window.addEventListener("pointerup", aoSoltar);
+    window.addEventListener("pointercancel", aoSoltar);
+    el.addEventListener("click", aoClicar, true);
+    return {
+      destroy() {
+        el.removeEventListener("pointerdown", aoPressionar);
+        window.removeEventListener("pointermove", aoMover);
+        window.removeEventListener("pointerup", aoSoltar);
+        window.removeEventListener("pointercancel", aoSoltar);
+        el.removeEventListener("click", aoClicar, true);
+      },
+    };
+  }
+
   function textoGramasExtra(v: number): string {
     return `${v < 10 ? v.toFixed(1).replace(".", ",") : v.toFixed(0)} g`;
   }
@@ -1521,7 +1576,7 @@
         <span>{diffCalorias ? textoDiffMeta(diffCalorias, "") : "Cal"}</span>
       </span>
     </button>
-    <div class="meta-resumo-macros">
+    <div class="meta-resumo-macros" use:arrastarComMouse>
       <span class="meta-macro-col">
         <strong class="pct" style={`color:${COR_CARBO}`}>{pctCarbo.toFixed(0)}%</strong>
         <span class="valor-g">{carboidratoG.toFixed(0)} g</span>
@@ -2434,6 +2489,7 @@
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
+    user-select: none;
   }
   .meta-resumo-macros::-webkit-scrollbar {
     display: none;
