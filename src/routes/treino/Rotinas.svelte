@@ -321,14 +321,27 @@
     ),
   );
 
-  /** Os 6 músculos com maior volume planejado — só entram os que aparecem em alguma rotina
-   * considerada (todas, ou só a próxima, conforme planejadoPorMusculo). */
-  const top6 = $derived.by(() =>
+  /** Músculos da próxima rotina ainda NÃO feita na semana (a primeira da lista, já na ordem do card, sem nenhuma série
+   * registrada) — vão na frente dos anéis. Só lê uma rotina, custo desprezível. */
+  const musculosDaProximaRotina = $derived.by(() => {
+    const ids = new Set<string>();
+    const proxima = treinos.find((t) => !seriesPorTreino.has(t.id) && t.exercicios.length > 0);
+    if (!proxima) return ids;
+    for (const ex of proxima.exercicios) for (const m of ex.exercicio?.musculos ?? []) ids.add(m.musculo_id);
+    return ids;
+  });
+
+  /** Todos os músculos planejados (de todas as rotinas consideradas, ou só da próxima, conforme planejadoPorMusculo):
+   * primeiro os da próxima rotina não feita, depois os demais, cada grupo por maior volume planejado. */
+  const aneisMusculos = $derived.by(() =>
     musculos
       .map((m) => ({ musculo: m, planejado: planejadoPorMusculo.get(m.id) ?? 0, feito: feitoPorMusculo.get(m.id) ?? 0 }))
       .filter((item) => item.planejado > 0)
-      .sort((a, b) => b.planejado - a.planejado)
-      .slice(0, 6),
+      .sort(
+        (a, b) =>
+          Number(musculosDaProximaRotina.has(b.musculo.id)) - Number(musculosDaProximaRotina.has(a.musculo.id)) ||
+          b.planejado - a.planejado,
+      ),
   );
 
   function restante(valor: number, meta: number): number {
@@ -478,12 +491,12 @@
       <button type="button" class="toggle-btn" onclick={() => (modoRestante = !modoRestante)} aria-label="Alternar exibição">
         {@render iconToggle()}
       </button>
-      {#if !top6.length}
+      {#if !aneisMusculos.length}
         <p class="card-titulo">Grupos Musculares</p>
         <p class="muted">Nenhum músculo planejado ainda — adicione exercícios às rotinas.</p>
       {:else}
         <div class="musculos-grid" use:arrastarComMouse>
-          {#each top6 as item (item.musculo.id)}
+          {#each aneisMusculos as item (item.musculo.id)}
             <div class="musculo-col">
               <p class="musculo-nome">{item.musculo.nome}</p>
               <div
