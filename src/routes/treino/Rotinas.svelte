@@ -769,7 +769,6 @@
     gap: var(--space-3);
     width: calc(100% - 40px);
     overflow-x: auto;
-    scroll-snap-type: x mandatory;
     scrollbar-width: none;
     user-select: none;
   }
@@ -779,7 +778,6 @@
   .musculo-col {
     flex: 0 0 calc((100% - 2 * var(--space-3)) / 3);
     min-width: 0;
-    scroll-snap-align: start;
   }
   .musculo-nome {
     margin: 0 0 var(--space-2);

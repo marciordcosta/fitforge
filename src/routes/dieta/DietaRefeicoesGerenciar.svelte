@@ -2433,7 +2433,6 @@
     gap: var(--space-2);
     /* Carb, Gorduras e Proteínas à vista; Fibras e G. Sat. aparecem arrastando pro lado. */
     overflow-x: auto;
-    scroll-snap-type: x mandatory;
     scrollbar-width: none;
     user-select: none;
   }
@@ -2442,7 +2441,6 @@
   }
   .meta-macro-col {
     flex: 0 0 calc((100% - 2 * var(--space-2)) / 3);
-    scroll-snap-align: start;
     display: flex;
     flex-direction: column;
     gap: 0;
