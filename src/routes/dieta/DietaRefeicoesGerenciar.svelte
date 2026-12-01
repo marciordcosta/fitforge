@@ -1942,6 +1942,7 @@
     titulo={campoTreino === "gorduraG" ? "Gordura (g)" : "Carboidrato (g)"}
     colunas={colunasTreinoMacro(campoTreino)}
     mostrarPct={false}
+    rodapeNaLinha
     formatarRodape={(_cal, valores) => rodapeTreinoMacro(campoTreino, valores)}
     onSelecionar={(valores) => confirmarMacroTreino(campoTreino, valores.treino)}
     onFechar={() => (macroTreinoEditando = null)}

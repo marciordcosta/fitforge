@@ -30,6 +30,7 @@
     onFechar,
     formatarRodape,
     mostrarPct = true,
+    rodapeNaLinha = false,
   }: {
     titulo: string;
     colunas: ColunaMacro[];
@@ -39,6 +40,8 @@
     formatarRodape?: (caloriasTotais: number, valores: Record<string, number>) => string;
     /** Mostra o % de calorias que cada macro representa da seleção atual, ao lado do título da coluna. */
     mostrarPct?: boolean;
+    /** O texto do rodapé vai numa linha abaixo do título (em vez de ao lado dele) — pra textos longos que não cabem no cabeçalho. */
+    rodapeNaLinha?: boolean;
   } = $props();
 
   const ALTURA_ITEM = 40;
@@ -120,7 +123,10 @@
   </p>
 {/snippet}
 
-<Sheet {titulo} {onFechar} acaoTituloDireita={totalCalTitulo}>
+<Sheet {titulo} {onFechar} acaoTituloDireita={rodapeNaLinha ? undefined : totalCalTitulo}>
+  {#if rodapeNaLinha}
+    <p class="total-cal-linha">{formatarRodape ? formatarRodape(caloriasTotais, valoresTodos()) : `≈ ${caloriasTotais} kcal`}</p>
+  {/if}
   <div class="colunas">
     {#each colunas as coluna, idx (coluna.chave)}
       <div class="coluna">
@@ -169,6 +175,12 @@
     font-size: var(--font-size-base);
     color: var(--surface-muted);
     white-space: nowrap;
+  }
+  .total-cal-linha {
+    margin: 0 0 var(--space-3);
+    text-align: center;
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
   }
   .colunas {
     display: flex;
