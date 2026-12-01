@@ -66,6 +66,8 @@ export interface Exercicio {
   nome: string;
   descanso_padrao_seg: number | null;
   ordem: number;
+  /** Caminho da foto da máquina no bucket público "exercicios" (null = sem foto). */
+  imagem_path?: string | null;
   padrao?: PadraoMovimento | null;
   musculos: ExercicioMusculo[];
 }
@@ -430,7 +432,7 @@ export async function deletePadraoMovimento(id: string): Promise<void> {
 
 // ---------------- Exercícios ----------------
 
-const EXERCICIO_SELECT = `id, padrao_id, nome, descanso_padrao_seg, ordem, padrao:padroes_movimento(id, nome, cor_fundo, cor_fonte, ordem), musculos:exercicio_musculos(musculo_id, papel, peso_contribuicao, musculo:musculos(${MUSCULO_SELECT}))`;
+const EXERCICIO_SELECT = `id, padrao_id, nome, descanso_padrao_seg, ordem, imagem_path, padrao:padroes_movimento(id, nome, cor_fundo, cor_fonte, ordem), musculos:exercicio_musculos(musculo_id, papel, peso_contribuicao, musculo:musculos(${MUSCULO_SELECT}))`;
 
 /** Exclui exercícios avulsos (criados direto numa sessão ao vivo pra uso pontual) — só existem
  * pra manter o histórico daquele treino, nunca aparecem no catálogo reutilizável. */
@@ -494,6 +496,63 @@ export async function updateExercicio(id: string, input: SalvarExercicioInput): 
     .eq("id", id);
   if (error) throw error;
   await salvarMusculosExercicio(id, input.musculos);
+}
+
+// ---------------- Foto do exercício ----------------
+
+const BUCKET_EXERCICIOS = "exercicios";
+const LADO_IMAGEM_EXERCICIO = 256;
+
+/** Link público da foto da máquina (fixo, o navegador guarda em cache); null sem foto. */
+export function urlImagemExercicio(path: string | null | undefined): string | null {
+  if (!path) return null;
+  return supabase.storage.from(BUCKET_EXERCICIOS).getPublicUrl(path).data.publicUrl;
+}
+
+/** Recorta o centro em quadrado e reduz (256 px, JPEG): a foto fica com poucos KB e o app continua rápido. */
+async function reduzirImagemExercicio(arquivo: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(arquivo, { imageOrientation: "from-image" });
+  const lado = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = LADO_IMAGEM_EXERCICIO;
+  canvas.height = LADO_IMAGEM_EXERCICIO;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Não consegui processar a imagem.");
+  ctx.drawImage(bitmap, (bitmap.width - lado) / 2, (bitmap.height - lado) / 2, lado, lado, 0, 0, LADO_IMAGEM_EXERCICIO, LADO_IMAGEM_EXERCICIO);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+  if (!blob) throw new Error("Não consegui processar a imagem.");
+  return blob;
+}
+
+async function apagarArquivoImagemExercicio(path: string | null | undefined): Promise<void> {
+  if (!path) return;
+  // Sem importância se falhar (sobra um arquivo solto no bucket): não atrapalha quem salvou.
+  await supabase.storage.from(BUCKET_EXERCICIOS).remove([path]).catch(() => {});
+}
+
+/** Salva (ou troca) a foto do exercício e devolve o caminho novo. O nome do arquivo leva um código, então a foto
+ * trocada tem link novo (o cache do navegador nunca mostra a antiga). */
+export async function salvarImagemExercicio(exercicioId: string, arquivo: File, caminhoAnterior: string | null): Promise<string> {
+  const blob = await reduzirImagemExercicio(arquivo);
+  const path = `${uid()}/${exercicioId}-${Date.now().toString(36)}.jpg`;
+  const { error: erroUpload } = await supabase.storage.from(BUCKET_EXERCICIOS).upload(path, blob, { contentType: "image/jpeg" });
+  if (erroUpload) throw new Error(`Não consegui enviar a foto: ${erroUpload.message}`);
+  const { error } = await supabase.from("exercicios").update({ imagem_path: path }).eq("id", exercicioId);
+  if (error) {
+    await apagarArquivoImagemExercicio(path);
+    throw error;
+  }
+  await apagarArquivoImagemExercicio(caminhoAnterior);
+  await invalidarNamespace("treino");
+  return path;
+}
+
+export async function removerImagemExercicio(exercicioId: string, caminhoAnterior: string | null): Promise<void> {
+  const { error } = await supabase.from("exercicios").update({ imagem_path: null }).eq("id", exercicioId);
+  if (error) throw error;
+  await apagarArquivoImagemExercicio(caminhoAnterior);
+  await invalidarNamespace("treino");
 }
 
 async function salvarMusculosExercicio(
@@ -862,7 +921,7 @@ export function observacaoNaData(lista: ObservacaoExercicio[], data: string): st
 // ---------------- Rotinas (treinos) ----------------
 
 const TREINO_EXERCICIO_SELECT =
-  "id, treino_id, exercicio_id, descanso_seg, ordem, exercicio:exercicios(id, padrao_id, nome, descanso_padrao_seg, ordem, padrao:padroes_movimento(id, nome, cor_fundo, cor_fonte, ordem), musculos:exercicio_musculos(musculo_id, papel, peso_contribuicao)), series:treino_exercicio_series(id, serie, peso_alvo, rep_min, rep_max)";
+  "id, treino_id, exercicio_id, descanso_seg, ordem, exercicio:exercicios(id, padrao_id, nome, descanso_padrao_seg, ordem, imagem_path, padrao:padroes_movimento(id, nome, cor_fundo, cor_fonte, ordem), musculos:exercicio_musculos(musculo_id, papel, peso_contribuicao)), series:treino_exercicio_series(id, serie, peso_alvo, rep_min, rep_max)";
 
 export interface TreinoComExercicios extends Treino {
   exercicios: TreinoExercicio[];

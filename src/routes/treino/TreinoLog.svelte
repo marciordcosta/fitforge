@@ -44,6 +44,7 @@
   import Exercicios from "./Exercicios.svelte";
   import ExercicioCampos from "./ExercicioCampos.svelte";
   import TreinoMinimizado from "../../components/TreinoMinimizado.svelte";
+  import ExercicioAvatar from "../../components/ExercicioAvatar.svelte";
   import { treinoLogSessao, type SetSessao, type ExercicioSessao } from "../../lib/treinoLogSessao.svelte";
 
   let { treinoId, data: dataProp }: { treinoId: string; data?: string } = $props();
@@ -1079,6 +1080,7 @@
       <div class="exercicio-card">
         <div class="exercicio-header">
           <button class="nome-exercicio" onclick={() => navigate(`/treino/exercicios/${ex.exercicio_id}`)}>
+            <ExercicioAvatar nome={ex.nome} exercicioId={ex.exercicio_id} tamanho={30} />
             <h2>{ex.nome}</h2>
           </button>
           <button class="menu-exercicio-btn" onclick={() => (menuExercicioAberto = exIdx)} aria-label="Mais opções">
@@ -1841,7 +1843,9 @@
     margin: 0 0 var(--space-1);
   }
   .nome-exercicio {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     flex: 1;
     min-width: 0;
     text-align: left;
@@ -1851,6 +1855,7 @@
     cursor: pointer;
   }
   .nome-exercicio h2 {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

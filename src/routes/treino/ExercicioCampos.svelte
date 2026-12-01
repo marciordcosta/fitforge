@@ -7,16 +7,66 @@
     type LinhaMusculoInput,
   } from "../../lib/treinoApi";
   import WheelPicker from "../../components/WheelPicker.svelte";
+  import ActionSheet from "../../components/ActionSheet.svelte";
+  import ExercicioAvatar from "../../components/ExercicioAvatar.svelte";
 
   let {
     nome = $bindable(),
     padraoId = $bindable(),
     linhasMusculos = $bindable(),
+    imagemPath = null,
+    novaImagem = $bindable(null),
+    removerImagem = $bindable(false),
   }: {
     nome: string;
     padraoId: string;
     linhasMusculos: LinhaMusculoInput[];
+    /** Foto já salva do exercício (null = sem foto). */
+    imagemPath?: string | null;
+    /** Foto escolhida agora, ainda não salva (vai pro banco junto com o resto, no botão de salvar da tela). */
+    novaImagem?: File | null;
+    /** Marcou "Remover foto" (também só vale ao salvar). */
+    removerImagem?: boolean;
   } = $props();
+
+  let mostrarOpcoesFoto = $state(false);
+  let inputCamera = $state<HTMLInputElement | undefined>();
+  let inputGaleria = $state<HTMLInputElement | undefined>();
+  let previaUrl = $state<string | null>(null);
+
+  $effect(() => {
+    const arquivo = novaImagem;
+    if (!arquivo) {
+      previaUrl = null;
+      return;
+    }
+    const url = URL.createObjectURL(arquivo);
+    previaUrl = url;
+    return () => URL.revokeObjectURL(url);
+  });
+
+  const temFoto = $derived(novaImagem != null || (imagemPath != null && !removerImagem));
+
+  function aoEscolherArquivo(e: Event): void {
+    const input = e.currentTarget as HTMLInputElement;
+    const arquivo = input.files?.[0];
+    if (arquivo) {
+      novaImagem = arquivo;
+      removerImagem = false;
+    }
+    input.value = "";
+  }
+
+  function removerFoto(): void {
+    novaImagem = null;
+    removerImagem = imagemPath != null;
+  }
+
+  const opcoesFoto = $derived([
+    { label: "Tirar foto", onSelect: () => inputCamera?.click() },
+    { label: "Escolher da galeria", onSelect: () => inputGaleria?.click() },
+    ...(temFoto ? [{ label: "Remover foto", destructive: true, onSelect: removerFoto }] : []),
+  ]);
 
   let padroes = $state<PadraoMovimento[]>([]);
   let erroPadroes = $state(false);
@@ -69,6 +119,25 @@
   let editandoIdx = $state<number | null>(null);
   let mostrarPadraoPicker = $state(false);
 </script>
+
+<div class="foto-topo">
+  <button type="button" class="foto-btn" onclick={() => (mostrarOpcoesFoto = true)} aria-label={temFoto ? "Trocar a foto da máquina" : "Adicionar foto da máquina"}>
+    <ExercicioAvatar {nome} imagemPath={removerImagem ? null : imagemPath} previa={previaUrl} tamanho={104} />
+    <span class="foto-camera" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+        <circle cx="12" cy="13" r="4" />
+      </svg>
+    </span>
+  </button>
+  <span class="foto-legenda">Foto da máquina</span>
+  <input bind:this={inputCamera} type="file" accept="image/*" capture="environment" hidden onchange={aoEscolherArquivo} />
+  <input bind:this={inputGaleria} type="file" accept="image/*" hidden onchange={aoEscolherArquivo} />
+</div>
+
+{#if mostrarOpcoesFoto}
+  <ActionSheet titulo="Foto da máquina" opcoes={opcoesFoto} onFechar={() => (mostrarOpcoesFoto = false)} />
+{/if}
 
 <label class="field">
   <span>Nome</span>
@@ -124,6 +193,42 @@
 {/if}
 
 <style>
+  .foto-topo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-5);
+  }
+  .foto-btn {
+    position: relative;
+    border: none;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  .foto-camera {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    color: var(--color-primary-fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--surface-bg);
+  }
+  .foto-camera svg {
+    width: 16px;
+    height: 16px;
+  }
+  .foto-legenda {
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
+  }
   .field {
     display: flex;
     flex-direction: column;

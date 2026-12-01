@@ -5,6 +5,7 @@
   import { formatMinSeg } from "../../lib/tempo";
   import { mostrarToast } from "../../lib/toast.svelte";
   import ActionSheet from "../../components/ActionSheet.svelte";
+  import ExercicioAvatar from "../../components/ExercicioAvatar.svelte";
   import ConfirmDialog from "../../components/ConfirmDialog.svelte";
   import DescansoPicker from "../../components/DescansoPicker.svelte";
   import WheelPicker from "../../components/WheelPicker.svelte";
@@ -499,7 +500,8 @@
       <div class="linha-card">
         <div class="linha-header">
           <button class="nome" onclick={() => navigate(`/treino/exercicios/${linha.exercicio_id}`)}>
-            {linha.nome}
+            <ExercicioAvatar nome={linha.nome} exercicioId={linha.exercicio_id} tamanho={30} />
+            <span class="nome-texto">{linha.nome}</span>
           </button>
           <button class="menu-btn" onclick={() => (menuExercicioAberto = idx)} aria-label="Mais opções">⋮</button>
         </div>
@@ -811,9 +813,15 @@
     justify-content: space-between;
     margin-bottom: var(--space-1);
   }
+  .nome-texto {
+    min-width: 0;
+  }
   .linha-header .nome {
     flex: 1;
     min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     text-align: left;
     background: none;
     border: none;

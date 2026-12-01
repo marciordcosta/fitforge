@@ -1,7 +1,7 @@
 <script lang="ts">
   import { navigate, voltar } from "../../lib/router.svelte";
   import { mostrarToast } from "../../lib/toast.svelte";
-  import { createExercicio, construirMusculosInput, type LinhaMusculoInput } from "../../lib/treinoApi";
+  import { createExercicio, construirMusculosInput, salvarImagemExercicio, type LinhaMusculoInput } from "../../lib/treinoApi";
   import ExercicioCampos from "./ExercicioCampos.svelte";
 
   /** Quando aberto a partir de "Adicionar Exercício" de uma rotina/sessão (em vez da lista
@@ -12,6 +12,8 @@
   let nome = $state("");
   let padraoId = $state("");
   let linhasMusculos = $state<LinhaMusculoInput[]>([]);
+  let novaImagem = $state<File | null>(null);
+  let removerImagem = $state(false);
   let salvando = $state(false);
 
   async function salvar() {
@@ -31,6 +33,14 @@
         padrao_id: padraoId || null,
         musculos: musculosInput,
       });
+      if (novaImagem) {
+        // O exercício já foi criado: se a foto falhar, avisa mas não perde o exercício (dá pra adicionar a foto depois).
+        try {
+          await salvarImagemExercicio(novoId, novaImagem, null);
+        } catch (e) {
+          alert("O exercício foi salvo, mas a foto não: " + (e as Error).message);
+        }
+      }
       mostrarToast("Salvo");
       if (voltarAoSalvar) {
         voltar("/treino/exercicios");
@@ -63,7 +73,7 @@
     <button class="salvar" disabled={salvando} onclick={salvar} aria-label="Criar">{@render iconCheck()}</button>
   </div>
 
-  <ExercicioCampos bind:nome bind:padraoId bind:linhasMusculos />
+  <ExercicioCampos bind:nome bind:padraoId bind:linhasMusculos bind:novaImagem bind:removerImagem />
 </div>
 
 <style>

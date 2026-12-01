@@ -1,5 +1,6 @@
 <script lang="ts">
   import CarregandoBloco from "../../components/CarregandoBloco.svelte";
+  import ExercicioAvatar from "../../components/ExercicioAvatar.svelte";
   import { navigate, voltar } from "../../lib/router.svelte";
   import { formatMinSeg } from "../../lib/tempo";
   import ConfirmDialog from "../../components/ConfirmDialog.svelte";
@@ -153,7 +154,10 @@
     {:else}
       {#each treino.exercicios.slice().sort((a, b) => a.ordem - b.ordem) as te (te.id)}
         <div class="exercicio-card">
-          <h2>{te.exercicio?.nome ?? ""}</h2>
+          <div class="exercicio-titulo">
+            <ExercicioAvatar nome={te.exercicio?.nome ?? ""} imagemPath={te.exercicio?.imagem_path ?? null} tamanho={32} />
+            <h2>{te.exercicio?.nome ?? ""}</h2>
+          </div>
           {#if observacoesPorExercicio.get(te.exercicio_id)}
             <p class="observacao">{observacoesPorExercicio.get(te.exercicio_id)}</p>
           {/if}
@@ -307,10 +311,17 @@
     padding: var(--space-3) 0;
     margin-bottom: var(--space-4);
   }
+  .exercicio-titulo {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-1);
+  }
   .exercicio-card h2 {
     font-size: var(--font-size-md);
     color: var(--color-primary);
-    margin: 0 0 var(--space-1);
+    margin: 0;
+    min-width: 0;
   }
   .observacao {
     font-size: var(--font-size-base);

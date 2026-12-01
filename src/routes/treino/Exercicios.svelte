@@ -31,6 +31,7 @@
   import Button from "../../components/Button.svelte";
   import { PALETA } from "../../components/PieChart.svelte";
   import ExercicioCampos from "./ExercicioCampos.svelte";
+  import ExercicioAvatar from "../../components/ExercicioAvatar.svelte";
   import ExercicioDetalhe from "./ExercicioDetalhe.svelte";
 
   let {
@@ -191,11 +192,6 @@
     return destacarSemRotina ? emRotina : !emRotina;
   }
 
-  function iniciais(nome: string): string {
-    const partes = nome.trim().split(/\s+/);
-    return (partes[0]?.[0] ?? "") + (partes[1]?.[0] ?? "");
-  }
-
   function distribuicao(ex: Exercicio) {
     return distribuicaoMusculosExercicio(ex).map((m, i) => ({ ...m, cor: PALETA[i % PALETA.length] }));
   }
@@ -314,7 +310,7 @@
         <li>
           <div class="item" class:item-apagado={apagado(ex)}>
             {#if modoSelecao}
-              <span class="avatar">{iniciais(ex.nome)}</span>
+              <ExercicioAvatar nome={ex.nome} imagemPath={ex.imagem_path ?? null} tamanho={40} />
               <button class="conteudo-btn" onclick={() => (verDetalheId = ex.id)}>
                 {@render infoExercicio(ex)}
               </button>
@@ -336,7 +332,7 @@
                 }}
                 aria-label={rotinaPorExercicio.has(ex.id) ? `Ver rotina ${rotinaPorExercicio.get(ex.id)?.nome}` : `Adicionar ${ex.nome} a uma rotina`}
               >
-                <span class="avatar">{iniciais(ex.nome)}</span>
+                <ExercicioAvatar nome={ex.nome} imagemPath={ex.imagem_path ?? null} tamanho={40} />
               </button>
               <button class="conteudo-btn" onclick={() => navigate(`/treino/exercicios/${ex.id}`)}>
                 {@render infoExercicio(ex)}
@@ -538,22 +534,9 @@
     font: inherit;
     color: inherit;
   }
-  .avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: var(--surface-border);
-    color: var(--surface-fg);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    flex-shrink: 0;
-  }
   /** Grupo apagado (função apagado() no script) fica discreto; o outro grupo é o visual
    * "normal"/de destaque — qual dos dois é decidido pelo parâmetro destacarSemRotina. */
-  .item-apagado .avatar {
+  .item-apagado :global(.avatar) {
     opacity: 0.55;
   }
   .item-apagado .nome {

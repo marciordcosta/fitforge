@@ -14,6 +14,8 @@
     distribuicaoMusculosExercicio,
     listMarcadoresExercicio,
     salvarMarcadorExercicio,
+    salvarImagemExercicio,
+    removerImagemExercicio,
     removerMarcadorExercicio,
     listObservacoesExercicio,
     observacaoNaData,
@@ -64,6 +66,8 @@
   let nome = $state("");
   let padraoId = $state("");
   let linhasMusculos = $state<LinhaMusculoInput[]>([]);
+  let novaImagem = $state<File | null>(null);
+  let removerImagem = $state(false);
   let salvando = $state(false);
   let mostrarConfirmExcluir = $state(false);
   let mostrarConfirmExcluirHistoricoDepois = $state(false);
@@ -168,6 +172,11 @@
         padrao_id: padraoId || null,
         musculos: musculosInput,
       });
+      // Foto: troca ou remoção escolhida na edição só vai pro banco aqui, junto com o resto.
+      if (novaImagem) await salvarImagemExercicio(exercicioId, novaImagem, exercicio?.imagem_path ?? null);
+      else if (removerImagem) await removerImagemExercicio(exercicioId, exercicio?.imagem_path ?? null);
+      novaImagem = null;
+      removerImagem = false;
       await carregar();
       aba = "historico";
       mostrarToast("Salvo");
@@ -337,7 +346,7 @@
       {/each}
     {/if}
   {:else if aba === "edicao"}
-    <ExercicioCampos bind:nome bind:padraoId bind:linhasMusculos />
+    <ExercicioCampos bind:nome bind:padraoId bind:linhasMusculos imagemPath={exercicio?.imagem_path ?? null} bind:novaImagem bind:removerImagem />
     <button class="excluir-btn" onclick={() => (mostrarConfirmExcluir = true)}>Excluir Exercício</button>
     {/if}
     </div>

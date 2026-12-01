@@ -13,6 +13,7 @@
   } from "../../lib/treinoApi";
   import ConfirmDialog from "../../components/ConfirmDialog.svelte";
   import WheelPicker from "../../components/WheelPicker.svelte";
+  import ExercicioAvatar from "../../components/ExercicioAvatar.svelte";
 
   let { musculoId }: { musculoId: string } = $props();
 
@@ -159,7 +160,13 @@
                   class="exercicio-anel"
                   style={`background: conic-gradient(var(--color-primary) 0% ${item.pct}%, var(--surface-border) ${item.pct}% 100%);`}
                 >
-                  <div class="exercicio-anel-centro">{item.pct.toFixed(0)}%</div>
+                  <div class="exercicio-anel-centro">
+                    {#if item.ex.imagem_path}
+                      <ExercicioAvatar nome={item.ex.nome} imagemPath={item.ex.imagem_path} tamanho={32} />
+                    {:else}
+                      {item.pct.toFixed(0)}%
+                    {/if}
+                  </div>
                 </div>
               </button>
             </li>
