@@ -60,6 +60,12 @@ export function calcularBlocosVariacaoSemanal(
     });
 }
 
+// TESTE VISUAL: negativas em vermelho e positivas em azul; a maior de cada lado ganha fundo cheio com fonte branca.
+const COR_NEGATIVA = "#f87171";
+const COR_POSITIVA = "#60a5fa";
+const FUNDO_NEGATIVA = "#dc2626";
+const FUNDO_POSITIVA = "#2563eb";
+
 /** Linhas verticais discretas nos limites de cada semana e, entre elas, no topo, a variação da semana. */
 export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]): void {
   const escalaX = c.scales.x;
@@ -75,6 +81,10 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
   // Faixa acima do gráfico (a linha e os rótulos de peso ficam abaixo dela): linhas sobem até aqui e o valor fica no meio.
   const topo = chartArea.top - 38;
   const yTexto = chartArea.top - 24;
+  // Maior queda (mais negativa) e maior alta entre as semanas visíveis.
+  const valores = blocos.map((b) => b.variacao).filter((v): v is number => v != null);
+  const maiorQueda = Math.min(0, ...valores);
+  const maiorAlta = Math.max(0, ...valores);
   blocos.forEach((b) => {
     const esquerda = b.i0 > 0 ? px(b.i0 - 0.5) : chartArea.left;
     const direita = b.i1 < total - 1 ? px(b.i1 + 0.5) : chartArea.right;
@@ -94,26 +104,43 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
     }
     if (b.variacao == null) return;
     const numero = `${b.variacao > 0 ? "+" : b.variacao < 0 ? "−" : ""}${Math.abs(b.variacao).toFixed(1).replace(".", ",")}`;
+    const destaque = (b.variacao < 0 && b.variacao === maiorQueda) || (b.variacao > 0 && b.variacao === maiorAlta);
+    const cor = b.variacao < 0 ? COR_NEGATIVA : b.variacao > 0 ? COR_POSITIVA : "rgba(255, 255, 255, 0.6)";
+    const fundo = b.variacao < 0 ? FUNDO_NEGATIVA : FUNDO_POSITIVA;
+    const centro = (esquerda + direita) / 2;
+
+    /** Escreve o texto (na horizontal ou girado) com a cor da variação; o destaque ganha um fundo arredondado e fonte branca. */
+    const escrever = (texto: string, tamanho: number, girado: boolean) => {
+      const w = ctx.measureText(texto).width;
+      ctx.save();
+      ctx.translate(centro, girado ? yTexto - 1 : yTexto);
+      if (girado) ctx.rotate(-Math.PI / 2);
+      if (destaque) {
+        ctx.fillStyle = fundo;
+        ctx.beginPath();
+        ctx.roundRect(-w / 2 - 2, -tamanho / 2 - 2, w + 4, tamanho + 4, 3);
+        ctx.fill();
+      }
+      ctx.fillStyle = destaque ? "#ffffff" : cor;
+      ctx.fillText(texto, 0, 0);
+      ctx.restore();
+    };
+
     // Sempre dá um jeito de caber: fonte menor (9 a 6 px), sem o "%" e, se a coluna for mesmo estreita, o texto
     // gira na vertical (ocupa só a altura da letra) dentro da faixa acima do gráfico.
-    const centro = (esquerda + direita) / 2;
-    ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
     for (const tamanho of [9, 8, 7, 6]) {
       ctx.font = `${tamanho}px ${FAMILIA}`;
       for (const texto of [`${numero}%`, numero]) {
         if (largura >= ctx.measureText(texto).width + 3) {
-          ctx.fillText(texto, centro, yTexto);
+          escrever(texto, tamanho, false);
           return;
         }
       }
     }
     if (largura < 7) return;
-    ctx.font = `${Math.min(8, largura - 1)}px ${FAMILIA}`;
-    ctx.save();
-    ctx.translate(centro, yTexto - 1);
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillText(`${numero}%`, 0, 0);
-    ctx.restore();
+    const tamanhoGirado = Math.min(8, largura - 1);
+    ctx.font = `${tamanhoGirado}px ${FAMILIA}`;
+    escrever(`${numero}%`, tamanhoGirado, true);
   });
   ctx.restore();
 }
