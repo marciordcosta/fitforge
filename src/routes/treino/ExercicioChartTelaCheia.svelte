@@ -13,7 +13,7 @@
     exercicio,
     metricaInicial,
     marcadores = [],
-    filtroQtd = $bindable(6),
+    filtroQtd = $bindable(12),
     onFechar,
   }: {
     exercicio: Exercicio;
@@ -502,7 +502,7 @@
 
 <div class="tela-cheia">
   <div class="topo-esquerda">
-    <button class="icone-topo" class:ativo={filtroQtd !== 6} onclick={() => (mostrarFiltro = true)} aria-label="Filtrar registros">
+    <button class="icone-topo" class:ativo={filtroQtd !== 12} onclick={() => (mostrarFiltro = true)} aria-label="Filtrar registros">
       {@render iconFiltro()}
     </button>
     <button

@@ -11,7 +11,7 @@
   let {
     exercicio,
     marcadores = [],
-    filtroQtd = $bindable(6),
+    filtroQtd = $bindable(12),
   }: { exercicio: Exercicio; marcadores?: MarcadorExercicio[]; filtroQtd?: number | null } = $props();
 
   let historico = $state<HistoricoPonto[]>([]);
@@ -276,7 +276,7 @@
 {:else}
   <div class="chart-toolbar">
     <span class="total-registros">{historico.length} {historico.length === 1 ? "registro" : "registros"}</span>
-    <button class="icone-topo" class:ativo={filtroQtd !== 6} onclick={() => (mostrarFiltro = true)} aria-label="Filtrar registros">
+    <button class="icone-topo" class:ativo={filtroQtd !== 12} onclick={() => (mostrarFiltro = true)} aria-label="Filtrar registros">
       {@render iconFiltro()}
     </button>
     <button class="icone-topo" onclick={() => (mostrarTelaCheia = true)} aria-label="Ver gráfico em tela cheia">

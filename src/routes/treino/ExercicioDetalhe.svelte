@@ -60,7 +60,7 @@
   /** Compartilhado com o gráfico (ExercicioChart) — o mesmo filtro por quantidade de
    * registros usado no gráfico também restringe a lista de sessões abaixo dele.
    * `historico` já vem ordenado do mais recente pro mais antigo. */
-  let filtroQtd = $state<number | null>(6);
+  let filtroQtd = $state<number | null>(12);
   const historicoFiltrado = $derived(filtroQtd == null ? historico : historico.slice(0, filtroQtd));
 
   let nome = $state("");
