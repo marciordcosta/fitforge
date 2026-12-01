@@ -16,6 +16,11 @@
     kcalPorGrama: number;
     /** Texto da unidade oposta à que está sendo editada (ex: g/kg quando o seletor edita em gramas), a partir do valor canônico em gramas. */
     secundario: (valorGramas: number) => string;
+    /** Coluna TRAVADA: não rola; o valor é calculado a partir das colunas livres (que o usuário ajusta) e acompanha
+     * a rolagem em tempo real. `valores` traz só as colunas livres. */
+    derivado?: (valores: Record<string, number>) => number;
+    /** Texto do valor da coluna travada (padrão: o número puro). */
+    formatar?: (valor: number) => string;
   }
 
   let {
@@ -30,8 +35,8 @@
     colunas: ColunaMacro[];
     onSelecionar: (valores: Record<string, number>) => void;
     onFechar: () => void;
-    /** Substitui o texto padrão "≈ X kcal" do rodapé, recebendo as calorias totais da seleção atual. */
-    formatarRodape?: (caloriasTotais: number) => string;
+    /** Substitui o texto padrão "≈ X kcal" do rodapé, recebendo as calorias totais da seleção atual e os valores de todas as colunas. */
+    formatarRodape?: (caloriasTotais: number, valores: Record<string, number>) => string;
     /** Mostra o % de calorias que cada macro representa da seleção atual, ao lado do título da coluna. */
     mostrarPct?: boolean;
   } = $props();
@@ -72,20 +77,35 @@
     return Math.max(1 - Math.abs(i - indices[idx]) * 0.4, 0.25);
   }
 
-  const caloriasTotais = $derived(
-    Math.round(colunas.reduce((acc, c, idx) => acc + c.opcoes[indices[idx]].valor * c.kcalPorGrama, 0)),
-  );
+  /** Valores das colunas livres (as que rolam) — base do cálculo das colunas travadas. */
+  function valoresLivres(): Record<string, number> {
+    const v: Record<string, number> = {};
+    colunas.forEach((c, idx) => {
+      if (!c.derivado) v[c.chave] = c.opcoes[indices[idx]].valor;
+    });
+    return v;
+  }
+
+  function valorDe(idx: number): number {
+    const c = colunas[idx];
+    return c.derivado ? c.derivado(valoresLivres()) : c.opcoes[indices[idx]].valor;
+  }
+
+  function valoresTodos(): Record<string, number> {
+    const v: Record<string, number> = {};
+    colunas.forEach((c, idx) => (v[c.chave] = valorDe(idx)));
+    return v;
+  }
+
+  const caloriasTotais = $derived(Math.round(colunas.reduce((acc, c, idx) => acc + valorDe(idx) * c.kcalPorGrama, 0)));
 
   function pctColuna(idx: number): number {
     if (caloriasTotais <= 0) return 0;
-    const coluna = colunas[idx];
-    return (coluna.opcoes[indices[idx]].valor * coluna.kcalPorGrama * 100) / caloriasTotais;
+    return (valorDe(idx) * colunas[idx].kcalPorGrama * 100) / caloriasTotais;
   }
 
   function confirmar() {
-    const valores: Record<string, number> = {};
-    colunas.forEach((c, idx) => (valores[c.chave] = c.opcoes[indices[idx]].valor));
-    onSelecionar(valores);
+    onSelecionar(valoresTodos());
     onFechar();
   }
 </script>
@@ -93,7 +113,7 @@
 {#snippet totalCalTitulo()}
   <p class="total-cal-titulo">
     {#if formatarRodape}
-      {formatarRodape(caloriasTotais)}
+      {formatarRodape(caloriasTotais, valoresTodos())}
     {:else}
       ≈ {caloriasTotais} kcal
     {/if}
@@ -108,27 +128,34 @@
           {coluna.titulo}
           {#if mostrarPct}<span class="coluna-pct">{pctColuna(idx).toFixed(0)}%</span>{/if}
         </p>
-        <p class="coluna-secundario">{coluna.secundario(coluna.opcoes[indices[idx]].valor)}</p>
+        <p class="coluna-secundario">{coluna.secundario(valorDe(idx))}</p>
         <div class="roda-wrap" style={`height: ${ALTURA_ITEM * ITENS_VISIVEIS}px;`}>
           <div class="roda-marcador" style={`height: ${ALTURA_ITEM}px;`}></div>
-          <div
-            class="roda-lista"
-            bind:this={listaEls[idx]}
-            onscroll={() => aoRolar(idx)}
-            use:posicionarInicial={idx}
-            style={`padding: ${PADDING_VERTICAL}px 0;`}
-          >
-            {#each coluna.opcoes as opcao, i (i)}
-              <button
-                class="roda-item"
-                class:ativo={i === indices[idx]}
-                style={`height: ${ALTURA_ITEM}px; opacity: ${opacidade(idx, i)};`}
-                onclick={() => selecionarIndice(idx, i)}
-              >
-                {opcao.label}
-              </button>
-            {/each}
-          </div>
+          {#if coluna.derivado}
+            <!-- Coluna travada: não rola, só mostra o valor calculado a partir das outras. -->
+            <div class="roda-item ativo roda-travada" style={`height: ${ALTURA_ITEM}px; margin-top: ${PADDING_VERTICAL}px;`}>
+              {coluna.formatar ? coluna.formatar(valorDe(idx)) : valorDe(idx)}
+            </div>
+          {:else}
+            <div
+              class="roda-lista"
+              bind:this={listaEls[idx]}
+              onscroll={() => aoRolar(idx)}
+              use:posicionarInicial={idx}
+              style={`padding: ${PADDING_VERTICAL}px 0;`}
+            >
+              {#each coluna.opcoes as opcao, i (i)}
+                <button
+                  class="roda-item"
+                  class:ativo={i === indices[idx]}
+                  style={`height: ${ALTURA_ITEM}px; opacity: ${opacidade(idx, i)};`}
+                  onclick={() => selecionarIndice(idx, i)}
+                >
+                  {opcao.label}
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
       </div>
     {/each}
@@ -191,6 +218,10 @@
   }
   .roda-lista::-webkit-scrollbar {
     display: none;
+  }
+  .roda-travada {
+    position: relative;
+    color: var(--surface-muted);
   }
   .roda-item {
     display: flex;

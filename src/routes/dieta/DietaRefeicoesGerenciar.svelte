@@ -54,6 +54,9 @@
   const COR_CARBO = "#5eead4";
   const COR_GORDURA = "#f9a8d4";
   const COR_PROTEINA = "#fbbf24";
+  /** Dias de treino da dieta (selecionados) em azul; dia com treino no app que ainda não está na dieta, em amarelo. */
+  const COR_DIA_TREINO_DIETA = "#60a5fa";
+  const COR_DIA_TREINO_APP = "#fbbf24";
 
   /** Uma cor por meta de calorias distinta nos dias manuais — pra não confundir 2+ ajustes diferentes. */
   const CORES_GRUPOS_DIA = ["#5eead4", "#f9a8d4", "#fbbf24", "#93c5fd", "#c4b5fd", "#fca5a5"];
@@ -188,13 +191,8 @@
   });
 
   function corDoDia(dia: CaloriasPorDia): string | null {
-    if (dia.manual) {
-      const nome = nomeDoDia(dia.diaSemana);
-      return nome ? (corPorBloco.get(nome) ?? null) : null;
-    }
-    if (diasSelecionados.has(dia.diaSemana)) {
-      return CORES_GRUPOS_DIA[corPorBloco.size % CORES_GRUPOS_DIA.length];
-    }
+    if (diasSelecionados.has(dia.diaSemana)) return COR_DIA_TREINO_DIETA;
+    if (treinoDoDia(dia.diaSemana) != null) return COR_DIA_TREINO_APP;
     return null;
   }
 
@@ -262,7 +260,6 @@
       .sort((a, b) => ordemSemana(a.dias[0]) - ordemSemana(b.dias[0]));
   });
 
-  const todosOsDiasNomeados = $derived([0, 1, 2, 3, 4, 5, 6].every((d) => manuaisEfetivos.get(d)?.nomeBloco));
 
   /** Dias com a mesma meta de calorias E as mesmas refeições (na mesma ordem) viram um único bloco — dias diferentes em qualquer um dos dois saem em blocos separados. Ordem preservada pela primeira ocorrência (Dom..Sáb). */
   const gruposDias = $derived.by((): GrupoDias[] => {
@@ -317,7 +314,17 @@
       caloriasInput = caloriasCalc;
       modoCalorias = modo;
       modoCaloriasOriginal = modo;
-      manuaisCompletos = manuais;
+      // Ondulatória agora é só Treino x Descanso: os dias de treino da dieta (bloco "Treino", todos com os mesmos
+      // valores) ficam como dias manuais; qualquer outro bloco antigo vira descanso (automático) e é limpo ao salvar.
+      const diasTreinoAntigos = [...manuais].filter(([, v]) => /^treino/i.test(v.nomeBloco ?? ""));
+      const modeloTreino = diasTreinoAntigos[0]?.[1];
+      manuaisCompletos =
+        modo === "ondulatoria" && modeloTreino && diasTreinoAntigos.length < 7
+          ? new Map(diasTreinoAntigos.map(([dia]) => [dia, { ...modeloTreino, nomeBloco: "Treino" }]))
+          : modo === "ondulatoria"
+            ? new Map()
+            : manuais;
+      diasSelecionados = new Set(manuaisCompletos.keys());
       manuaisOriginal = new Map(manuais);
       parametros = parametrosCarregados;
       perfilCarregado = true;
@@ -332,202 +339,147 @@
   /** Só muda localmente — persiste no banco junto com o resto ao tocar em "Salvar". */
   function alterarModoCalorias(modo: "fixa" | "ondulatoria") {
     modoCalorias = modo;
-    diasSelecionados = new Set();
+    diasSelecionados = new Set(manuaisCompletos.keys());
   }
 
   function alternarModoToggle() {
     alterarModoCalorias(modoCalorias === "fixa" ? "ondulatoria" : "fixa");
   }
 
-  /** Só dias automáticos (sem bloco ainda) entram na seleção — um dia já num bloco só se desvincula pelo "x" do card. */
+  /** Toque no dia: marca/desmarca como dia de TREINO da dieta (fica azul na hora; "Salvar" confirma). Pelo menos um dia
+   * precisa ficar de descanso — é ele que absorve a sobra da média semanal. */
   function toggleDiaSelecionado(dia: number) {
-    if (nomeDoDia(dia) != null) return;
     const novo = new Set(diasSelecionados);
     if (novo.has(dia)) novo.delete(dia);
-    else novo.add(dia);
+    else {
+      if (novo.size >= 6) {
+        mostrarToast("Deixe pelo menos um dia de descanso");
+        return;
+      }
+      novo.add(dia);
+    }
     diasSelecionados = novo;
   }
 
-  let mostrarNomearBloco = $state(false);
-  let nomeBlocoInput = $state("");
+  const diasTreinoSalvos = $derived([...manuaisCompletos.keys()]);
+  /** A seleção na tela difere dos dias de treino já salvos (local) — habilita "Salvar" e trava "Macros". */
+  const selecaoAlterada = $derived(
+    diasSelecionados.size !== diasTreinoSalvos.length || diasTreinoSalvos.some((d) => !diasSelecionados.has(d)),
+  );
 
-  function abrirNomearBloco() {
-    nomeBlocoInput = "";
-    mostrarNomearBloco = true;
-  }
-
-  /** Nomeia os dias selecionados como um bloco — dias já manuais mantêm calorias/gordura/carboidrato, dias ainda automáticos são semeados com o valor atual resolvido pra esse dia. */
-  function salvarNomeBloco() {
-    const nome = nomeBlocoInput.trim();
-    if (!nome) return;
-    const novoManual = new Map(manuaisCompletos);
-    for (const dia of diasSelecionados) {
-      const existente = novoManual.get(dia);
-      if (existente) {
-        novoManual.set(dia, { ...existente, nomeBloco: nome });
-      } else {
-        const info = diasResolvidos.find((d) => d.diaSemana === dia);
-        const gorduraG = gorduraResolvidaSemana.find((d) => d.diaSemana === dia)?.valor ?? gorduraGInput ?? 0;
-        const calorias = info?.calorias ?? caloriasCalc;
-        const proteinaG = proteinaGInput ?? 0;
-        novoManual.set(dia, {
-          calorias,
-          proteinaG,
-          gorduraG,
-          carboidratoG: carboidratoGDoDia(calorias, proteinaG, gorduraG),
-          nomeBloco: nome,
-        });
-      }
-    }
-    manuaisCompletos = novoManual;
-    diasSelecionados = new Set();
-    mostrarNomearBloco = false;
-  }
-
-  interface BlocoEdicao {
-    nome: string;
-    dias: number[];
-    calorias: number;
-    gorduraG: number;
-    carboidratoG: number;
-  }
-
-  let mostrarCaloriasBlocos = $state(false);
-  let blocosEdicao = $state<BlocoEdicao[]>([]);
-  /** Índice do bloco cuja Calorias está sendo editada (WheelPicker de valor único). */
-  let blocoCaloriasEditando = $state<number | null>(null);
-  /** Índice do bloco cujo Proteína/Gordura/Carboidrato está sendo editado (seletor de 3 colunas, com % e g/peso ao vivo). */
-  let blocoMacrosEditando = $state<number | null>(null);
-
-  function abrirCaloriasBlocos() {
-    blocosEdicao = blocosNomeados.map((b) => {
-      const dados = manuaisEfetivos.get(b.dias[0])!;
-      return { nome: b.nome, dias: b.dias, calorias: dados.calorias, gorduraG: dados.gorduraG, carboidratoG: dados.carboidratoG };
-    });
-    mostrarCaloriasBlocos = true;
-  }
-
-  /** Índice do último bloco da grade — sempre automático (nunca editado diretamente), ver aplicarValorBlocoLivre. */
-  function idxUltimoBloco(blocos: BlocoEdicao[]): number {
-    return blocos.length - 1;
-  }
-
-  /**
-   * Edita um bloco LIVRE (qualquer um, menos o último) direto, sem empurrar os demais — só o
-   * ÚLTIMO bloco é recalculado, absorvendo a sobra necessária pra manter a média semanal ponderada
-   * (soma de cada bloco × dias, ÷ 7) igual a metaPorDia. Os outros blocos livres ficam intocados,
-   * cada um editável independente dos outros.
-   */
-  function aplicarValorBlocoLivre(blocos: BlocoEdicao[], idxEditado: number, campo: "calorias" | "gorduraG", valor: number, metaPorDia: number): BlocoEdicao[] {
-    const idxUltimo = idxUltimoBloco(blocos);
-    if (idxEditado === idxUltimo) return blocos;
-    const comEditado = blocos.map((b, i) => (i === idxEditado ? { ...b, [campo]: valor } : b));
-    const diasUltimo = comEditado[idxUltimo].dias.length;
-    const somaOutros = comEditado.reduce((acc, b, i) => (i === idxUltimo ? acc : acc + b[campo] * b.dias.length), 0);
-    const valorUltimo = Math.max(0, (metaPorDia * 7 - somaOutros) / diasUltimo);
-    return comEditado.map((b, i) => (i === idxUltimo ? { ...b, [campo]: valorUltimo } : b));
-  }
-
-  function aplicarEdicaoCalorias(idx: number, valor: number) {
-    blocosEdicao = aplicarValorBlocoLivre(blocosEdicao, idx, "calorias", valor, caloriasCalc);
-    const proteina = proteinaGInput ?? 0;
-    blocosEdicao = blocosEdicao.map((b) => ({ ...b, carboidratoG: carboidratoGDoDia(b.calorias, proteina, b.gorduraG) }));
-  }
-
-  /**
-   * Faixa válida pra editar um bloco LIVRE: o valor não pode ser tal que o último bloco (automático,
-   * absorve a sobra — ver aplicarValorBlocoLivre) seja empurrado pra fora do mínimo/máximo
-   * parametrizado. maximo = Infinity pra campos só-de-piso (ex: calorias, sem teto parametrizado).
-   */
-  function faixaEdicaoBloco(blocos: BlocoEdicao[], idxEditado: number, campo: "calorias" | "gorduraG", metaPorDia: number, minimo: number, maximo: number): { piso: number; teto: number } {
-    const idxUltimo = idxUltimoBloco(blocos);
-    const diasEditado = blocos[idxEditado].dias.length;
-    const diasUltimo = blocos[idxUltimo].dias.length;
-    const somaFixa = blocos.reduce((acc, b, i) => (i === idxEditado || i === idxUltimo ? acc : acc + b[campo] * b.dias.length), 0);
-    const metaTotal = metaPorDia * 7;
-    const tetoPorMinimoUltimo = (metaTotal - somaFixa - minimo * diasUltimo) / diasEditado;
-    const pisoPorMaximoUltimo = (metaTotal - somaFixa - maximo * diasUltimo) / diasEditado;
-    return { piso: Math.max(minimo, pisoPorMaximoUltimo), teto: Math.min(maximo, tetoPorMinimoUltimo) };
-  }
-
-  /** Maior proteína que dá pra colocar sem que o carboidrato recalculado de nenhum bloco (fecha calorias−proteína−gordura) fique abaixo do mínimo parametrizado. */
-  function tetoProteina(blocos: BlocoEdicao[], carboMinG: number): number {
-    const tetos = blocos.map((b) => (b.calorias - 4 * carboMinG - 9 * b.gorduraG) / 4);
-    return Math.max(Math.min(...tetos), proteinaGInput ?? 0);
-  }
-
-  function infoCelulaCalorias(idx: number) {
-    const bloco = blocosEdicao[idx];
-    const valorAtual = Math.round(bloco.calorias / 10) * 10;
-    const { piso, teto } = faixaEdicaoBloco(blocosEdicao, idx, "calorias", caloriasCalc, minimoCalorias, Infinity);
+  /** Valores do dia de treino: os do que já existe (todos iguais) ou, na primeira vez, a média semanal. */
+  function modeloDiaTreino(): CaloriasDiaManual {
+    const existente = [...manuaisEfetivos.values()][0];
+    if (existente) return { ...existente, nomeBloco: "Treino" };
     return {
-      titulo: `Calorias — ${bloco.nome}`,
-      opcoes: opcoesCalorias().filter((o) => o.valor >= piso && o.valor <= teto),
-      valorAtual,
-      onSelecionar: (v: number) => aplicarEdicaoCalorias(idx, v),
+      calorias: caloriasCalc,
+      proteinaG: proteinaGInput ?? 0,
+      gorduraG: gorduraGInput ?? 0,
+      carboidratoG: carboidratoGInput ?? 0,
+      nomeBloco: "Treino",
     };
   }
 
-  /** 3 colunas de um bloco — Proteína é a coluna do valor GLOBAL, igual ao seletor de macros de fora do modal. Gordura tem a faixa limitada pra não empurrar o ÚLTIMO bloco (automático) pra fora do mínimo/máximo parametrizado. */
-  function colunasBloco(idx: number) {
-    const bloco = blocosEdicao[idx];
-    const gorduraMinG = parametro("gordura").min * pesoAtual;
-    const gorduraMaxG = parametro("gordura").max * pesoAtual;
-    const carboMinG = parametro("carboidrato").min * pesoAtual;
-    const { piso: pisoGordura, teto: tetoGordura } = faixaEdicaoBloco(blocosEdicao, idx, "gorduraG", gorduraGInput ?? 0, gorduraMinG, gorduraMaxG);
-    const tetoProt = tetoProteina(blocosEdicao, carboMinG);
+  /** Confirma a seleção como os dias de Treino (só local; persiste no "Salvar" do fim da tela). */
+  function aplicarSelecaoTreino() {
+    const modelo = modeloDiaTreino();
+    const novo = new Map<number, CaloriasDiaManual>();
+    for (const dia of diasSelecionados) novo.set(dia, { ...modelo });
+    try {
+      resolverDistribuicao(caloriasCalc, new Map([...novo].map(([d, v]) => [d, v.calorias])), minimoCalorias);
+    } catch (err) {
+      alert((err as Error).message);
+      return;
+    }
+    manuaisCompletos = novo;
+  }
+
+  let mostrarMacrosTreino = $state(false);
+  let macroTreinoEditando = $state<"gorduraG" | "carboidratoG" | null>(null);
+
+  const nTreino = $derived(manuaisCompletos.size);
+  const treinoBloco = $derived([...manuaisEfetivos.values()][0] ?? null);
+  /** Valores do dia de descanso (automático): o que sobra da média semanal depois dos dias de treino. */
+  const descansoDia = $derived.by(() => {
+    const info = diasResolvidos.find((d) => !d.manual);
+    if (!info) return null;
+    const gorduraG = gorduraResolvidaSemana.find((d) => !d.manual)?.valor ?? gorduraGInput ?? 0;
+    return { calorias: info.calorias, gorduraG, carboidratoG: carboidratoGDoDia(info.calorias, proteinaGInput ?? 0, gorduraG) };
+  });
+
+  /** Valor do Descanso para um macro, dado o valor do Treino: fecha a média semanal do macro. */
+  function complementoDescanso(campo: "gorduraG" | "carboidratoG", valorTreino: number): number {
+    const media = campo === "gorduraG" ? (gorduraGInput ?? 0) : (carboidratoGInput ?? 0);
+    const nDescanso = 7 - nTreino;
+    return nDescanso > 0 ? (media * 7 - nTreino * valorTreino) / nDescanso : media;
+  }
+
+  /** Opções do Treino que mantêm o Descanso dentro do min/máx do macro (g/kg parametrizado) e das calorias mínimas. */
+  function opcoesTreinoMacro(campo: "gorduraG" | "carboidratoG"): { valor: number; label: string }[] {
+    const chave = campo === "gorduraG" ? "gordura" : "carboidrato";
+    const minG = Math.round(parametro(chave).min * pesoAtual);
+    const maxG = Math.round(parametro(chave).max * pesoAtual);
+    const proteina = proteinaGInput ?? 0;
+    const atual = treinoBloco ? Math.round(treinoBloco[campo]) : 0;
+    const lista = opcoesGramas(parametro(chave).min, parametro(chave).max).filter((o) => {
+      const d = complementoDescanso(campo, o.valor);
+      if (d < minG - 0.5 || d > maxG + 0.5) return false;
+      const outroDescanso = descansoDia ? (campo === "gorduraG" ? descansoDia.carboidratoG : descansoDia.gorduraG) : 0;
+      const kcalDescanso = 4 * proteina + (campo === "gorduraG" ? 9 * d + 4 * outroDescanso : 4 * d + 9 * outroDescanso);
+      return kcalDescanso >= minimoCalorias;
+    });
+    if (!lista.some((o) => o.valor === atual)) {
+      lista.push({ valor: atual, label: `${atual} g` });
+      lista.sort((a, b) => a.valor - b.valor);
+    }
+    return lista;
+  }
+
+  function colunasTreinoMacro(campo: "gorduraG" | "carboidratoG") {
+    const atual = treinoBloco ? Math.round(treinoBloco[campo]) : 0;
     return [
-      { chave: "carboidratoG", titulo: "Carboidrato", cor: COR_CARBO, opcoes: opcoesMacro(parametro("carboidrato").min, parametro("carboidrato").max), valorAtual: bloco.carboidratoG, kcalPorGrama: 4, secundario: secundarioMacro },
-      { chave: "gorduraG", titulo: "Gordura", cor: COR_GORDURA, opcoes: opcoesMacro(parametro("gordura").min, parametro("gordura").max).filter((o) => o.valor >= pisoGordura && o.valor <= tetoGordura), valorAtual: bloco.gorduraG, kcalPorGrama: 9, secundario: secundarioMacro },
-      { chave: "proteinaG", titulo: "Proteína", cor: COR_PROTEINA, opcoes: opcoesMacro(parametro("proteina").min, parametro("proteina").max).filter((o) => o.valor <= tetoProt), valorAtual: proteinaGInput ?? 0, kcalPorGrama: 4, secundario: secundarioMacro },
+      { chave: "treino", titulo: "Treino", cor: COR_DIA_TREINO_DIETA, opcoes: opcoesTreinoMacro(campo), valorAtual: atual, kcalPorGrama: 0, secundario: gkgDiscreto },
+      {
+        chave: "descanso",
+        titulo: "Descanso",
+        cor: "var(--surface-muted)",
+        opcoes: [],
+        valorAtual: 0,
+        kcalPorGrama: 0,
+        secundario: gkgDiscreto,
+        derivado: (v: Record<string, number>) => Math.round(complementoDescanso(campo, v.treino)),
+        formatar: (v: number) => `${v} g`,
+      },
     ];
   }
 
-  function abrirMacrosBloco(idx: number) {
-    unidadeMacros = "g";
-    blocoMacrosEditando = idx;
+  /** Rodapé da roleta: as calorias dos dois dias com o macro que está na roleta (o outro macro fica como está). */
+  function rodapeTreinoMacro(campo: "gorduraG" | "carboidratoG", valores: Record<string, number>): string {
+    if (!treinoBloco || !descansoDia) return "";
+    const p = proteinaGInput ?? 0;
+    const tG = campo === "gorduraG" ? valores.treino : treinoBloco.gorduraG;
+    const tC = campo === "carboidratoG" ? valores.treino : treinoBloco.carboidratoG;
+    const dG = campo === "gorduraG" ? valores.descanso : descansoDia.gorduraG;
+    const dC = campo === "carboidratoG" ? valores.descanso : descansoDia.carboidratoG;
+    return `Treino ${Math.round(4 * p + 9 * tG + 4 * tC)} · Descanso ${Math.round(4 * p + 9 * dG + 4 * dC)} kcal`;
   }
 
-  /**
-   * Gordura editada nesse bloco (livre) só move o ÚLTIMO bloco (preserva a meta semanal de gordura);
-   * proteína editada aqui é global (atualiza todos); carboidrato desse bloco vira o valor escolhido
-   * direto, o que muda a calorias travada dele — o ÚLTIMO bloco absorve essa diferença também, pra
-   * manter a meta semanal de calorias. Os demais blocos livres ficam intocados.
-   */
-  function confirmarMacrosBloco(idx: number, valores: Record<string, number>) {
-    if (valores.proteinaG !== proteinaGInput) {
-      proteinaGInput = valores.proteinaG;
-      proteinaGKg = pesoAtual > 0 ? Math.round((valores.proteinaG / pesoAtual) * 100) / 100 : 0;
-    }
-    if (valores.gorduraG !== blocosEdicao[idx].gorduraG) {
-      blocosEdicao = aplicarValorBlocoLivre(blocosEdicao, idx, "gorduraG", valores.gorduraG, gorduraGInput ?? 0);
-    }
+  /** O Treino passa a ter o valor escolhido (em todos os dias de treino); as calorias dele saem dos macros e o Descanso se ajusta. */
+  function confirmarMacroTreino(campo: "gorduraG" | "carboidratoG", valorTreino: number) {
     const proteina = proteinaGInput ?? 0;
-    // `calorias` é o campo travado de cada bloco (ver comentário de manuaisEfetivos) -- usa a
-    // gordura (já atualizada acima) do próprio bloco pra fechar a conta com o carboidrato escolhido.
-    const novaCaloriasIdx = valores.carboidratoG * 4 + blocosEdicao[idx].gorduraG * 9 + proteina * 4;
-    blocosEdicao = aplicarValorBlocoLivre(blocosEdicao, idx, "calorias", novaCaloriasIdx, caloriasCalc);
-    blocosEdicao = blocosEdicao.map((b) => ({ ...b, carboidratoG: carboidratoGDoDia(b.calorias, proteina, b.gorduraG) }));
-  }
-
-  /** Só aplica localmente — persiste no banco junto com o resto ao tocar em "Salvar" no fim da tela. */
-  function confirmarCaloriasBlocos() {
-    const novoManual = new Map(manuaisCompletos);
-    const proteina = proteinaGInput ?? 0;
-    for (const b of blocosEdicao) {
-      for (const dia of b.dias) {
-        novoManual.set(dia, { calorias: Math.round(b.calorias), proteinaG: proteina, gorduraG: b.gorduraG, carboidratoG: b.carboidratoG, nomeBloco: b.nome });
-      }
+    const novo = new Map(manuaisCompletos);
+    for (const [dia, v] of manuaisCompletos) {
+      const gorduraG = campo === "gorduraG" ? valorTreino : v.gorduraG;
+      const carboidratoG = campo === "carboidratoG" ? valorTreino : v.carboidratoG;
+      novo.set(dia, { calorias: Math.round(4 * proteina + 9 * gorduraG + 4 * carboidratoG), proteinaG: proteina, gorduraG, carboidratoG, nomeBloco: "Treino" });
     }
-    manuaisCompletos = novoManual;
-    mostrarCaloriasBlocos = false;
-  }
-
-  /** Só remove localmente — persiste no banco junto com o resto ao tocar em "Salvar" no fim da tela. */
-  function removerAjusteDia(dia: number) {
-    const novoManual = new Map(manuaisCompletos);
-    novoManual.delete(dia);
-    manuaisCompletos = novoManual;
+    try {
+      resolverDistribuicao(caloriasCalc, new Map([...novo].map(([d, v]) => [d, v.calorias])), minimoCalorias);
+    } catch (err) {
+      alert((err as Error).message);
+      return;
+    }
+    manuaisCompletos = novo;
   }
 
   function recalcularCaloriasDosMacros() {
@@ -539,37 +491,6 @@
     const novoCarboG = Math.max(0, Math.round((caloriasInput - 4 * (proteinaGInput ?? 0) - 9 * (gorduraGInput ?? 0)) / 4));
     carboidratoGInput = novoCarboG;
     carboidratoGKg = pesoAtual > 0 ? Math.round((novoCarboG / pesoAtual) * 100) / 100 : 0;
-    if (modoCalorias === "ondulatoria" && todosOsDiasNomeados) {
-      reescalarBlocosParaMedia(caloriasInput);
-    }
-  }
-
-  /**
-   * Com todos os 7 dias já em blocos nomeados, resolverDistribuicao não tem mais dia automático
-   * pra absorver a meta semanal — editar a média aqui direto no donut, então, precisa reescalar
-   * cada dia proporcionalmente (mesma % pra todos) até a soma bater a nova média × 7. Proteína
-   * continua o global constante; o carboidrato de cada dia recalcula pra fechar a conta com a
-   * calorias nova e a gordura que já tinha.
-   */
-  function reescalarBlocosParaMedia(novaMedia: number) {
-    const valores = [...manuaisCompletos.values()];
-    if (!valores.length) return;
-    const mediaAtual = valores.reduce((acc, v) => acc + v.calorias, 0) / 7;
-    if (mediaAtual <= 0) return;
-    const fator = novaMedia / mediaAtual;
-    const proteina = proteinaGInput ?? 0;
-    const novoManual = new Map(manuaisCompletos);
-    for (const [dia, v] of manuaisCompletos) {
-      const novaCalorias = Math.round(v.calorias * fator);
-      novoManual.set(dia, {
-        calorias: novaCalorias,
-        proteinaG: proteina,
-        gorduraG: v.gorduraG,
-        carboidratoG: carboidratoGDoDia(novaCalorias, proteina, v.gorduraG),
-        nomeBloco: v.nomeBloco,
-      });
-    }
-    manuaisCompletos = novoManual;
   }
 
   let campoEditando = $state<"calorias" | null>(null);
@@ -602,8 +523,20 @@
   }
 
   function colunasMacros() {
+    const textoCarbo = (v: number) => (unidadeMacros === "gkg" ? (pesoAtual > 0 ? (v / pesoAtual).toFixed(2).replace(".", ",") : "0,00") : `${v} g`);
     return [
-      { chave: "carboidratoG", titulo: "Carboidrato", cor: COR_CARBO, opcoes: opcoesMacro(parametro("carboidrato").min, parametro("carboidrato").max), valorAtual: carboidratoGInput ?? 0, kcalPorGrama: 4, secundario: secundarioMacro },
+      // Carboidrato travado: sempre o que sobra das calorias da média semanal depois da proteína e da gordura da roleta.
+      {
+        chave: "carboidratoG",
+        titulo: "Carboidrato",
+        cor: COR_CARBO,
+        opcoes: [],
+        valorAtual: carboidratoGInput ?? 0,
+        kcalPorGrama: 4,
+        secundario: secundarioMacro,
+        derivado: (v: Record<string, number>) => Math.max(0, Math.round(((caloriasInput ?? caloriasCalc) - 4 * v.proteinaG - 9 * v.gorduraG) / 4)),
+        formatar: textoCarbo,
+      },
       { chave: "gorduraG", titulo: "Gordura", cor: COR_GORDURA, opcoes: opcoesMacro(parametro("gordura").min, parametro("gordura").max), valorAtual: gorduraGInput ?? 0, kcalPorGrama: 9, secundario: secundarioMacro },
       { chave: "proteinaG", titulo: "Proteína", cor: COR_PROTEINA, opcoes: opcoesMacro(parametro("proteina").min, parametro("proteina").max), valorAtual: proteinaGInput ?? 0, kcalPorGrama: 4, secundario: secundarioMacro },
     ];
@@ -616,7 +549,8 @@
     carboidratoGKg = pesoAtual > 0 ? Math.round((carboidratoGInput / pesoAtual) * 100) / 100 : 0;
     gorduraGKg = pesoAtual > 0 ? Math.round((gorduraGInput / pesoAtual) * 100) / 100 : 0;
     proteinaGKg = pesoAtual > 0 ? Math.round((proteinaGInput / pesoAtual) * 100) / 100 : 0;
-    recalcularCaloriasDosMacros();
+    // As calorias da média não mudam por aqui (o carboidrato compensa); só se o carboidrato bateu no zero é que elas acompanham.
+    if (carboidratoGInput <= 0) recalcularCaloriasDosMacros();
   }
 
   /** Grade de g/kg convertida pra gramas (peso atual) — o valor canônico das colunas do modal é sempre gramas; só o rótulo mostra g/kg. */
@@ -643,20 +577,9 @@
     return opcoes;
   }
 
-  /** Menor média semanal que dá pra colocar sem que a reescala proporcional (reescalarBlocosParaMedia) jogue algum bloco abaixo do mínimo parametrizado — só relevante quando os 7 dias já estão todos em blocos nomeados. */
-  function pisoMediaOndulatoria(): number {
-    if (!(modoCalorias === "ondulatoria" && todosOsDiasNomeados)) return 0;
-    const valores = [...manuaisCompletos.values()].map((v) => v.calorias);
-    if (!valores.length) return 0;
-    const mediaAtual = valores.reduce((acc, v) => acc + v, 0) / 7;
-    const minValorAtual = Math.min(...valores);
-    if (minValorAtual <= 0) return 0;
-    return (mediaAtual * minimoCalorias) / minValorAtual;
-  }
-
   function infoCampo(campo: "calorias") {
     const valorAtual = Math.round((caloriasInput ?? caloriasCalc) / 10) * 10;
-    const piso = Math.min(Math.max(pisoMediaOndulatoria(), minimoCalorias), valorAtual);
+    const piso = Math.min(minimoCalorias, valorAtual);
     return {
       titulo: "Calorias (kcal)",
       opcoes: opcoesCalorias().filter((o) => o.valor >= piso),
@@ -1612,18 +1535,18 @@
             <span>Cal</span>
           </div>
         </button>
-        <div class="resumo-macros" class:opaco={modoCalorias === "ondulatoria"}>
-          <button type="button" class="macro-col" disabled={modoCalorias === "ondulatoria"} onclick={() => abrirMacros("g")}>
+        <div class="resumo-macros">
+          <button type="button" class="macro-col" onclick={() => abrirMacros("g")}>
             <strong class="pct" style={`color:${COR_CARBO}`}>{pctCarboidrato.toFixed(0)}%</strong>
             <span class="valor-g">{carboidratoGInput ?? 0} g</span>
             <span class="rotulo-macro">Carb</span>
           </button>
-          <button type="button" class="macro-col" disabled={modoCalorias === "ondulatoria"} onclick={() => abrirMacros("g")}>
+          <button type="button" class="macro-col" onclick={() => abrirMacros("g")}>
             <strong class="pct" style={`color:${COR_GORDURA}`}>{pctGordura.toFixed(0)}%</strong>
             <span class="valor-g">{gorduraGInput ?? 0} g</span>
             <span class="rotulo-macro">Gorduras</span>
           </button>
-          <button type="button" class="macro-col" disabled={modoCalorias === "ondulatoria"} onclick={() => abrirMacros("g")}>
+          <button type="button" class="macro-col" onclick={() => abrirMacros("g")}>
             <strong class="pct" style={`color:${COR_PROTEINA}`}>{pctProteina.toFixed(0)}%</strong>
             <span class="valor-g">{proteinaGInput ?? 0} g</span>
             <span class="rotulo-macro">Proteínas</span>
@@ -1631,24 +1554,24 @@
         </div>
       </div>
 
-      <div class="card-proporcao" class:opaco={modoCalorias === "ondulatoria"}>
+      <div class="card-proporcao">
         <p class="secao-titulo">Proporção por peso (g/kg)</p>
         <div class="tabela-macros">
           <div class="tabela-linha">
             <span class="tabela-rotulo">Proteína</span>
-            <button type="button" class="tabela-input" disabled={modoCalorias === "ondulatoria"} onclick={() => abrirMacros("gkg")}>
+            <button type="button" class="tabela-input" onclick={() => abrirMacros("gkg")}>
               {proteinaGKg.toFixed(2)}
             </button>
           </div>
           <div class="tabela-linha">
             <span class="tabela-rotulo">Gordura</span>
-            <button type="button" class="tabela-input" disabled={modoCalorias === "ondulatoria"} onclick={() => abrirMacros("gkg")}>
+            <button type="button" class="tabela-input" onclick={() => abrirMacros("gkg")}>
               {gorduraGKg.toFixed(2)}
             </button>
           </div>
           <div class="tabela-linha">
             <span class="tabela-rotulo">Carboidrato</span>
-            <button type="button" class="tabela-input" disabled={modoCalorias === "ondulatoria"} onclick={() => abrirMacros("gkg")}>
+            <button type="button" class="tabela-input" onclick={() => abrirMacros("gkg")}>
               {carboidratoGKg.toFixed(2)}
             </button>
           </div>
@@ -1705,39 +1628,23 @@
           {#each diasResolvidosOrdenados as dia (dia.diaSemana)}
             {@const cor = corDoDia(dia)}
             {@const treino = treinoDoDia(dia.diaSemana)}
-            {@const nomeBloco = nomeDoDia(dia.diaSemana)}
             <div class="dia-card-slot">
               <div class="dia-card-pill-wrap">
                 <div
                   class="dia-card"
-                  class:selecionado={diasSelecionados.has(dia.diaSemana)}
                   class:colorido={cor != null}
-                  class:travado={nomeBloco != null}
                   style={cor ? `background:${cor}; border-color:${cor};` : ""}
                   role="button"
                   tabindex="0"
+                  aria-pressed={diasSelecionados.has(dia.diaSemana)}
                   onclick={() => toggleDiaSelecionado(dia.diaSemana)}
                   onkeydown={(e) => {
                     if (e.key === "Enter" || e.key === " ") toggleDiaSelecionado(dia.diaSemana);
                   }}
                 >
                   <span class="dia-card-nome">{DIAS_SEMANA_ABREV[dia.diaSemana]}</span>
-                  {#if nomeBloco}
-                    <span class="dia-card-cal dia-card-cal-nome">{nomeBloco}</span>
-                  {:else}
-                    <span class="dia-card-cal">{Math.round(dia.calorias)}</span>
-                  {/if}
+                  <span class="dia-card-cal">{Math.round(dia.calorias)}</span>
                 </div>
-                {#if dia.manual}
-                  <button
-                    type="button"
-                    class="dia-card-x"
-                    onclick={() => removerAjusteDia(dia.diaSemana)}
-                    aria-label={`Remover ajuste de ${DIAS_SEMANA_ABREV[dia.diaSemana]}`}
-                  >
-                    ✕
-                  </button>
-                {/if}
               </div>
               {#if treino}
                 <p class="dia-card-treino">{treino}</p>
@@ -1747,8 +1654,8 @@
         </div>
 
         <div class="dias-acoes">
-          <button type="button" class="acao-dia-btn" disabled={diasSelecionados.size === 0} onclick={abrirNomearBloco}>Definir bloco</button>
-          <button type="button" class="acao-dia-btn" disabled={!todosOsDiasNomeados} onclick={abrirCaloriasBlocos}>Definir calorias</button>
+          <button type="button" class="acao-dia-btn" disabled={!selecaoAlterada} onclick={aplicarSelecaoTreino}>Salvar</button>
+          <button type="button" class="acao-dia-btn" disabled={diasSelecionados.size === 0 || selecaoAlterada} onclick={() => (mostrarMacrosTreino = true)}>Macros</button>
         </div>
       {/if}
 
@@ -1982,100 +1889,62 @@
   />
 {/if}
 
-{#if mostrarNomearBloco}
-  <Sheet titulo="Definir bloco" onFechar={() => (mostrarNomearBloco = false)}>
-    <input class="nome-input" type="text" placeholder="Nome do bloco (ex: Treino A)" bind:value={nomeBlocoInput} />
-    <Button onclick={salvarNomeBloco} disabled={!nomeBlocoInput.trim()}>Salvar</Button>
-  </Sheet>
-{/if}
-
-{#if mostrarCaloriasBlocos}
-  <Sheet titulo="Calorias" onFechar={() => (mostrarCaloriasBlocos = false)}>
+{#if mostrarMacrosTreino && treinoBloco && descansoDia}
+  <Sheet titulo="Macros" onFechar={() => (mostrarMacrosTreino = false)}>
     <div class="grade-scroll">
       <table class="grade-tabela">
         <thead>
           <tr>
             <th class="grade-col-rotulo"></th>
-            {#each blocosEdicao as bloco (bloco.nome)}
-              <th class="grade-bloco-nome">{bloco.nome}</th>
-            {/each}
+            <th class="grade-bloco-nome">Treino</th>
+            <th class="grade-bloco-nome grade-bloco-descanso">Descanso</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td class="grade-col-rotulo">Calorias (kcal)</td>
-            {#each blocosEdicao as bloco, idx (bloco.nome)}
-              <td class="grade-valor">
-                {#if idx === blocosEdicao.length - 1}
-                  <span class="grade-valor-auto">{Math.round(bloco.calorias)}</span>
-                {:else}
-                  <button type="button" class="grade-valor-btn" onclick={() => (blocoCaloriasEditando = idx)}>{Math.round(bloco.calorias)}</button>
-                {/if}
-              </td>
-            {/each}
+            <td class="grade-valor"><span class="grade-valor-auto grade-valor-fixo">{Math.round(treinoBloco.calorias)}</span></td>
+            <td class="grade-valor"><span class="grade-valor-auto">{Math.round(descansoDia.calorias)}</span></td>
           </tr>
           <tr>
             <td class="grade-col-rotulo">Proteína (g)</td>
-            {#each blocosEdicao as bloco, idx (bloco.nome)}
-              <td class="grade-valor">
-                <button type="button" class="grade-valor-btn" onclick={() => abrirMacrosBloco(idx)}>
-                  {proteinaGInput ?? 0} <span class="grade-valor-gkg">{gkgDiscreto(proteinaGInput ?? 0)}</span>
-                </button>
-              </td>
-            {/each}
+            <td class="grade-valor"><span class="grade-valor-auto grade-valor-fixo">{proteinaGInput ?? 0} <span class="grade-valor-gkg">{gkgDiscreto(proteinaGInput ?? 0)}</span></span></td>
+            <td class="grade-valor"><span class="grade-valor-auto">{proteinaGInput ?? 0} <span class="grade-valor-gkg">{gkgDiscreto(proteinaGInput ?? 0)}</span></span></td>
           </tr>
           <tr>
             <td class="grade-col-rotulo">Gordura (g)</td>
-            {#each blocosEdicao as bloco, idx (bloco.nome)}
-              <td class="grade-valor">
-                {#if idx === blocosEdicao.length - 1}
-                  <span class="grade-valor-auto">{Math.round(bloco.gorduraG)} <span class="grade-valor-gkg">{gkgDiscreto(bloco.gorduraG)}</span></span>
-                {:else}
-                  <button type="button" class="grade-valor-btn" onclick={() => abrirMacrosBloco(idx)}>
-                    {Math.round(bloco.gorduraG)} <span class="grade-valor-gkg">{gkgDiscreto(bloco.gorduraG)}</span>
-                  </button>
-                {/if}
-              </td>
-            {/each}
+            <td class="grade-valor">
+              <button type="button" class="grade-valor-btn" onclick={() => (macroTreinoEditando = "gorduraG")}>
+                {Math.round(treinoBloco.gorduraG)} <span class="grade-valor-gkg">{gkgDiscreto(treinoBloco.gorduraG)}</span>
+              </button>
+            </td>
+            <td class="grade-valor"><span class="grade-valor-auto">{Math.round(descansoDia.gorduraG)} <span class="grade-valor-gkg">{gkgDiscreto(descansoDia.gorduraG)}</span></span></td>
           </tr>
           <tr>
             <td class="grade-col-rotulo">Carboidrato (g)</td>
-            {#each blocosEdicao as bloco, idx (bloco.nome)}
-              <td class="grade-valor">
-                {#if idx === blocosEdicao.length - 1}
-                  <span class="grade-valor-auto">{Math.round(bloco.carboidratoG)} <span class="grade-valor-gkg">{gkgDiscreto(bloco.carboidratoG)}</span></span>
-                {:else}
-                  <button type="button" class="grade-valor-btn" onclick={() => abrirMacrosBloco(idx)}>
-                    {Math.round(bloco.carboidratoG)} <span class="grade-valor-gkg">{gkgDiscreto(bloco.carboidratoG)}</span>
-                  </button>
-                {/if}
-              </td>
-            {/each}
+            <td class="grade-valor">
+              <button type="button" class="grade-valor-btn" onclick={() => (macroTreinoEditando = "carboidratoG")}>
+                {Math.round(treinoBloco.carboidratoG)} <span class="grade-valor-gkg">{gkgDiscreto(treinoBloco.carboidratoG)}</span>
+              </button>
+            </td>
+            <td class="grade-valor"><span class="grade-valor-auto">{Math.round(descansoDia.carboidratoG)} <span class="grade-valor-gkg">{gkgDiscreto(descansoDia.carboidratoG)}</span></span></td>
           </tr>
         </tbody>
       </table>
     </div>
-    <Button onclick={confirmarCaloriasBlocos}>Salvar</Button>
+    <Button onclick={() => (mostrarMacrosTreino = false)}>Feito</Button>
   </Sheet>
 {/if}
 
-{#if blocoCaloriasEditando !== null}
-  {@const infoCel = infoCelulaCalorias(blocoCaloriasEditando)}
-  <WheelPicker
-    titulo={infoCel.titulo}
-    opcoes={infoCel.opcoes}
-    valorAtual={infoCel.valorAtual}
-    onSelecionar={infoCel.onSelecionar}
-    onFechar={() => (blocoCaloriasEditando = null)}
-  />
-{/if}
-
-{#if blocoMacrosEditando !== null}
+{#if macroTreinoEditando !== null}
+  {@const campoTreino = macroTreinoEditando}
   <WheelPickerMacros
-    titulo={tituloMacros()}
-    colunas={colunasBloco(blocoMacrosEditando)}
-    onSelecionar={(valores) => confirmarMacrosBloco(blocoMacrosEditando!, valores)}
-    onFechar={() => (blocoMacrosEditando = null)}
+    titulo={campoTreino === "gorduraG" ? "Gordura (g)" : "Carboidrato (g)"}
+    colunas={colunasTreinoMacro(campoTreino)}
+    mostrarPct={false}
+    formatarRodape={(_cal, valores) => rodapeTreinoMacro(campoTreino, valores)}
+    onSelecionar={(valores) => confirmarMacroTreino(campoTreino, valores.treino)}
+    onFechar={() => (macroTreinoEditando = null)}
   />
 {/if}
 
@@ -2240,10 +2109,6 @@
     display: flex;
     justify-content: space-between;
     gap: var(--space-2);
-  }
-  .resumo-macros.opaco,
-  .card-proporcao.opaco {
-    opacity: 0.4;
   }
   .macro-col {
     display: flex;
@@ -2658,6 +2523,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .grade-bloco-descanso {
+    color: var(--surface-muted);
+  }
   .grade-valor-btn {
     display: flex;
     flex-direction: column;
@@ -2741,12 +2609,6 @@
   .dia-card.colorido {
     color: var(--color-primary-fg);
   }
-  .dia-card.travado {
-    cursor: default;
-  }
-  .dia-card.selecionado {
-    box-shadow: 0 0 0 2px #ffffff;
-  }
   .dia-card-slot {
     flex: 0 0 auto;
   }
@@ -2774,24 +2636,6 @@
   .dia-card-pill-wrap {
     position: relative;
   }
-  .dia-card-x {
-    position: absolute;
-    top: -6px;
-    right: -6px;
-    width: 20px;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    border-radius: 50%;
-    background: var(--color-danger);
-    color: #fff;
-    font-size: 11px;
-    line-height: 1;
-    padding: 0;
-    cursor: pointer;
-  }
   .dia-card-nome {
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -2799,14 +2643,6 @@
   .dia-card-cal {
     font-size: 12px;
     opacity: 0.8;
-  }
-  .dia-card-cal-nome {
-    display: block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 400;
   }
   .secao-dias-header {
     display: flex;
