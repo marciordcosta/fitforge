@@ -1225,7 +1225,12 @@
   /** Fibras e gordura saturada mostradas no card (só informativo, não editável). Metas do dia: fibras = ponto médio da
    * faixa; saturada = o teto (Parametrização > Metas de Consumo). Refeição comum: o que a lista dela tem; refeição
    * automática (a última): o que RESTA do dia depois das outras. Sem lista cadastrada, null (o card mostra "–"). */
-  function extrasDaRefeicao(m: RefeicaoModelo, lista: RefeicaoModelo[], dia: number | undefined, ultima: boolean): { fibraG: number; satG: number } | null {
+  function extrasDaRefeicao(
+    m: RefeicaoModelo,
+    lista: RefeicaoModelo[],
+    dia: number | undefined,
+    ultima: boolean,
+  ): { fibraG: number; satG: number; listaFibraG: number | null; listaSatG: number | null } | null {
     if (ultima) {
       let fibra = 0;
       let sat = 0;
@@ -1235,10 +1240,24 @@
         fibra += r?.fibraG ?? 0;
         sat += r?.gorduraSaturadaG ?? 0;
       }
-      return { fibraG: Math.max(0, (fibrasMinG + fibrasMaxG) / 2 - fibra), satG: Math.max(0, gorduraSaturadaMaxG - sat) };
+      // O valor mostrado é a meta (o que resta do dia); a lista da própria refeição, se houver, entra só na comparação (chip embaixo).
+      const propria = macrosRefeicaoEfetivos(m, dia);
+      return {
+        fibraG: Math.max(0, (fibrasMinG + fibrasMaxG) / 2 - fibra),
+        satG: Math.max(0, gorduraSaturadaMaxG - sat),
+        listaFibraG: propria ? propria.fibraG : null,
+        listaSatG: propria ? propria.gorduraSaturadaG : null,
+      };
     }
     const r = macrosRefeicaoEfetivos(m, dia);
-    return r ? { fibraG: r.fibraG, satG: r.gorduraSaturadaG } : null;
+    return r ? { fibraG: r.fibraG, satG: r.gorduraSaturadaG, listaFibraG: null, listaSatG: null } : null;
+  }
+
+  /** Mesmo formato dos demais campos (lista − meta): "Xg acima" ou "Xg rest."; vazio quando bate. */
+  function textoDiffExtra(diff: number | null): string {
+    if (diff == null || Math.abs(diff) < 0.05) return "";
+    const a = Math.abs(diff);
+    return `${a < 10 ? a.toFixed(1).replace(".", ",") : a.toFixed(0)}g ${diff > 0 ? "acima" : "rest."}`;
   }
 
   function textoGramasExtra(v: number): string {
@@ -1472,6 +1491,8 @@
 
 {#snippet metaDonut(carboidratoG: number, gorduraG: number, proteinaG: number, calorias: number, refMacros: MacrosReceita | null, aoClicarCalorias: () => void, extras: { fibraG: number; satG: number } | null)}
   {@const alvoFibraG = (fibrasMinG + fibrasMaxG) / 2}
+  {@const diffFibra = extras?.listaFibraG != null ? extras.listaFibraG - extras.fibraG : null}
+  {@const diffSat = extras?.listaSatG != null ? extras.listaSatG - extras.satG : null}
   {@const pctCarbo = calorias > 0 ? ((carboidratoG * 4) / calorias) * 100 : 0}
   {@const pctGordura = calorias > 0 ? ((gorduraG * 9) / calorias) * 100 : 0}
   {@const pctProteina = calorias > 0 ? ((proteinaG * 4) / calorias) * 100 : 0}
@@ -1524,13 +1545,13 @@
         <strong class="pct" style={`color:${COR_FIBRA}`}>{extras && alvoFibraG > 0 ? `${((extras.fibraG / alvoFibraG) * 100).toFixed(0)}%` : "–"}</strong>
         <span class="valor-g">{extras ? textoGramasExtra(extras.fibraG) : "–"}</span>
         <span class="rotulo-macro">Fibras</span>
-        <span class="meta-macro-diff invisivel"></span>
+        <span class="meta-macro-diff" class:invisivel={!textoDiffExtra(diffFibra)}>{textoDiffExtra(diffFibra)}</span>
       </span>
       <span class="meta-macro-col">
         <strong class="pct" style={`color:${COR_SATURADA}`}>{extras && gorduraSaturadaMaxG > 0 ? `${((extras.satG / gorduraSaturadaMaxG) * 100).toFixed(0)}%` : "–"}</strong>
         <span class="valor-g">{extras ? textoGramasExtra(extras.satG) : "–"}</span>
         <span class="rotulo-macro">G. Sat.</span>
-        <span class="meta-macro-diff invisivel"></span>
+        <span class="meta-macro-diff" class:invisivel={!textoDiffExtra(diffSat)}>{textoDiffExtra(diffSat)}</span>
       </span>
     </div>
   </div>
