@@ -1456,7 +1456,8 @@
   {@const diffCarbo = refMacros ? Math.round(refMacros.carboidratoG) - Math.round(carboidratoG) : null}
   {@const diffGordura = refMacros ? Math.round(refMacros.gorduraG) - Math.round(gorduraG) : null}
   {@const diffProteina = refMacros ? Math.round(refMacros.proteinaG) - Math.round(proteinaG) : null}
-  {@const diffCalorias = refMacros ? Math.round(refMacros.calorias) - Math.round(calorias) : null}
+  <!-- A meta guarda só os macros; as calorias dela saem deles (4/9/4). Compara com as calorias dos MESMOS macros da lista (arredondados), não com a soma das calorias cadastradas em cada alimento — senão a meta redefinida pela lista ainda mostraria uns kcal de diferença. -->
+  {@const diffCalorias = refMacros ? Math.round(4 * Math.round(refMacros.proteinaG) + 9 * Math.round(refMacros.gorduraG) + 4 * Math.round(refMacros.carboidratoG)) - Math.round(calorias) : null}
   <div class="meta-resumo">
     <button
       type="button"
