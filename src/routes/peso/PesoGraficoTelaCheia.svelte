@@ -179,7 +179,7 @@
         // Mesmo motivo de Peso.svelte: sem isso, toda reconstrução do gráfico (destroy+new Chart)
         // replay a animação de entrada padrão, dando efeito de "piscada".
         animation: false,
-        layout: { padding: { top: 28 } },
+        layout: { padding: { top: blocosVariacaoSemanal ? 46 : 28 } },
         plugins: {
           legend: { display: false },
           tooltip: {

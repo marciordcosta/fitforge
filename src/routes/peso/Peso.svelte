@@ -735,7 +735,8 @@
         // dependência reativa mudando -- preferência, filtro, peso editado) a animação de entrada
         // padrão do Chart.js replay do zero, dando um efeito de "piscada" visível.
         animation: false,
-        layout: { padding: { top: 28, bottom: 28, left: 10, right: 14 } },
+        // Com a variação por semana ligada, a faixa de cima fica maior: os valores ficam acima do gráfico, sem encostar na linha.
+        layout: { padding: { top: blocosVar ? 46 : 28, bottom: 28, left: 10, right: 14 } },
         plugins: {
           legend: { display: false },
           tooltip: {

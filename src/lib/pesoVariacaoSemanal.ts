@@ -72,7 +72,9 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const topo = chartArea.top - 16;
+  // Faixa acima do gráfico (a linha e os rótulos de peso ficam abaixo dela): linhas sobem até aqui e o valor fica no meio.
+  const topo = chartArea.top - 38;
+  const yTexto = chartArea.top - 24;
   blocos.forEach((b) => {
     const esquerda = b.i0 > 0 ? px(b.i0 - 0.5) : chartArea.left;
     const direita = b.i1 < total - 1 ? px(b.i1 + 0.5) : chartArea.right;
@@ -100,7 +102,7 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
       ctx.font = `${tamanho}px ${FAMILIA}`;
       for (const texto of [`${numero}%`, numero]) {
         if (largura >= ctx.measureText(texto).width + 3) {
-          ctx.fillText(texto, centro, topo + 7);
+          ctx.fillText(texto, centro, yTexto);
           return;
         }
       }
@@ -108,7 +110,7 @@ export function desenharVariacaoSemanal(c: Chart, blocos: BlocoVariacaoSemanal[]
     if (largura < 7) return;
     ctx.font = `${Math.min(8, largura - 1)}px ${FAMILIA}`;
     ctx.save();
-    ctx.translate(centro, chartArea.top - 13);
+    ctx.translate(centro, yTexto - 1);
     ctx.rotate(-Math.PI / 2);
     ctx.fillText(`${numero}%`, 0, 0);
     ctx.restore();
