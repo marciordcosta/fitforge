@@ -339,7 +339,7 @@
     margin-right: auto;
     align-self: center;
     font-size: var(--font-size-sm, 13px);
-    font-weight: 700;
+    font-weight: 400;
     color: var(--surface-muted);
   }
   .icone-topo {
