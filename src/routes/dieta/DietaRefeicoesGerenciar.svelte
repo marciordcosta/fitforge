@@ -453,17 +453,6 @@
     ];
   }
 
-  /** Rodapé da roleta: as calorias dos dois dias com o macro que está na roleta (o outro macro fica como está). */
-  function rodapeTreinoMacro(campo: "gorduraG" | "carboidratoG", valores: Record<string, number>): string {
-    if (!treinoBloco || !descansoDia) return "";
-    const p = proteinaGInput ?? 0;
-    const tG = campo === "gorduraG" ? valores.treino : treinoBloco.gorduraG;
-    const tC = campo === "carboidratoG" ? valores.treino : treinoBloco.carboidratoG;
-    const dG = campo === "gorduraG" ? valores.descanso : descansoDia.gorduraG;
-    const dC = campo === "carboidratoG" ? valores.descanso : descansoDia.carboidratoG;
-    return `Treino ${Math.round(4 * p + 9 * tG + 4 * tC)} · Descanso ${Math.round(4 * p + 9 * dG + 4 * dC)} kcal`;
-  }
-
   /** O Treino passa a ter o valor escolhido (em todos os dias de treino); as calorias dele saem dos macros e o Descanso se ajusta. */
   function confirmarMacroTreino(campo: "gorduraG" | "carboidratoG", valorTreino: number) {
     const proteina = proteinaGInput ?? 0;
@@ -1943,8 +1932,7 @@
     titulo={campoTreino === "gorduraG" ? "Gordura (g)" : "Carboidrato (g)"}
     colunas={colunasTreinoMacro(campoTreino)}
     mostrarPct={false}
-    rodapeNaLinha
-    formatarRodape={(_cal, valores) => rodapeTreinoMacro(campoTreino, valores)}
+    semRodape
     onSelecionar={(valores) => confirmarMacroTreino(campoTreino, valores.treino)}
     onFechar={() => (macroTreinoEditando = null)}
   />

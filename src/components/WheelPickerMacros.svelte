@@ -31,6 +31,7 @@
     formatarRodape,
     mostrarPct = true,
     rodapeNaLinha = false,
+    semRodape = false,
   }: {
     titulo: string;
     colunas: ColunaMacro[];
@@ -42,6 +43,8 @@
     mostrarPct?: boolean;
     /** O texto do rodapé vai numa linha abaixo do título (em vez de ao lado dele) — pra textos longos que não cabem no cabeçalho. */
     rodapeNaLinha?: boolean;
+    /** Esconde o texto de calorias do cabeçalho (quando as calorias não fazem sentido na roleta). */
+    semRodape?: boolean;
   } = $props();
 
   const ALTURA_ITEM = 40;
@@ -123,7 +126,7 @@
   </p>
 {/snippet}
 
-<Sheet {titulo} {onFechar} acaoTituloDireita={rodapeNaLinha ? undefined : totalCalTitulo}>
+<Sheet {titulo} {onFechar} acaoTituloDireita={rodapeNaLinha || semRodape ? undefined : totalCalTitulo}>
   {#if rodapeNaLinha}
     <p class="total-cal-linha">{formatarRodape ? formatarRodape(caloriasTotais, valoresTodos()) : `≈ ${caloriasTotais} kcal`}</p>
   {/if}
