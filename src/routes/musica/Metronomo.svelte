@@ -111,7 +111,7 @@
         <button onclick={() => definirNumerador(metronomo.numerador + 1)} disabled={metronomo.numerador >= NUMERADOR_MAX} aria-label="Mais tempos">+</button>
       </div>
       <span class="barra">/</span>
-      <div class="chips">
+      <div class="chips figuras">
         {#each DENOMINADORES as d (d)}
           <button class="chip" class:ativo={metronomo.denominador === d} onclick={() => definirDenominador(d)} aria-label={NOME_FIGURA[d]} title={NOME_FIGURA[d]}>
             {@render figura(d)}
@@ -351,6 +351,10 @@
     font-size: var(--font-size-base);
     font-weight: 700;
     cursor: pointer;
+  }
+  /* Figuras das notas encostadas na direita (o compasso fica à esquerda). */
+  .chips.figuras {
+    margin-left: auto;
   }
   .chip svg {
     display: block;
