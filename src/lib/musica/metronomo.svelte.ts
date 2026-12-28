@@ -2,8 +2,8 @@
  * interface só lê o estado e chama as funções daqui.
  *
  * Tempo: agenda os cliques no relógio do áudio (AudioContext) com uma pequena antecedência, em vez de
- * usar setInterval por batida — assim o andamento não "treme" quando a tela está ocupada. O BPM vale pra
- * batida do denominador do compasso (em 6/8, 1 batida = 1 colcheia). */
+ * usar setInterval por batida — assim o andamento não "treme" quando a tela está ocupada. O BPM é de
+ * semínima: o denominador do compasso muda a velocidade do clique (x/8 = colcheias, x/2 = mínimas). */
 
 export type SomClique = "clique" | "madeira" | "bipe";
 
@@ -86,7 +86,9 @@ function garantirAudio(): AudioContext {
 }
 
 /** Um clique no instante `quando` (segundos do relógio do áudio). O primeiro tempo do compasso é mais agudo e forte. */
-function tocarClique(quando: number, acento: boolean): void {
+function tocarClique(quando: number, nivel: 0 | 1 | 2): void {
+  const acento = nivel === 2;
+  const medio = nivel === 1;
   if (!ctx || !ganhoMestre) return;
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
@@ -98,19 +100,19 @@ function tocarClique(quando: number, acento: boolean): void {
   let pico: number;
   if (metronomo.som === "madeira") {
     osc.type = "triangle";
-    freq = acento ? 1200 : 800;
+    freq = acento ? 1200 : medio ? 1000 : 800;
     duracao = 0.05;
-    pico = acento ? 1 : 0.7;
+    pico = acento ? 1 : medio ? 0.85 : 0.7;
   } else if (metronomo.som === "bipe") {
     osc.type = "sine";
-    freq = acento ? 1320 : 880;
+    freq = acento ? 1320 : medio ? 1100 : 880;
     duracao = 0.09;
-    pico = acento ? 0.9 : 0.6;
+    pico = acento ? 0.9 : medio ? 0.75 : 0.6;
   } else {
     osc.type = "square";
-    freq = acento ? 2000 : 1400;
+    freq = acento ? 2000 : medio ? 1700 : 1400;
     duracao = 0.03;
-    pico = acento ? 0.7 : 0.45;
+    pico = acento ? 0.7 : medio ? 0.58 : 0.45;
   }
   osc.frequency.setValueAtTime(freq, quando);
   g.gain.setValueAtTime(0.0001, quando);
@@ -124,13 +126,17 @@ function agendar(): void {
   if (!ctx) return;
   while (proximaBatidaEm < ctx.currentTime + ANTECEDENCIA_S) {
     const indice = proximoIndice % metronomo.numerador;
-    tocarClique(proximaBatidaEm, indice === 0);
+    // Compassos compostos (6/8, 9/8, 12/8...): o começo de cada grupo de 3 colcheias leva um acento médio.
+    const composto = metronomo.denominador === 8 && metronomo.numerador % 3 === 0 && metronomo.numerador >= 6;
+    tocarClique(proximaBatidaEm, indice === 0 ? 2 : composto && indice % 3 === 0 ? 1 : 0);
     // A batida na tela acompanha o som (o relógio do áudio é a referência, não o do JS).
     const atrasoMs = Math.max(0, (proximaBatidaEm - ctx.currentTime) * 1000);
     setTimeout(() => {
       if (metronomo.tocando) metronomo.batidaAtual = indice;
     }, atrasoMs);
-    proximaBatidaEm += 60 / metronomo.bpm;
+    // O BPM é de semínima: a batida do compasso dura 4/denominador dela (em x/8 o clique é duas vezes mais
+    // rápido que em x/4; em x/2, duas vezes mais lento).
+    proximaBatidaEm += (60 / metronomo.bpm) * (4 / metronomo.denominador);
     proximoIndice = (indice + 1) % metronomo.numerador;
   }
 }
@@ -223,7 +229,7 @@ export function tocarAndamento(): void {
   // Cada toque soa um clique na hora (resposta imediata, como se fosse o próprio metrônomo).
   const c = garantirAudio();
   if (c.state === "suspended") void c.resume();
-  tocarClique(c.currentTime, false);
+  tocarClique(c.currentTime, 0);
   const agora = performance.now();
   if (toques.length && agora - toques[toques.length - 1] > 2000) toques = [];
   toques.push(agora);
