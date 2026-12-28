@@ -444,6 +444,7 @@
     display: flex;
     gap: var(--space-2);
     height: 48px;
+    margin-top: var(--space-3);
   }
   .ctl {
     flex: 1;
