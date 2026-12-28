@@ -110,6 +110,7 @@
     max={BPM_MAX}
     step="1"
     value={metronomo.bpm}
+    style={`--p:${((metronomo.bpm - BPM_MIN) / (BPM_MAX - BPM_MIN)) * 100}%`}
     oninput={(e) => definirBpm(Number(e.currentTarget.value))}
     aria-label="BPM"
   />
@@ -178,6 +179,7 @@
       max="1"
       step="0.05"
       value={metronomo.volume}
+      style={`--p:${metronomo.volume * 100}%`}
       oninput={(e) => definirVolume(Number(e.currentTarget.value))}
       aria-label="Volume"
     />
@@ -291,11 +293,51 @@
     font-size: var(--font-size-sm);
     letter-spacing: 0.12em;
   }
+  /* Deslizante próprio (sem o contorno claro do padrão do navegador): trilha cinza, parte já percorrida na cor do app. */
   .deslizante {
+    -webkit-appearance: none;
+    appearance: none;
     width: 100%;
+    height: 28px;
     margin: 0 0 var(--space-3);
-    accent-color: var(--color-primary);
+    background: transparent;
     touch-action: pan-y;
+  }
+  .deslizante:focus {
+    outline: none;
+  }
+  .deslizante::-webkit-slider-runnable-track {
+    height: 6px;
+    border: none;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--color-primary) var(--p), var(--surface-border) var(--p));
+  }
+  .deslizante::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-primary);
+  }
+  .deslizante::-moz-range-track {
+    height: 6px;
+    border: none;
+    border-radius: 3px;
+    background: var(--surface-border);
+  }
+  .deslizante::-moz-range-progress {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--color-primary);
+  }
+  .deslizante::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-primary);
   }
   .ajustes-bpm {
     display: grid;
