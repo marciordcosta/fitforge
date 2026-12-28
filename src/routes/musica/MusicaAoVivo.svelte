@@ -5,8 +5,10 @@
   import {
     musicaSessao,
     iniciarSessaoMusica,
-    iniciarSerieMusica,
-    pararSerieMusica,
+    iniciarExercicioMusica,
+    pausarMusica,
+    continuarMusica,
+    pararExercicioMusica,
     pularDescanso,
     definirCompassoMusica,
     encerrarSessaoMusica,
@@ -45,7 +47,13 @@
   const s = $derived(musicaSessao.atual);
   const outraSessao = $derived(s != null && s.rotinaId !== rotinaId);
 
-  const restanteDescanso = $derived(s?.descansoFimEm != null ? Math.max(0, Math.ceil((s.descansoFimEm - s.agora) / 1000)) : null);
+  const restanteDescanso = $derived(
+    s?.descansoFimEm != null
+      ? Math.max(0, Math.ceil((s.descansoFimEm - s.agora) / 1000))
+      : s?.descansoRestanteMs != null
+        ? Math.ceil(s.descansoRestanteMs / 1000)
+        : null,
+  );
   const serieAtiva = $derived(s?.ativo ? s.itens[s.ativo.i].series[s.ativo.j] : null);
   const itemAtivo = $derived(s?.ativo ? s.itens[s.ativo.i] : null);
 
@@ -91,14 +99,28 @@
     mostrarToast("Sessão encerrada");
   }
 
-  async function iniciar(i: number, j: number) {
+  async function iniciar(i: number) {
     try {
-      await iniciarSerieMusica(i, j);
+      await iniciarExercicioMusica(i);
     } catch (e) {
       mostrarToast(`Não iniciou: ${(e as Error).message}`, 4000);
     }
   }
 </script>
+
+{#snippet controles(descanso: boolean)}
+  <div class="controles">
+    {#if s?.pausado}
+      <button class="ctl" onclick={continuarMusica}>Continuar</button>
+    {:else}
+      <button class="ctl" onclick={pausarMusica}>Pausar</button>
+    {/if}
+    {#if descanso}
+      <button class="ctl" onclick={pularDescanso}>Pular descanso</button>
+    {/if}
+    <button class="ctl parar" onclick={pararExercicioMusica}>Parar</button>
+  </div>
+{/snippet}
 
 <div class="container has-bottom-nav">
   <div class="header">
@@ -124,7 +146,7 @@
       {#if serieAtiva && itemAtivo}
         <div class="painel-info">
           <span class="painel-rotulo">{itemAtivo.nome} · série {serieAtiva.serie}</span>
-          <span class="painel-tempo">{formatarRelogio(metronomo.restanteS ?? serieAtiva.duracaoSeg)}</span>
+          <span class="painel-tempo">{s.pausado ? "Pausado" : formatarRelogio(metronomo.restanteS ?? serieAtiva.duracaoSeg)}</span>
         </div>
         <div class="painel-bpm">
           <button onclick={() => ajustarBpm(-5)}>−5</button>
@@ -133,13 +155,13 @@
           <button onclick={() => ajustarBpm(1)}>+1</button>
           <button onclick={() => ajustarBpm(5)}>+5</button>
         </div>
-        <button class="painel-btn parar" onclick={pararSerieMusica}>Parar</button>
+        {@render controles(false)}
       {:else if restanteDescanso != null}
         <div class="painel-info">
-          <span class="painel-rotulo">Descanso</span>
+          <span class="painel-rotulo">{s.pausado ? "Descanso pausado" : "Descanso"}</span>
           <span class="painel-tempo">{formatarRelogio(restanteDescanso)}</span>
         </div>
-        <button class="painel-btn" onclick={pularDescanso}>Pular descanso</button>
+        {@render controles(true)}
       {:else}
         <p class="dica">
           {seriesFeitas === totalSeries ? "Rotina concluída. Toque em Finalizar para sair." : "Escolha uma série e toque em Iniciar."}
@@ -164,6 +186,14 @@
           <p class="ultimo">Primeira vez neste exercício</p>
         {/if}
 
+        {#if s.sequencia === i}
+          {@render controles(restanteDescanso != null && !s.ativo)}
+        {:else}
+          <button class="iniciar-ex" disabled={s.sequencia != null} onclick={() => iniciar(i)}>
+            {item.series.some((x) => x.feito) && !item.series.every((x) => x.feito) ? "Continuar exercício" : "Iniciar"}
+          </button>
+        {/if}
+
         {#each item.series as serie, j (serie.serie)}
           <div class="serie" class:feita={serie.feito} class:ativa={s.ativo?.i === i && s.ativo?.j === j}>
             <span class="serie-n">{serie.serie}</span>
@@ -171,9 +201,7 @@
             {#if serie.feito}
               <span class="serie-feita">✓ {serie.bpmMax} BPM · {formatarDuracao(serie.duracaoReal ?? 0)}</span>
             {:else if s.ativo?.i === i && s.ativo?.j === j}
-              <span class="serie-feita">Tocando…</span>
-            {:else}
-              <button class="serie-iniciar" disabled={s.ativo != null} onclick={() => iniciar(i, j)}>Iniciar</button>
+              <span class="serie-feita">{s.pausado ? "Pausada" : "Tocando…"}</span>
             {/if}
           </div>
         {/each}
@@ -351,19 +379,8 @@
     font-weight: 400;
     color: var(--surface-muted);
   }
-  .painel-btn {
+  .painel .controles {
     height: 36px;
-    border: none;
-    border-radius: var(--radius-md);
-    background: var(--surface-bg);
-    color: var(--surface-fg);
-    font-family: inherit;
-    font-weight: 800;
-    cursor: pointer;
-  }
-  .painel-btn.parar {
-    background: var(--color-negative-bg);
-    color: var(--color-danger);
   }
   .dica {
     margin: 0;
@@ -445,20 +462,47 @@
     font-size: var(--font-size-sm);
     font-weight: 700;
   }
-  .serie-iniciar {
-    height: 32px;
-    min-width: 78px;
+  .iniciar-ex {
+    width: 100%;
+    height: 44px;
+    margin-bottom: var(--space-3);
     border: none;
     border-radius: var(--radius-md);
     background: var(--color-primary);
     color: var(--color-primary-fg);
     font-family: inherit;
+    font-size: var(--font-size-base);
     font-weight: 800;
     cursor: pointer;
   }
-  .serie-iniciar:disabled {
+  .iniciar-ex:disabled {
     opacity: 0.35;
     cursor: default;
+  }
+  .controles {
+    display: flex;
+    gap: var(--space-2);
+    height: 44px;
+  }
+  .ctl {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-bg);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-base);
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .ctl.parar {
+    border-color: transparent;
+    background: var(--color-negative-bg);
+    color: var(--color-danger);
+  }
+  .item .controles {
+    margin-bottom: var(--space-3);
   }
   .add-serie,
   .add-exercicio {

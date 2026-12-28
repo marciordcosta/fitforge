@@ -50,6 +50,13 @@ interface Estado {
   data: string;
   itens: ItemSessao[];
   ativo: { i: number; j: number } | null;
+  /** Exercício que está rodando em sequência (séries + descansos); null = nenhum. */
+  sequencia: number | null;
+  pausado: boolean;
+  /** Próxima série a tocar quando o descanso acabar. */
+  proxima: { i: number; j: number } | null;
+  /** Descanso pausado: quanto ainda faltava (ms). */
+  descansoRestanteMs: number | null;
   /** Instante (ms) em que o descanso acaba; null = sem descanso rolando. */
   descansoFimEm: number | null;
   descansoTotalSeg: number;
@@ -58,7 +65,9 @@ interface Estado {
 }
 
 let estado = $state<Estado | null>(null);
-let inicioSerieMs = 0;
+let tocadoMsAcum = 0;
+let inicioTrechoMs = 0;
+let restantePausaS = 0;
 let bpmMaxAtual = 0;
 let relogio: ReturnType<typeof setInterval> | null = null;
 /** Exercícios que já tiveram alguma série registrada nesta sessão (pra descartar sem apagar o resto). */
@@ -79,6 +88,9 @@ function pulso(): void {
   if (estado.descansoFimEm != null && estado.agora >= estado.descansoFimEm) {
     estado.descansoFimEm = null;
     tocarAvisoFim();
+    // O descanso acabou: a próxima série começa sozinha.
+    const p = estado.proxima;
+    if (p && !estado.pausado) void tocarSerie(p.i, p.j);
   }
 }
 
@@ -107,6 +119,10 @@ export function iniciarSessaoMusica(rotina: MusicaRotina): void {
       })),
     })),
     ativo: null,
+    sequencia: null,
+    pausado: false,
+    proxima: null,
+    descansoRestanteMs: null,
     descansoFimEm: null,
     descansoTotalSeg: 0,
     agora: Date.now(),
@@ -123,15 +139,39 @@ export function iniciarSessaoMusica(rotina: MusicaRotina): void {
     .catch(() => {});
 }
 
-/** Toca a série (i, j) com o BPM, o compasso e a duração dela. Só uma série por vez. */
-export async function iniciarSerieMusica(i: number, j: number): Promise<void> {
-  if (!estado || estado.ativo) return;
-  const item = estado.itens[i];
+/** Começa o exercício: as séries tocam em sequência, com o descanso entre elas, até a última. Se já havia séries feitas
+ * (você parou no meio), continua da primeira que falta; se estava tudo feito, recomeça do zero. */
+export async function iniciarExercicioMusica(i: number): Promise<void> {
+  const e = estado;
+  if (!e || e.sequencia != null) return;
+  const item = e.itens[i];
+  if (!item?.series.length) return;
+  if (item.series.every((s) => s.feito)) {
+    for (const s of item.series) {
+      s.feito = false;
+      s.bpmMax = null;
+      s.duracaoReal = null;
+    }
+  }
+  const j = item.series.findIndex((s) => !s.feito);
+  e.sequencia = i;
+  e.pausado = false;
+  await tocarSerie(i, j);
+}
+
+/** Toca a série (i, j) com o BPM, o compasso e a duração dela. */
+async function tocarSerie(i: number, j: number): Promise<void> {
+  const e = estado;
+  if (!e) return;
+  const item = e.itens[i];
   const serie = item?.series[j];
   if (!serie) return;
-  estado.descansoFimEm = null;
-  estado.ativo = { i, j };
-  inicioSerieMs = Date.now();
+  e.descansoFimEm = null;
+  e.descansoRestanteMs = null;
+  e.proxima = null;
+  e.ativo = { i, j };
+  tocadoMsAcum = 0;
+  inicioTrechoMs = Date.now();
   bpmMaxAtual = serie.bpm;
   await iniciarSerieRotina(
     { bpm: serie.bpm, numerador: item.compNum, denominador: item.compDen, duracaoS: serie.duracaoSeg },
@@ -139,11 +179,56 @@ export async function iniciarSerieMusica(i: number, j: number): Promise<void> {
   );
 }
 
-/** Para a série antes do fim: o que foi tocado até aqui fica registrado do mesmo jeito. */
-export function pararSerieMusica(): void {
-  if (!estado?.ativo) return;
-  pararSerieRotina();
-  finalizarSerie(false);
+/** Pausa a série (o metrônomo cala e o tempo congela) ou o descanso. */
+export function pausarMusica(): void {
+  const e = estado;
+  if (!e || e.sequencia == null || e.pausado) return;
+  if (e.ativo) {
+    const serie = e.itens[e.ativo.i].series[e.ativo.j];
+    restantePausaS = metronomo.restanteS ?? serie.duracaoSeg;
+    if (metronomo.bpm > bpmMaxAtual) bpmMaxAtual = metronomo.bpm;
+    tocadoMsAcum += Date.now() - inicioTrechoMs;
+    pararSerieRotina();
+    e.pausado = true;
+  } else if (e.descansoFimEm != null) {
+    e.descansoRestanteMs = Math.max(0, e.descansoFimEm - Date.now());
+    e.descansoFimEm = null;
+    e.pausado = true;
+  }
+}
+
+/** Continua de onde pausou (com o BPM que estiver agora). */
+export async function continuarMusica(): Promise<void> {
+  const e = estado;
+  if (!e || !e.pausado) return;
+  if (e.ativo) {
+    const item = e.itens[e.ativo.i];
+    e.pausado = false;
+    inicioTrechoMs = Date.now();
+    await iniciarSerieRotina(
+      { bpm: metronomo.bpm, numerador: item.compNum, denominador: item.compDen, duracaoS: Math.max(1, restantePausaS) },
+      () => finalizarSerie(true),
+    );
+  } else if (e.descansoRestanteMs != null) {
+    e.descansoFimEm = Date.now() + e.descansoRestanteMs;
+    e.descansoRestanteMs = null;
+    e.pausado = false;
+  }
+}
+
+/** Para o exercício: a série em andamento fica registrada com o que foi tocado, e a sequência termina. */
+export function pararExercicioMusica(): void {
+  const e = estado;
+  if (!e || e.sequencia == null) return;
+  if (e.ativo) {
+    pararSerieRotina();
+    finalizarSerie(false);
+  }
+  e.sequencia = null;
+  e.pausado = false;
+  e.proxima = null;
+  e.descansoFimEm = null;
+  e.descansoRestanteMs = null;
 }
 
 function finalizarSerie(natural: boolean): void {
@@ -153,11 +238,13 @@ function finalizarSerie(natural: boolean): void {
   const item = e.itens[i];
   const serie = item.series[j];
   if (metronomo.bpm > bpmMaxAtual) bpmMaxAtual = metronomo.bpm;
-  const real = natural ? serie.duracaoSeg : Math.min(serie.duracaoSeg, Math.max(1, Math.round((Date.now() - inicioSerieMs) / 1000)));
+  const trechoMs = e.pausado ? 0 : Date.now() - inicioTrechoMs;
+  const real = natural ? serie.duracaoSeg : Math.min(serie.duracaoSeg, Math.max(1, Math.round((tocadoMsAcum + trechoMs) / 1000)));
   serie.feito = true;
   serie.bpmMax = bpmMaxAtual;
   serie.duracaoReal = real;
   e.ativo = null;
+  e.pausado = false;
   if (natural) tocarAvisoFim();
 
   exerciciosRegistrados.add(item.exercicioId);
@@ -171,16 +258,34 @@ function finalizarSerie(natural: boolean): void {
     ordem: i,
   }).catch((err: Error) => mostrarToast(`Não salvou a série: ${err.message}`, 4000));
 
-  // Descanso do exercício (se não foi a última série da rotina).
-  const ultimaDaRotina = e.itens.every((it) => it.series.every((s) => s.feito));
-  if (!ultimaDaRotina && item.descansoSeg) {
-    e.descansoTotalSeg = item.descansoSeg;
-    e.descansoFimEm = Date.now() + item.descansoSeg * 1000;
+  if (!natural || e.sequencia !== i) {
+    e.sequencia = null;
+    return;
+  }
+  // Natural: segue pra próxima série do exercício depois do descanso; sem próxima, o exercício terminou.
+  if (j + 1 < item.series.length) {
+    e.proxima = { i, j: j + 1 };
+    const seg = item.descansoSeg ?? 0;
+    if (seg > 0) {
+      e.descansoTotalSeg = seg;
+      e.descansoFimEm = Date.now() + seg * 1000;
+    } else {
+      void tocarSerie(i, j + 1);
+    }
+  } else {
+    e.sequencia = null;
   }
 }
 
+/** Pula o descanso: a próxima série começa agora. */
 export function pularDescanso(): void {
-  if (estado) estado.descansoFimEm = null;
+  const e = estado;
+  if (!e) return;
+  const p = e.proxima;
+  e.descansoFimEm = null;
+  e.descansoRestanteMs = null;
+  e.pausado = false;
+  if (p) void tocarSerie(p.i, p.j);
 }
 
 /** Compasso do exercício: vale na hora (se estiver tocando) e fica salvo pra próxima sessão. */
