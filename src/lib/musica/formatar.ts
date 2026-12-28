@@ -19,3 +19,9 @@ export function formatarDiaMes(iso: string): string {
 }
 
 export const NOME_FIGURA: Record<number, string> = { 2: "mínima", 4: "semínima", 8: "colcheia", 16: "semicolcheia" };
+
+/** Roleta do descanso entre séries (30 s a 10 min). */
+export const OPCOES_DESCANSO: { valor: number | null; label: string }[] = [
+  { valor: null, label: "Desativado" },
+  ...[30, 45, 60, 90, 120, 180, 240, 300, 420, 600].map((s) => ({ valor: s, label: formatarDuracao(s) })),
+];

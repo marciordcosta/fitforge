@@ -304,7 +304,8 @@ let antesDaSessao: { bpm: number; numerador: number; denominador: number; duraca
 /** Toca uma série da rotina: usa o BPM, o compasso e a duração dela e chama `aoTerminar` quando o tempo acaba.
  * Os ajustes do metrônomo livre voltam ao normal em sairDaSessaoRotina(). */
 export async function iniciarSerieRotina(
-  cfg: { bpm: number; numerador: number; denominador: number; duracaoS: number },
+  /** `duracaoS` nulo = sem tempo (livre): o metrônomo toca até você parar. */
+  cfg: { bpm: number; numerador: number; denominador: number; duracaoS: number | null },
   aoTerminar: () => void,
 ): Promise<void> {
   if (metronomo.tocando) pararMetronomo();

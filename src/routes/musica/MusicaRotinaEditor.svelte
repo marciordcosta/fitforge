@@ -11,7 +11,7 @@
     DURACAO_PADRAO_SERIE_SEG,
   } from "../../lib/musica/musicaApi";
   import { BPM_MIN, BPM_MAX } from "../../lib/musica/metronomo.svelte";
-  import { formatarDuracao } from "../../lib/musica/formatar";
+  import { formatarDuracao, OPCOES_DESCANSO } from "../../lib/musica/formatar";
   import WheelPicker from "../../components/WheelPicker.svelte";
   import ConfirmDialog from "../../components/ConfirmDialog.svelte";
 
@@ -37,10 +37,6 @@
   const alterado = $derived(!carregando && instantaneo() !== original);
 
   const OPCOES_DURACAO = [30, 60, 90, 120, 180, 240, 300, 420, 600, 900, 1200, 1800, 2700, 3600].map((s) => ({ valor: s, label: formatarDuracao(s) }));
-  const OPCOES_DESCANSO: { valor: number | null; label: string }[] = [
-    { valor: null, label: "Desativado" },
-    ...[30, 45, 60, 90, 120, 180, 240, 300, 420, 600].map((s) => ({ valor: s, label: formatarDuracao(s) })),
-  ];
 
   async function carregar() {
     if (rotinaId) {

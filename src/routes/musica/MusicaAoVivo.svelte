@@ -10,6 +10,9 @@
     continuarMusica,
     pararExercicioMusica,
     pularDescanso,
+    refazerSerieMusica,
+    ajustarDescansoMusica,
+    definirDescansoMusica,
     definirCompassoMusica,
     encerrarSessaoMusica,
     adicionarSerieMusica,
@@ -17,9 +20,10 @@
     descartarSessaoMusica,
   } from "../../lib/musica/musicaSessao.svelte";
   import { metronomo, ajustarBpm, NUMERADOR_MIN, NUMERADOR_MAX, DENOMINADORES } from "../../lib/musica/metronomo.svelte";
-  import { formatarDuracao, formatarRelogio, NOME_FIGURA } from "../../lib/musica/formatar";
+  import { formatarDuracao, formatarRelogio, NOME_FIGURA, OPCOES_DESCANSO } from "../../lib/musica/formatar";
   import FiguraNota from "./FiguraNota.svelte";
   import Sheet from "../../components/Sheet.svelte";
+  import WheelPicker from "../../components/WheelPicker.svelte";
   import ConfirmDialog from "../../components/ConfirmDialog.svelte";
 
   let { rotinaId }: { rotinaId: string } = $props();
@@ -60,6 +64,7 @@
   let compassoDe = $state<number | null>(null);
   let confirmarFinalizar = $state(false);
   let confirmarDescartar = $state(false);
+  let descansoDe = $state<number | null>(null);
   let novoExercicio = $state(false);
   let nomeNovo = $state("");
   let criandoExercicio = $state(false);
@@ -146,16 +151,28 @@
             {item.compNum}<span class="barra">/</span><FiguraNota denominador={item.compDen} tamanho={18} />
           </button>
         </div>
+        <button class="descanso" onclick={() => (descansoDe = i)}>
+          Descanso: <strong>{item.descansoSeg == null ? "Desativado" : formatarDuracao(item.descansoSeg)}</strong>
+        </button>
+
         {#each item.series as serie, j (serie.serie)}
-          <div class="serie" class:feita={serie.feito} class:ativa={s.ativo?.i === i && s.ativo?.j === j}>
+          <!-- Série feita (linha verde): tocar refaz — recomeça de onde parou; se já zerou o tempo, roda livre, contando pra cima. -->
+          <svelte:element
+            this={serie.feito ? "button" : "div"}
+            class="serie"
+            class:feita={serie.feito}
+            class:clicavel={serie.feito}
+            class:ativa={s.ativo?.i === i && s.ativo?.j === j}
+            {...serie.feito ? { type: "button", disabled: s.sequencia != null, onclick: () => refazerSerieMusica(i, j) } : {}}
+          >
             <span class="serie-n">{serie.serie}</span>
             <span class="serie-plano">{serie.bpm} BPM · {formatarDuracao(serie.duracaoSeg)}</span>
             {#if serie.feito}
-              <span class="serie-feita">✓ {serie.bpmMax} BPM · {formatarDuracao(serie.duracaoReal ?? 0)}</span>
+              <span class="serie-feita">✓ {serie.bpmMax} BPM · {formatarDuracao(serie.duracaoReal ?? 0)} ↻</span>
             {:else if s.ativo?.i === i && s.ativo?.j === j}
               <span class="serie-feita">{s.pausado ? "Pausada" : "Tocando…"}</span>
             {/if}
-          </div>
+          </svelte:element>
         {/each}
         <button class="add-serie" onclick={() => adicionarSerieMusica(i)}>+ Série</button>
 
@@ -165,8 +182,10 @@
           <div class="metro" class:descansando={!s.ativo}>
             {#if serieAtiva}
               <div class="metro-info">
-                <span class="metro-rotulo">Série {serieAtiva.serie}</span>
-                <span class="metro-tempo">{s.pausado ? "Pausado" : formatarRelogio(metronomo.restanteS ?? serieAtiva.duracaoSeg)}</span>
+                <span class="metro-rotulo">Série {serieAtiva.serie}{s.livre ? " · livre" : ""}</span>
+                <span class="metro-tempo">
+                  {s.pausado ? "Pausado" : s.livre ? formatarRelogio(s.decorridoS) : formatarRelogio(metronomo.restanteS ?? serieAtiva.duracaoSeg)}
+                </span>
               </div>
               <div class="metro-bpm">
                 <button onclick={() => ajustarBpm(-5)}>−5</button>
@@ -180,7 +199,13 @@
                 <span class="metro-rotulo">{s.pausado ? "Descanso pausado" : "Descanso"}</span>
                 <span class="metro-tempo">{formatarRelogio(restanteDescanso)}</span>
               </div>
-              <p class="metro-dica">A próxima série começa sozinha quando o descanso acabar.</p>
+              <div class="metro-bpm descanso-ajuste">
+                <button onclick={() => ajustarDescansoMusica(-30)}>−30s</button>
+                <button onclick={() => ajustarDescansoMusica(-10)}>−10s</button>
+                <span class="metro-dica">próxima série<br />sozinha</span>
+                <button onclick={() => ajustarDescansoMusica(10)}>+10s</button>
+                <button onclick={() => ajustarDescansoMusica(30)}>+30s</button>
+              </div>
             {/if}
           </div>
         {:else}
@@ -195,6 +220,18 @@
     <button class="descartar" onclick={() => (confirmarDescartar = true)}>Descartar treino</button>
   {/if}
 </div>
+
+{#if descansoDe != null && s}
+  {@const alvo = descansoDe}
+  <WheelPicker
+    titulo="Tempo de descanso"
+    subtitulo={`${s.itens[alvo].nome} · só nesta sessão`}
+    opcoes={OPCOES_DESCANSO}
+    valorAtual={s.itens[alvo].descansoSeg}
+    onSelecionar={(v) => definirDescansoMusica(alvo, v)}
+    onFechar={() => (descansoDe = null)}
+  />
+{/if}
 
 {#if novoExercicio}
   <Sheet titulo="Adicionar exercício" onFechar={() => (novoExercicio = false)}>
@@ -341,7 +378,10 @@
   }
   .metro-dica {
     margin: 0;
-    font-size: var(--font-size-sm);
+    min-width: 74px;
+    font-size: 10px;
+    line-height: 1.2;
+    text-align: center;
     color: var(--surface-muted);
   }
   .bpm-valor {
@@ -406,6 +446,36 @@
   }
   .serie.feita {
     background: var(--color-success-bg);
+  }
+  /* A linha vira botão quando a série já foi feita (toque = refazer). */
+  .serie.clicavel {
+    width: 100%;
+    border: none;
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-base);
+    text-align: left;
+    cursor: pointer;
+  }
+  .serie.clicavel:disabled {
+    cursor: default;
+  }
+  .descanso {
+    width: 100%;
+    height: 40px;
+    margin-bottom: var(--space-3);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--surface-muted);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+  .descanso strong {
+    color: var(--surface-fg);
   }
   .serie.ativa {
     background: var(--surface-bg);

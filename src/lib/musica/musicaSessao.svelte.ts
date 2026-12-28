@@ -29,6 +29,8 @@ export interface SerieSessao {
   bpmMax: number | null;
   /** Tempo realmente tocado, em segundos. */
   duracaoReal: number | null;
+  /** BPM em que estava quando parou (de onde recomeça se você refizer a série). */
+  bpmUltimo: number | null;
 }
 
 export interface ItemSessao {
@@ -49,6 +51,12 @@ interface Estado {
   /** Exercício que está rodando em sequência (séries + descansos); null = nenhum. */
   sequencia: number | null;
   pausado: boolean;
+  /** A série tocando agora não tem tempo-alvo: o relógio só conta pra cima, até você parar. */
+  livre: boolean;
+  /** Refazendo uma série já feita (toque na linha verde): termina nela, sem seguir pra próxima. */
+  avulsa: boolean;
+  /** Segundos já tocados na série atual (só atualizado enquanto ela toca). */
+  decorridoS: number;
   /** Próxima série a tocar quando o descanso acabar. */
   proxima: { i: number; j: number } | null;
   /** Descanso pausado: quanto ainda faltava (ms). */
@@ -63,7 +71,7 @@ interface Estado {
 let estado = $state<Estado | null>(null);
 let tocadoMsAcum = 0;
 let inicioTrechoMs = 0;
-let restantePausaS = 0;
+let restantePausaS: number | null = 0;
 let bpmMaxAtual = 0;
 let relogio: ReturnType<typeof setInterval> | null = null;
 /** Exercícios que já tiveram alguma série registrada nesta sessão (pra descartar sem apagar o resto). */
@@ -81,6 +89,10 @@ function pulso(): void {
   if (!estado) return;
   estado.agora = Date.now();
   if (estado.ativo && metronomo.bpm > bpmMaxAtual) bpmMaxAtual = metronomo.bpm;
+  if (estado.ativo) {
+    const trecho = estado.pausado ? 0 : estado.agora - inicioTrechoMs;
+    estado.decorridoS = Math.floor((tocadoMsAcum + trecho) / 1000);
+  }
   if (estado.descansoFimEm != null && estado.agora >= estado.descansoFimEm) {
     estado.descansoFimEm = null;
     tocarAvisoFim();
@@ -111,11 +123,15 @@ export function iniciarSessaoMusica(rotina: MusicaRotina): void {
         feito: false,
         bpmMax: null,
         duracaoReal: null,
+        bpmUltimo: null,
       })),
     })),
     ativo: null,
     sequencia: null,
     pausado: false,
+    livre: false,
+    avulsa: false,
+    decorridoS: 0,
     proxima: null,
     descansoRestanteMs: null,
     descansoFimEm: null,
@@ -137,10 +153,23 @@ export async function iniciarExercicioMusica(i: number): Promise<void> {
       s.feito = false;
       s.bpmMax = null;
       s.duracaoReal = null;
+      s.bpmUltimo = null;
     }
   }
   const j = item.series.findIndex((s) => !s.feito);
   e.sequencia = i;
+  e.avulsa = false;
+  e.pausado = false;
+  await tocarSerie(i, j);
+}
+
+/** Refaz uma série já feita (toque na linha verde). Se parou no meio, continua de onde parou, só com o tempo que faltava;
+ * se já tinha zerado o tempo, recomeça sem tempo-alvo: o relógio conta pra cima e você para quando quiser. */
+export async function refazerSerieMusica(i: number, j: number): Promise<void> {
+  const e = estado;
+  if (!e || e.sequencia != null || !e.itens[i]?.series[j]?.feito) return;
+  e.sequencia = i;
+  e.avulsa = true;
   e.pausado = false;
   await tocarSerie(i, j);
 }
@@ -155,12 +184,23 @@ async function tocarSerie(i: number, j: number): Promise<void> {
   e.descansoFimEm = null;
   e.descansoRestanteMs = null;
   e.proxima = null;
+  // Série já feita: se faltou tempo, retoma só o que faltava; se estava completa, roda livre (sem tempo-alvo).
+  const anterior = serie.feito ? (serie.duracaoReal ?? 0) : 0;
+  const retomar = serie.feito && anterior < serie.duracaoSeg;
+  e.livre = serie.feito && !retomar;
   e.ativo = { i, j };
-  tocadoMsAcum = 0;
+  e.decorridoS = retomar ? anterior : 0;
+  tocadoMsAcum = retomar ? anterior * 1000 : 0;
   inicioTrechoMs = Date.now();
-  bpmMaxAtual = serie.bpm;
+  const bpmInicial = serie.feito ? (serie.bpmUltimo ?? serie.bpm) : serie.bpm;
+  bpmMaxAtual = Math.max(bpmInicial, serie.feito ? (serie.bpmMax ?? 0) : 0);
   await iniciarSerieRotina(
-    { bpm: serie.bpm, numerador: item.compNum, denominador: item.compDen, duracaoS: serie.duracaoSeg },
+    {
+      bpm: bpmInicial,
+      numerador: item.compNum,
+      denominador: item.compDen,
+      duracaoS: e.livre ? null : retomar ? serie.duracaoSeg - anterior : serie.duracaoSeg,
+    },
     () => finalizarSerie(true),
   );
 }
@@ -171,7 +211,7 @@ export function pausarMusica(): void {
   if (!e || e.sequencia == null || e.pausado) return;
   if (e.ativo) {
     const serie = e.itens[e.ativo.i].series[e.ativo.j];
-    restantePausaS = metronomo.restanteS ?? serie.duracaoSeg;
+    restantePausaS = e.livre ? null : (metronomo.restanteS ?? serie.duracaoSeg);
     if (metronomo.bpm > bpmMaxAtual) bpmMaxAtual = metronomo.bpm;
     tocadoMsAcum += Date.now() - inicioTrechoMs;
     pararSerieRotina();
@@ -192,7 +232,7 @@ export async function continuarMusica(): Promise<void> {
     e.pausado = false;
     inicioTrechoMs = Date.now();
     await iniciarSerieRotina(
-      { bpm: metronomo.bpm, numerador: item.compNum, denominador: item.compDen, duracaoS: Math.max(1, restantePausaS) },
+      { bpm: metronomo.bpm, numerador: item.compNum, denominador: item.compDen, duracaoS: e.livre || restantePausaS == null ? null : Math.max(1, restantePausaS) },
       () => finalizarSerie(true),
     );
   } else if (e.descansoRestanteMs != null) {
@@ -211,6 +251,7 @@ export function pararExercicioMusica(): void {
     finalizarSerie(false);
   }
   e.sequencia = null;
+  e.avulsa = false;
   e.pausado = false;
   e.proxima = null;
   e.descansoFimEm = null;
@@ -225,12 +266,15 @@ function finalizarSerie(natural: boolean): void {
   const serie = item.series[j];
   if (metronomo.bpm > bpmMaxAtual) bpmMaxAtual = metronomo.bpm;
   const trechoMs = e.pausado ? 0 : Date.now() - inicioTrechoMs;
-  const real = natural ? serie.duracaoSeg : Math.min(serie.duracaoSeg, Math.max(1, Math.round((tocadoMsAcum + trechoMs) / 1000)));
+  const decorridoS = Math.max(1, Math.round((tocadoMsAcum + trechoMs) / 1000));
+  const real = natural ? serie.duracaoSeg : e.livre ? decorridoS : Math.min(serie.duracaoSeg, decorridoS);
   serie.feito = true;
   serie.bpmMax = bpmMaxAtual;
   serie.duracaoReal = real;
+  serie.bpmUltimo = metronomo.bpm;
   e.ativo = null;
   e.pausado = false;
+  e.livre = false;
   if (natural) tocarAvisoFim();
 
   exerciciosRegistrados.add(item.exercicioId);
@@ -244,8 +288,9 @@ function finalizarSerie(natural: boolean): void {
     ordem: i,
   }).catch((err: Error) => mostrarToast(`Não salvou a série: ${err.message}`, 4000));
 
-  if (!natural || e.sequencia !== i) {
+  if (!natural || e.sequencia !== i || e.avulsa) {
     e.sequencia = null;
+    e.avulsa = false;
     return;
   }
   // Natural: segue pra próxima série do exercício depois do descanso; sem próxima, o exercício terminou.
@@ -261,6 +306,20 @@ function finalizarSerie(natural: boolean): void {
   } else {
     e.sequencia = null;
   }
+}
+
+/** Soma ou tira segundos do descanso que está rolando (ou pausado). */
+export function ajustarDescansoMusica(deltaSeg: number): void {
+  const e = estado;
+  if (!e) return;
+  if (e.descansoFimEm != null) e.descansoFimEm = Math.max(Date.now(), e.descansoFimEm + deltaSeg * 1000);
+  else if (e.descansoRestanteMs != null) e.descansoRestanteMs = Math.max(0, e.descansoRestanteMs + deltaSeg * 1000);
+}
+
+/** Muda o descanso do exercício (vale nesta sessão; a rotina salva não muda). */
+export function definirDescansoMusica(i: number, seg: number | null): void {
+  const item = estado?.itens[i];
+  if (item) item.descansoSeg = seg;
 }
 
 /** Pula o descanso: a próxima série começa agora. */
@@ -308,6 +367,7 @@ export function adicionarSerieMusica(i: number): void {
     feito: false,
     bpmMax: null,
     duracaoReal: null,
+    bpmUltimo: null,
   });
 }
 
@@ -321,7 +381,7 @@ export async function adicionarExercicioMusica(nome: string): Promise<void> {
     compNum: ex.compasso_num,
     compDen: ex.compasso_den,
     descansoSeg: 60,
-    series: [{ serie: 1, bpm: BPM_PADRAO_NOVO_EXERCICIO, duracaoSeg: DURACAO_PADRAO_NOVA_SERIE, feito: false, bpmMax: null, duracaoReal: null }],
+    series: [{ serie: 1, bpm: BPM_PADRAO_NOVO_EXERCICIO, duracaoSeg: DURACAO_PADRAO_NOVA_SERIE, feito: false, bpmMax: null, duracaoReal: null, bpmUltimo: null }],
   });
 }
 
