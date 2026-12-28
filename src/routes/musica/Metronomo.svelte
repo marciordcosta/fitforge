@@ -16,6 +16,8 @@
     definirSom,
     definirVolume,
     tocarAndamento,
+    definirDuracao,
+    definirAcaoBpm,
   } from "../../lib/musica/metronomo.svelte";
 
   function aoDigitarBpm(e: Event) {
@@ -23,6 +25,30 @@
     definirBpm(Number(campo.value));
     campo.value = String(metronomo.bpm);
   }
+
+  import WheelPicker from "../../components/WheelPicker.svelte";
+
+  function formatarDuracao(seg: number): string {
+    if (seg < 60) return `${seg}s`;
+    const m = Math.floor(seg / 60);
+    const s = seg % 60;
+    return s === 0 ? `${m} min` : `${m} min ${s}s`;
+  }
+  /** Contagem regressiva "1:23" do ciclo atual. */
+  function relogio(seg: number): string {
+    return `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}`;
+  }
+  const OPCOES_DURACAO: { valor: number | null; label: string }[] = [
+    { valor: null, label: "Sem limite" },
+    ...[30, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 900, 1200, 1800, 2700, 3600].map((s) => ({ valor: s, label: formatarDuracao(s) })),
+  ];
+  const OPCOES_ACAO: { valor: number; label: string }[] = [
+    { valor: 0, label: "Parar" },
+    ...[1, 2, 3, 4, 5, 8, 10, 15, 20].map((n) => ({ valor: n, label: `+${n} BPM` })),
+    ...[1, 2, 3, 4, 5, 8, 10, 15, 20].map((n) => ({ valor: -n, label: `−${n} BPM` })),
+  ];
+  const rotuloAcao = $derived(OPCOES_ACAO.find((o) => o.valor === metronomo.acaoBpm)?.label ?? "Parar");
+  let escolhendo = $state<"duracao" | "acao" | null>(null);
 
   const NOME_FIGURA: Record<number, string> = { 2: "mínima", 4: "semínima", 8: "colcheia", 16: "semicolcheia" };
 </script>
@@ -102,6 +128,19 @@
     <button class="andamento" onclick={tocarAndamento}>Tap tempo</button>
   </div>
 
+  <div class="campos">
+    <button class="campo" onclick={() => (escolhendo = "duracao")}>
+      <span class="campo-rotulo">Duração</span>
+      <span class="campo-valor">
+        {#if metronomo.restanteS != null}{relogio(metronomo.restanteS)}{:else if metronomo.duracaoS != null}{formatarDuracao(metronomo.duracaoS)}{:else}Sem limite{/if}
+      </span>
+    </button>
+    <button class="campo" class:apagado={metronomo.duracaoS == null} disabled={metronomo.duracaoS == null} onclick={() => (escolhendo = "acao")}>
+      <span class="campo-rotulo">Ao encerrar</span>
+      <span class="campo-valor">{rotuloAcao}</span>
+    </button>
+  </div>
+
   <div class="secao">
     <p class="secao-titulo">Compasso</p>
     <div class="compasso">
@@ -144,6 +183,26 @@
     />
   </div>
 </div>
+
+{#if escolhendo === "duracao"}
+  <WheelPicker
+    titulo="Duração"
+    subtitulo="Quanto tempo o metrônomo toca"
+    opcoes={OPCOES_DURACAO}
+    valorAtual={metronomo.duracaoS}
+    onSelecionar={(v) => definirDuracao(v)}
+    onFechar={() => (escolhendo = null)}
+  />
+{:else if escolhendo === "acao"}
+  <WheelPicker
+    titulo="Ao encerrar"
+    subtitulo="Parar, ou somar/tirar BPM e seguir por mais uma duração"
+    opcoes={OPCOES_ACAO}
+    valorAtual={metronomo.acaoBpm}
+    onSelecionar={(v) => definirAcaoBpm(v)}
+    onFechar={() => (escolhendo = null)}
+  />
+{/if}
 
 <style>
   .container {
@@ -261,7 +320,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-3);
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-3);
   }
   .tocar {
     height: 56px;
@@ -291,6 +350,40 @@
     border-color: var(--color-primary);
     color: var(--color-primary-fg);
     transform: scale(0.98);
+  }
+  .campos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+    margin-bottom: var(--space-5);
+  }
+  .campo {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    height: 60px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    color: var(--surface-fg);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .campo.apagado {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .campo-rotulo {
+    font-size: 11px;
+    color: var(--surface-muted);
+  }
+  .campo-valor {
+    font-size: var(--font-size-md);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
   .secao {
     margin-bottom: var(--space-4);

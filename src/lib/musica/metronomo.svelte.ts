@@ -29,6 +29,12 @@ export const metronomo = $state({
   som: "clique" as SomClique,
   /** 0 a 1. */
   volume: 0.8,
+  /** Duração da sessão em segundos; null = sem limite (toca até você parar). */
+  duracaoS: null as number | null,
+  /** O que acontece quando a duração acaba: 0 = parar; outro valor = soma esse tanto de BPM e segue por mais uma duração. */
+  acaoBpm: 0,
+  /** Segundos que faltam pro fim do ciclo atual (só enquanto toca e com duração). */
+  restanteS: null as number | null,
   tocando: false,
   /** Batida que está soando agora (0 = a primeira do compasso); -1 parado. */
   batidaAtual: -1,
@@ -50,6 +56,8 @@ function carregarPrefs(): void {
     }
     if (p.som === "clique" || p.som === "madeira" || p.som === "bipe") metronomo.som = p.som;
     if (typeof p.volume === "number") metronomo.volume = limitar(p.volume, 0, 1);
+    if (typeof p.duracaoS === "number" && p.duracaoS > 0) metronomo.duracaoS = Math.round(p.duracaoS);
+    if (typeof p.acaoBpm === "number") metronomo.acaoBpm = Math.round(p.acaoBpm);
   } catch {
     // sem armazenamento: usa os padrões
   }
@@ -57,8 +65,8 @@ function carregarPrefs(): void {
 
 function salvarPrefs(): void {
   try {
-    const { bpm, numerador, denominador, som, volume } = metronomo;
-    localStorage.setItem(CHAVE, JSON.stringify({ bpm, numerador, denominador, som, volume }));
+    const { bpm, numerador, denominador, som, volume, duracaoS, acaoBpm } = metronomo;
+    localStorage.setItem(CHAVE, JSON.stringify({ bpm, numerador, denominador, som, volume, duracaoS, acaoBpm }));
   } catch {
     // só uma conveniência
   }
@@ -74,6 +82,9 @@ let temporizador: ReturnType<typeof setInterval> | null = null;
 let proximaBatidaEm = 0;
 let proximoIndice = 0;
 let travaTela: WakeLockSentinel | null = null;
+/** Instante (relógio do áudio) em que o ciclo de duração atual termina. */
+let fimCicloEm = 0;
+let intervaloRestante: ReturnType<typeof setInterval> | null = null;
 
 function garantirAudio(): AudioContext {
   if (!ctx) {
@@ -125,6 +136,17 @@ function tocarClique(quando: number, nivel: 0 | 1 | 2): void {
 function agendar(): void {
   if (!ctx) return;
   while (proximaBatidaEm < ctx.currentTime + ANTECEDENCIA_S) {
+    // Fim da duração: para, ou soma/tira BPM e segue por mais um ciclo (sem pausa, no próximo clique).
+    if (metronomo.duracaoS != null && proximaBatidaEm >= fimCicloEm - 1e-6) {
+      const novo = metronomo.bpm + metronomo.acaoBpm;
+      if (metronomo.acaoBpm === 0 || novo < BPM_MIN || novo > BPM_MAX) {
+        pararMetronomo();
+        return;
+      }
+      metronomo.bpm = novo;
+      salvarPrefs();
+      fimCicloEm += metronomo.duracaoS;
+    }
     const indice = proximoIndice % metronomo.numerador;
     // Compassos compostos (6/8, 9/8, 12/8...): o começo de cada grupo de 3 colcheias leva um acento médio.
     const composto = metronomo.denominador === 8 && metronomo.numerador % 3 === 0 && metronomo.numerador >= 6;
@@ -166,14 +188,25 @@ export async function iniciarMetronomo(): Promise<void> {
   metronomo.tocando = true;
   proximoIndice = 0;
   proximaBatidaEm = c.currentTime + 0.06;
+  fimCicloEm = proximaBatidaEm + (metronomo.duracaoS ?? 0);
+  atualizarRestante();
+  intervaloRestante = setInterval(atualizarRestante, 250);
   agendar();
   temporizador = setInterval(agendar, PASSO_AGENDADOR_MS);
   void pedirTelaLigada();
 }
 
+function atualizarRestante(): void {
+  metronomo.restanteS =
+    ctx && metronomo.tocando && metronomo.duracaoS != null ? Math.max(0, Math.ceil(fimCicloEm - ctx.currentTime)) : null;
+}
+
 export function pararMetronomo(): void {
   if (temporizador) clearInterval(temporizador);
   temporizador = null;
+  if (intervaloRestante) clearInterval(intervaloRestante);
+  intervaloRestante = null;
+  metronomo.restanteS = null;
   metronomo.tocando = false;
   metronomo.batidaAtual = -1;
   soltarTelaLigada();
@@ -206,6 +239,19 @@ export function definirNumerador(valor: number): void {
 export function definirDenominador(valor: number): void {
   if (!(DENOMINADORES as readonly number[]).includes(valor)) return;
   metronomo.denominador = valor;
+  salvarPrefs();
+}
+
+export function definirDuracao(segundos: number | null): void {
+  metronomo.duracaoS = segundos != null && segundos > 0 ? Math.round(segundos) : null;
+  // Mudou com ele tocando: o ciclo recomeça agora com a duração nova.
+  if (metronomo.tocando && ctx && metronomo.duracaoS != null) fimCicloEm = ctx.currentTime + metronomo.duracaoS;
+  atualizarRestante();
+  salvarPrefs();
+}
+
+export function definirAcaoBpm(delta: number): void {
+  metronomo.acaoBpm = Math.round(delta);
   salvarPrefs();
 }
 
