@@ -310,7 +310,7 @@
     height: 6px;
     border: none;
     border-radius: 3px;
-    background: linear-gradient(to right, var(--color-primary) var(--p), var(--surface-border) var(--p));
+    background: linear-gradient(to right, var(--color-primary) var(--p), var(--surface-card) var(--p));
   }
   .deslizante::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -325,7 +325,7 @@
     height: 6px;
     border: none;
     border-radius: 3px;
-    background: var(--surface-border);
+    background: var(--surface-card);
   }
   .deslizante::-moz-range-progress {
     height: 6px;
