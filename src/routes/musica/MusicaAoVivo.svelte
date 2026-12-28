@@ -310,8 +310,8 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: var(--space-2);
-    height: 132px;
+    gap: var(--space-3);
+    height: 176px;
     margin-bottom: var(--space-4);
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--surface-border);
@@ -372,7 +372,7 @@
     color: var(--surface-muted);
   }
   .painel .controles {
-    height: 36px;
+    height: 52px;
   }
   .dica {
     margin: 0;
