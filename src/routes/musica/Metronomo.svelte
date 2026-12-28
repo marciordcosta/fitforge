@@ -23,7 +23,32 @@
     definirBpm(Number(campo.value));
     campo.value = String(metronomo.bpm);
   }
+
+  const NOME_FIGURA: Record<number, string> = { 2: "mínima", 4: "semínima", 8: "colcheia", 16: "semicolcheia" };
 </script>
+
+{#snippet figura(d: number)}
+  <!-- Figura da nota que vale 1 tempo: mínima (vazada), semínima (cheia), colcheia (1 colchete), semicolcheia (2). -->
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <ellipse
+      cx="9"
+      cy="19"
+      rx="4.4"
+      ry="3.2"
+      transform="rotate(-20 9 19)"
+      fill={d === 2 ? "none" : "currentColor"}
+      stroke="currentColor"
+      stroke-width="2"
+    />
+    <line x1="13" y1="18" x2="13" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    {#if d >= 8}
+      <path d="M13 3c.5 4 5.5 5 5 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    {/if}
+    {#if d >= 16}
+      <path d="M13 8c.5 4 5.5 5 5 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    {/if}
+  </svg>
+{/snippet}
 
 <div class="container has-bottom-nav">
   <div class="header">
@@ -88,7 +113,9 @@
       <span class="barra">/</span>
       <div class="chips">
         {#each DENOMINADORES as d (d)}
-          <button class="chip" class:ativo={metronomo.denominador === d} onclick={() => definirDenominador(d)}>{d}</button>
+          <button class="chip" class:ativo={metronomo.denominador === d} onclick={() => definirDenominador(d)} aria-label={NOME_FIGURA[d]} title={NOME_FIGURA[d]}>
+            {@render figura(d)}
+          </button>
         {/each}
       </div>
     </div>
@@ -324,6 +351,12 @@
     font-size: var(--font-size-base);
     font-weight: 700;
     cursor: pointer;
+  }
+  .chip svg {
+    display: block;
+    width: 22px;
+    height: 22px;
+    margin: 0 auto;
   }
   .chip.largo {
     flex: 1;
