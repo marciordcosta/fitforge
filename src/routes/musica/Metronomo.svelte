@@ -44,8 +44,8 @@
   ];
   const OPCOES_ACAO: { valor: number; label: string }[] = [
     { valor: 0, label: "Parar" },
-    ...[1, 2, 3, 4, 5, 8, 10, 15, 20].map((n) => ({ valor: n, label: `+${n} BPM` })),
-    ...[1, 2, 3, 4, 5, 8, 10, 15, 20].map((n) => ({ valor: -n, label: `−${n} BPM` })),
+    ...[2, 5, 10, 20].map((n) => ({ valor: n, label: `+${n} BPM` })),
+    ...[2, 5, 10, 20].map((n) => ({ valor: -n, label: `−${n} BPM` })),
   ];
   const rotuloAcao = $derived(OPCOES_ACAO.find((o) => o.valor === metronomo.acaoBpm)?.label ?? "Parar");
   let escolhendo = $state<"duracao" | "acao" | null>(null);

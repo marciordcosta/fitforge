@@ -57,7 +57,8 @@ function carregarPrefs(): void {
     if (p.som === "clique" || p.som === "madeira" || p.som === "bipe") metronomo.som = p.som;
     if (typeof p.volume === "number") metronomo.volume = limitar(p.volume, 0, 1);
     if (typeof p.duracaoS === "number" && p.duracaoS > 0) metronomo.duracaoS = Math.round(p.duracaoS);
-    if (typeof p.acaoBpm === "number") metronomo.acaoBpm = Math.round(p.acaoBpm);
+    // Só os passos que a roleta oferece (valor antigo de outra versão volta pra "Parar").
+    if (typeof p.acaoBpm === "number" && [0, 2, 5, 10, 20].includes(Math.abs(p.acaoBpm))) metronomo.acaoBpm = Math.round(p.acaoBpm);
   } catch {
     // sem armazenamento: usa os padrões
   }
