@@ -11,7 +11,8 @@ export const BPM_MIN = 20;
 export const BPM_MAX = 300;
 export const NUMERADOR_MIN = 1;
 export const NUMERADOR_MAX = 16;
-export const DENOMINADORES = [2, 4, 8, 16] as const;
+/** 1, 2 ou 4 batidas por tempo (semínima, colcheia, semicolcheia). */
+export const DENOMINADORES = [4, 8, 16] as const;
 export const SONS: { valor: SomClique; rotulo: string }[] = [
   { valor: "clique", rotulo: "Clique" },
   { valor: "madeira", rotulo: "Madeira" },
