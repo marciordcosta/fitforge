@@ -72,6 +72,8 @@ let estado = $state<Estado | null>(null);
 let tocadoMsAcum = 0;
 let inicioTrechoMs = 0;
 let restantePausaS: number | null = 0;
+/** Série refeita sem tempo-alvo: o que ela já tinha de tempo concluído (o novo tempo livre soma a isso no registro). */
+let baseLivreS = 0;
 let bpmMaxAtual = 0;
 let relogio: ReturnType<typeof setInterval> | null = null;
 /** Exercícios que já tiveram alguma série registrada nesta sessão (pra descartar sem apagar o resto). */
@@ -188,6 +190,7 @@ async function tocarSerie(i: number, j: number): Promise<void> {
   const anterior = serie.feito ? (serie.duracaoReal ?? 0) : 0;
   const retomar = serie.feito && anterior < serie.duracaoSeg;
   e.livre = serie.feito && !retomar;
+  baseLivreS = e.livre ? anterior : 0;
   e.ativo = { i, j };
   e.decorridoS = retomar ? anterior : 0;
   tocadoMsAcum = retomar ? anterior * 1000 : 0;
@@ -267,7 +270,7 @@ function finalizarSerie(natural: boolean): void {
   if (metronomo.bpm > bpmMaxAtual) bpmMaxAtual = metronomo.bpm;
   const trechoMs = e.pausado ? 0 : Date.now() - inicioTrechoMs;
   const decorridoS = Math.max(1, Math.round((tocadoMsAcum + trechoMs) / 1000));
-  const real = natural ? serie.duracaoSeg : e.livre ? decorridoS : Math.min(serie.duracaoSeg, decorridoS);
+  const real = natural ? serie.duracaoSeg : e.livre ? baseLivreS + decorridoS : Math.min(serie.duracaoSeg, decorridoS);
   serie.feito = true;
   serie.bpmMax = bpmMaxAtual;
   serie.duracaoReal = real;
