@@ -18,12 +18,13 @@
   import Peso from "./routes/peso/Peso.svelte";
   import Dieta from "./routes/dieta/Dieta.svelte";
   import Fotos from "./routes/fotos/Fotos.svelte";
+  import Musica from "./routes/musica/Musica.svelte";
 
   /** As 5 abas principais ficam sempre montadas (escondidas via `hidden`, nunca destruídas) assim
    * que o usuário loga — cada uma carrega seus dados uma única vez (no boot, em paralelo) e trocar
    * de aba depois disso é instantâneo, sem refetch nem tela de "Carregando…" a cada troca. */
   const CHAVE_ULTIMA_ABA = "fitforge_ultima_aba";
-  const ABAS_VALIDAS = ["peso", "dieta", "treino", "fotos"];
+  const ABAS_VALIDAS = ["peso", "dieta", "treino", "fotos", "musica"];
 
   /** Última aba usada (guardada no aparelho) — é pra onde o app abre, já que não há mais tela
    * inicial. Sem nada salvo ainda, abre em Treino. */
@@ -42,6 +43,7 @@
     if (router.path.startsWith("/peso")) return "peso";
     if (router.path.startsWith("/dieta")) return "dieta";
     if (router.path.startsWith("/fotos")) return "fotos";
+    if (router.path.startsWith("/musica")) return "musica";
     return lerUltimaAba();
   });
 
@@ -72,6 +74,7 @@
     { chave: "dieta", caminho: "/dieta" },
     { chave: "treino", caminho: "/treino" },
     { chave: "fotos", caminho: "/fotos" },
+    { chave: "musica", caminho: "/musica" },
   ];
   const LIMIAR_SWIPE_ABAS_PX = 50;
 
@@ -180,6 +183,7 @@
   <div hidden={abaAtiva !== "peso"} class="aba-entrada aba-entrada-{direcaoTransicaoAba}"><Peso /></div>
   <div hidden={abaAtiva !== "dieta"} class="aba-entrada aba-entrada-{direcaoTransicaoAba}"><Dieta /></div>
   <div hidden={abaAtiva !== "fotos"} class="aba-entrada aba-entrada-{direcaoTransicaoAba}"><Fotos /></div>
+  <div hidden={abaAtiva !== "musica"} class="aba-entrada aba-entrada-{direcaoTransicaoAba}"><Musica /></div>
   {#if mostrarFlutuantes}
     {#if treinoLogSessao.atual}
       <TreinoMinimizado />

@@ -24,6 +24,7 @@ export function precarregarTelas(): void {
       () => import("../routes/treino/TreinoAvulso.svelte"),
       () => import("../routes/treino/HistoricoCalendario.svelte"),
       () => import("../routes/treino/HistoricoDia.svelte"),
+      () => import("../routes/musica/Metronomo.svelte"),
       () => import("../routes/dieta/DietaRefeicaoVisualizar.svelte"),
       () => import("../routes/dieta/DietaAlimentos.svelte"),
       () => import("../routes/dieta/DietaItemForm.svelte"),

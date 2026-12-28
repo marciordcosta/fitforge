@@ -9,7 +9,7 @@
   interface NavItem {
     href: string;
     label: string;
-    icon: "dumbbell" | "chart" | "photo" | "meal";
+    icon: "dumbbell" | "chart" | "photo" | "meal" | "music";
   }
 
   const items: NavItem[] = [
@@ -17,6 +17,7 @@
     { href: "/dieta", label: "Dieta", icon: "meal" },
     { href: "/treino", label: "Treino", icon: "dumbbell" },
     { href: "/fotos", label: "Fotos", icon: "photo" },
+    { href: "/musica", label: "Música", icon: "music" },
   ];
 
   function isActive(href: string): boolean {
@@ -65,6 +66,12 @@
             <path d="M7 3v7a2 2 0 0 0 2 2v9" />
             <path d="M7 3v4M11 3v4" />
             <path d="M17 3c-1.5 0-3 1.5-3 4v3a2 2 0 0 0 2 2v9" />
+          </svg>
+        {:else if item.icon === "music"}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="18" cy="16" r="3" />
           </svg>
         {/if}
       </span>
