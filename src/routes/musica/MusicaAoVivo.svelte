@@ -55,10 +55,7 @@
         : null,
   );
   const serieAtiva = $derived(s?.ativo ? s.itens[s.ativo.i].series[s.ativo.j] : null);
-  const itemAtivo = $derived(s?.ativo ? s.itens[s.ativo.i] : null);
 
-  const totalSeries = $derived(s ? s.itens.reduce((n, it) => n + it.series.length, 0) : 0);
-  const seriesFeitas = $derived(s ? s.itens.reduce((n, it) => n + it.series.filter((x) => x.feito).length, 0) : 0);
 
   let compassoDe = $state<number | null>(null);
   let confirmarFinalizar = $state(false);
@@ -141,35 +138,6 @@
     <p class="muted">Já há uma sessão em andamento ({s.nome}). Termine essa antes de iniciar outra.</p>
     <button class="botao" onclick={() => navigate(`/musica/rotina/${s.rotinaId}/ao-vivo`)}>Ir para a sessão em andamento</button>
   {:else if s}
-    <!-- Painel fixo (altura constante): mostra a série tocando, o descanso ou a dica — a lista abaixo não pula. -->
-    <div class="painel" class:tocando={serieAtiva != null} class:descansando={restanteDescanso != null && !serieAtiva}>
-      {#if serieAtiva && itemAtivo}
-        <div class="painel-info">
-          <span class="painel-rotulo">{itemAtivo.nome} · série {serieAtiva.serie}</span>
-          <span class="painel-tempo">{s.pausado ? "Pausado" : formatarRelogio(metronomo.restanteS ?? serieAtiva.duracaoSeg)}</span>
-        </div>
-        <div class="painel-bpm">
-          <button onclick={() => ajustarBpm(-5)}>−5</button>
-          <button onclick={() => ajustarBpm(-1)}>−1</button>
-          <span class="bpm-valor">{metronomo.bpm}<small>BPM</small></span>
-          <button onclick={() => ajustarBpm(1)}>+1</button>
-          <button onclick={() => ajustarBpm(5)}>+5</button>
-        </div>
-        {@render controles(false)}
-      {:else if restanteDescanso != null}
-        <div class="painel-info">
-          <span class="painel-rotulo">{s.pausado ? "Descanso pausado" : "Descanso"}</span>
-          <span class="painel-tempo">{formatarRelogio(restanteDescanso)}</span>
-        </div>
-        {@render controles(true)}
-      {:else}
-        <p class="dica">
-          {seriesFeitas === totalSeries ? "Rotina concluída. Toque em Finalizar para sair." : "Escolha uma série e toque em Iniciar."}
-        </p>
-        <span class="progresso">{seriesFeitas}/{totalSeries} séries</span>
-      {/if}
-    </div>
-
     {#each s.itens as item, i (item.exercicioId + i)}
       <div class="item">
         <div class="item-topo">
@@ -191,16 +159,35 @@
         {/each}
         <button class="add-serie" onclick={() => adicionarSerieMusica(i)}>+ Série</button>
 
-        <!-- Pausar/Parar ficam no painel do topo; aqui o botão só muda de texto (a altura não muda). -->
-        <button class="iniciar-ex" disabled={s.sequencia != null} onclick={() => iniciar(i)}>
-          {#if s.sequencia === i}
-            Em andamento…
-          {:else if item.series.some((x) => x.feito) && !item.series.every((x) => x.feito)}
-            Continuar exercício
-          {:else}
-            Iniciar
-          {/if}
-        </button>
+        {#if s.sequencia === i}
+          {@render controles(restanteDescanso != null && !s.ativo)}
+          <!-- Metrônomo do exercício, logo abaixo dos botões: tempo da série (ou do descanso) e ajuste de BPM. Altura fixa nos dois estados. -->
+          <div class="metro" class:descansando={!s.ativo}>
+            {#if serieAtiva}
+              <div class="metro-info">
+                <span class="metro-rotulo">Série {serieAtiva.serie}</span>
+                <span class="metro-tempo">{s.pausado ? "Pausado" : formatarRelogio(metronomo.restanteS ?? serieAtiva.duracaoSeg)}</span>
+              </div>
+              <div class="metro-bpm">
+                <button onclick={() => ajustarBpm(-5)}>−5</button>
+                <button onclick={() => ajustarBpm(-1)}>−1</button>
+                <span class="bpm-valor">{metronomo.bpm}<small>BPM</small></span>
+                <button onclick={() => ajustarBpm(1)}>+1</button>
+                <button onclick={() => ajustarBpm(5)}>+5</button>
+              </div>
+            {:else if restanteDescanso != null}
+              <div class="metro-info">
+                <span class="metro-rotulo">{s.pausado ? "Descanso pausado" : "Descanso"}</span>
+                <span class="metro-tempo">{formatarRelogio(restanteDescanso)}</span>
+              </div>
+              <p class="metro-dica">A próxima série começa sozinha quando o descanso acabar.</p>
+            {/if}
+          </div>
+        {:else}
+          <button class="iniciar-ex" disabled={s.sequencia != null} onclick={() => iniciar(i)}>
+            {item.series.some((x) => x.feito) && !item.series.every((x) => x.feito) ? "Continuar exercício" : "Iniciar"}
+          </button>
+        {/if}
       </div>
     {/each}
 
@@ -306,61 +293,56 @@
     font-weight: 700;
     cursor: pointer;
   }
-  .painel {
-    position: sticky;
-    top: 0;
-    z-index: 5;
+  .metro {
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: var(--space-3);
-    height: 176px;
-    margin-bottom: var(--space-4);
+    height: 128px;
+    margin-top: var(--space-3);
     padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--surface-border);
+    border: 1px solid var(--color-primary);
     border-radius: var(--radius-lg);
-    background: var(--surface-card);
+    background: var(--surface-bg);
   }
-  .painel.tocando {
-    border-color: var(--color-primary);
-  }
-  .painel.descansando {
+  .metro.descansando {
     border-color: var(--color-secondary);
   }
-  .painel-info {
+  .metro-info {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     gap: var(--space-2);
   }
-  .painel-rotulo {
+  .metro-rotulo {
     font-size: var(--font-size-sm);
     color: var(--surface-muted);
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  .painel-tempo {
+  .metro-tempo {
     font-size: 28px;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
   }
-  .painel-bpm {
+  .metro-bpm {
     display: grid;
     grid-template-columns: 1fr 1fr auto 1fr 1fr;
     gap: var(--space-2);
     align-items: center;
   }
-  .painel-bpm button {
-    height: 34px;
+  .metro-bpm button {
+    height: 36px;
     border: 1px solid var(--surface-border);
     border-radius: var(--radius-md);
-    background: var(--surface-bg);
+    background: var(--surface-card);
     color: var(--surface-fg);
     font-family: inherit;
     font-weight: 700;
     cursor: pointer;
+  }
+  .metro-dica {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
   }
   .bpm-valor {
     min-width: 74px;
@@ -373,18 +355,6 @@
     font-size: 10px;
     font-weight: 400;
     color: var(--surface-muted);
-  }
-  .painel .controles {
-    height: 52px;
-  }
-  .dica {
-    margin: 0;
-    color: var(--surface-muted);
-    font-size: var(--font-size-base);
-  }
-  .progresso {
-    font-size: var(--font-size-sm);
-    font-weight: 700;
   }
   .item {
     margin-bottom: var(--space-4);
@@ -473,7 +443,7 @@
   .controles {
     display: flex;
     gap: var(--space-2);
-    height: 44px;
+    height: 48px;
   }
   .ctl {
     flex: 1;
