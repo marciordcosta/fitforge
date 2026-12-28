@@ -10,6 +10,8 @@ import {
   tocarAvisoFim,
 } from "./metronomo.svelte";
 import {
+  criarMusicaExercicioAvulso,
+  excluirRegistrosSessaoMusica,
   getUltimosRegistrosMusica,
   salvarCompassoMusicaExercicio,
   salvarRegistroSerieMusica,
@@ -59,6 +61,10 @@ let estado = $state<Estado | null>(null);
 let inicioSerieMs = 0;
 let bpmMaxAtual = 0;
 let relogio: ReturnType<typeof setInterval> | null = null;
+/** Exercícios que já tiveram alguma série registrada nesta sessão (pra descartar sem apagar o resto). */
+let exerciciosRegistrados = new Set<string>();
+const DURACAO_PADRAO_NOVA_SERIE = 300;
+const BPM_PADRAO_NOVO_EXERCICIO = 60;
 
 export const musicaSessao = {
   get atual(): Estado | null {
@@ -79,6 +85,7 @@ function pulso(): void {
 export function iniciarSessaoMusica(rotina: MusicaRotina): void {
   if (estado?.rotinaId === rotina.id) return;
   if (estado) encerrarSessaoMusica();
+  exerciciosRegistrados = new Set();
   estado = {
     rotinaId: rotina.id,
     nome: rotina.nome,
@@ -153,6 +160,7 @@ function finalizarSerie(natural: boolean): void {
   e.ativo = null;
   if (natural) tocarAvisoFim();
 
+  exerciciosRegistrados.add(item.exercicioId);
   void salvarRegistroSerieMusica({
     rotina_id: e.rotinaId,
     exercicio_id: item.exercicioId,
@@ -195,4 +203,44 @@ export function encerrarSessaoMusica(): void {
   relogio = null;
   sairDaSessaoRotina();
   estado = null;
+}
+
+/** Mais uma série no exercício, só nesta sessão (a rotina salva não muda): copia a última. */
+export function adicionarSerieMusica(i: number): void {
+  const item = estado?.itens[i];
+  if (!item) return;
+  const ultima = item.series[item.series.length - 1];
+  item.series.push({
+    serie: (ultima?.serie ?? 0) + 1,
+    bpm: ultima?.bpm ?? BPM_PADRAO_NOVO_EXERCICIO,
+    duracaoSeg: ultima?.duracaoSeg ?? DURACAO_PADRAO_NOVA_SERIE,
+    feito: false,
+    bpmMax: null,
+    duracaoReal: null,
+  });
+}
+
+/** Exercício novo no meio da sessão (só desta sessão). */
+export async function adicionarExercicioMusica(nome: string): Promise<void> {
+  if (!estado) return;
+  const ex = await criarMusicaExercicioAvulso(nome);
+  estado?.itens.push({
+    exercicioId: ex.id,
+    nome: ex.nome,
+    compNum: ex.compasso_num,
+    compDen: ex.compasso_den,
+    descansoSeg: 60,
+    ultimo: null,
+    series: [{ serie: 1, bpm: BPM_PADRAO_NOVO_EXERCICIO, duracaoSeg: DURACAO_PADRAO_NOVA_SERIE, feito: false, bpmMax: null, duracaoReal: null }],
+  });
+}
+
+/** Descarta a sessão: para tudo e apaga o que ela registrou. */
+export async function descartarSessaoMusica(): Promise<void> {
+  const e = estado;
+  if (!e) return;
+  const ids = [...exerciciosRegistrados];
+  const { rotinaId, data } = e;
+  encerrarSessaoMusica();
+  await excluirRegistrosSessaoMusica(rotinaId, data, ids);
 }

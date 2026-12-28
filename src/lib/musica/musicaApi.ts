@@ -201,3 +201,26 @@ export async function getUltimosRegistrosMusica(exercicioIds: string[]): Promise
   }
   return mapa;
 }
+
+/** Exercício criado na hora, durante a sessão ao vivo (fica só nos registros; não entra na rotina salva). */
+export async function criarMusicaExercicioAvulso(nome: string): Promise<MusicaExercicio> {
+  const { data, error } = await supabase
+    .from("musica_exercicios")
+    .insert({ user_id: uid(), nome: nome.trim() })
+    .select("id, nome, compasso_num, compasso_den")
+    .single();
+  if (error) throw error;
+  return data as MusicaExercicio;
+}
+
+/** Descartar a sessão: apaga o que ela registrou hoje desses exercícios nessa rotina. */
+export async function excluirRegistrosSessaoMusica(rotinaId: string, data: string, exercicioIds: string[]): Promise<void> {
+  if (!exercicioIds.length) return;
+  const { error } = await supabase
+    .from("musica_registros")
+    .delete()
+    .eq("rotina_id", rotinaId)
+    .eq("data", data)
+    .in("exercicio_id", exercicioIds);
+  if (error) throw error;
+}

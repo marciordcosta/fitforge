@@ -10,6 +10,9 @@
     pularDescanso,
     definirCompassoMusica,
     encerrarSessaoMusica,
+    adicionarSerieMusica,
+    adicionarExercicioMusica,
+    descartarSessaoMusica,
   } from "../../lib/musica/musicaSessao.svelte";
   import { metronomo, ajustarBpm, NUMERADOR_MIN, NUMERADOR_MAX, DENOMINADORES } from "../../lib/musica/metronomo.svelte";
   import { formatarDuracao, formatarRelogio, formatarDiaMes, NOME_FIGURA } from "../../lib/musica/formatar";
@@ -51,6 +54,35 @@
 
   let compassoDe = $state<number | null>(null);
   let confirmarFinalizar = $state(false);
+  let confirmarDescartar = $state(false);
+  let novoExercicio = $state(false);
+  let nomeNovo = $state("");
+  let criandoExercicio = $state(false);
+
+  async function descartar() {
+    confirmarDescartar = false;
+    try {
+      await descartarSessaoMusica();
+      voltar("/musica/rotinas");
+      mostrarToast("Sessão descartada");
+    } catch (e) {
+      mostrarToast(`Não apagou os registros: ${(e as Error).message}`, 4000);
+      voltar("/musica/rotinas");
+    }
+  }
+
+  async function adicionarExercicio() {
+    if (criandoExercicio || !nomeNovo.trim()) return;
+    criandoExercicio = true;
+    try {
+      await adicionarExercicioMusica(nomeNovo);
+      nomeNovo = "";
+      novoExercicio = false;
+    } catch (e) {
+      mostrarToast(`Não criou o exercício: ${(e as Error).message}`, 4000);
+    }
+    criandoExercicio = false;
+  }
 
   function finalizar() {
     confirmarFinalizar = false;
@@ -145,10 +177,33 @@
             {/if}
           </div>
         {/each}
+        <button class="add-serie" onclick={() => adicionarSerieMusica(i)}>+ Série</button>
       </div>
     {/each}
+
+    <button class="add-exercicio" onclick={() => (novoExercicio = true)}>+ Adicionar exercício</button>
+    <button class="descartar" onclick={() => (confirmarDescartar = true)}>Descartar treino</button>
   {/if}
 </div>
+
+{#if novoExercicio}
+  <Sheet titulo="Adicionar exercício" onFechar={() => (novoExercicio = false)}>
+    <input class="campo-nome" type="text" placeholder="Nome do exercício (ex.: Escala maior)" maxlength="60" bind:value={nomeNovo} />
+    <button class="botao" onclick={adicionarExercicio} disabled={criandoExercicio || !nomeNovo.trim()}>
+      {criandoExercicio ? "Adicionando…" : "Adicionar"}
+    </button>
+    <p class="muted">Vale só para esta sessão; a rotina salva não muda.</p>
+  </Sheet>
+{/if}
+
+{#if confirmarDescartar}
+  <ConfirmDialog
+    titulo="Descartar o treino? As séries registradas nesta sessão serão apagadas."
+    textoConfirmar="Descartar treino"
+    onConfirmar={descartar}
+    onCancelar={() => (confirmarDescartar = false)}
+  />
+{/if}
 
 {#if compassoDe != null && s}
   {@const item = s.itens[compassoDe]}
@@ -404,6 +459,47 @@
   .serie-iniciar:disabled {
     opacity: 0.35;
     cursor: default;
+  }
+  .add-serie,
+  .add-exercicio {
+    width: 100%;
+    height: 40px;
+    border: 1px dashed var(--surface-border);
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--color-primary);
+    font-family: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .add-exercicio {
+    height: 48px;
+    margin-bottom: var(--space-4);
+  }
+  .descartar {
+    width: 100%;
+    height: 44px;
+    border: none;
+    background: none;
+    color: var(--color-danger);
+    font-family: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .campo-nome {
+    width: 100%;
+    height: 48px;
+    margin-bottom: var(--space-3);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-md);
+  }
+  .botao:disabled {
+    opacity: 0.5;
   }
   .botao {
     width: 100%;
