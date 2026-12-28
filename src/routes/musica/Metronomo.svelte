@@ -249,6 +249,14 @@
     width: 100%;
     margin-bottom: var(--space-5);
     color: var(--surface-muted);
+    transition: background 80ms linear, color 80ms linear, transform 80ms linear;
+  }
+  /* Feedback visual a cada toque, junto com o clique. */
+  .andamento:active {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-primary-fg);
+    transform: scale(0.98);
   }
   .secao {
     margin-bottom: var(--space-4);

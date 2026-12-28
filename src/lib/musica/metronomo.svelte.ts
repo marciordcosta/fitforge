@@ -220,6 +220,10 @@ let toques: number[] = [];
 
 /** Toque de andamento: a média dos intervalos entre os últimos toques vira o BPM. Passou de 2 s sem tocar, recomeça. */
 export function tocarAndamento(): void {
+  // Cada toque soa um clique na hora (resposta imediata, como se fosse o próprio metrônomo).
+  const c = garantirAudio();
+  if (c.state === "suspended") void c.resume();
+  tocarClique(c.currentTime, false);
   const agora = performance.now();
   if (toques.length && agora - toques[toques.length - 1] > 2000) toques = [];
   toques.push(agora);
