@@ -65,7 +65,11 @@ function carregarPrefs(): void {
   }
 }
 
+/** Falso durante uma sessão de rotina: os BPM/compasso das séries não viram o "último usado" do metrônomo livre. */
+let persistir = true;
+
 function salvarPrefs(): void {
+  if (!persistir) return;
   try {
     const { bpm, numerador, denominador, som, volume, duracaoS, acaoBpm } = metronomo;
     localStorage.setItem(CHAVE, JSON.stringify({ bpm, numerador, denominador, som, volume, duracaoS, acaoBpm }));
@@ -87,6 +91,8 @@ let travaTela: WakeLockSentinel | null = null;
 /** Instante (relógio do áudio) em que o ciclo de duração atual termina. */
 let fimCicloEm = 0;
 let intervaloRestante: ReturnType<typeof setInterval> | null = null;
+/** Chamado quando a duração acaba sozinha (não quando você para). Usado pela sessão de rotina. */
+let aoTerminarCiclo: (() => void) | null = null;
 
 function garantirAudio(): AudioContext {
   if (!ctx) {
@@ -142,7 +148,9 @@ function agendar(): void {
     if (metronomo.duracaoS != null && proximaBatidaEm >= fimCicloEm - 1e-6) {
       const novo = metronomo.bpm + metronomo.acaoBpm;
       if (metronomo.acaoBpm === 0 || novo < BPM_MIN || novo > BPM_MAX) {
+        const aviso = aoTerminarCiclo;
         pararMetronomo();
+        aviso?.();
         return;
       }
       metronomo.bpm = novo;
@@ -287,4 +295,78 @@ export function tocarAndamento(): void {
   for (let i = 1; i < toques.length; i++) intervalos.push(toques[i] - toques[i - 1]);
   const media = intervalos.reduce((a, b) => a + b, 0) / intervalos.length;
   definirBpm(60000 / media);
+}
+
+// ---------------- Sessão de rotina ----------------
+
+let antesDaSessao: { bpm: number; numerador: number; denominador: number; duracaoS: number | null; acaoBpm: number } | null = null;
+
+/** Toca uma série da rotina: usa o BPM, o compasso e a duração dela e chama `aoTerminar` quando o tempo acaba.
+ * Os ajustes do metrônomo livre voltam ao normal em sairDaSessaoRotina(). */
+export async function iniciarSerieRotina(
+  cfg: { bpm: number; numerador: number; denominador: number; duracaoS: number },
+  aoTerminar: () => void,
+): Promise<void> {
+  if (metronomo.tocando) pararMetronomo();
+  if (!antesDaSessao) {
+    antesDaSessao = {
+      bpm: metronomo.bpm,
+      numerador: metronomo.numerador,
+      denominador: metronomo.denominador,
+      duracaoS: metronomo.duracaoS,
+      acaoBpm: metronomo.acaoBpm,
+    };
+  }
+  persistir = false;
+  metronomo.bpm = limitar(Math.round(cfg.bpm), BPM_MIN, BPM_MAX);
+  metronomo.numerador = limitar(Math.round(cfg.numerador), NUMERADOR_MIN, NUMERADOR_MAX);
+  metronomo.denominador = cfg.denominador;
+  metronomo.duracaoS = cfg.duracaoS;
+  metronomo.acaoBpm = 0;
+  aoTerminarCiclo = aoTerminar;
+  await iniciarMetronomo();
+}
+
+/** Para a série (você parou antes do fim): não chama o `aoTerminar`. */
+export function pararSerieRotina(): void {
+  aoTerminarCiclo = null;
+  pararMetronomo();
+}
+
+/** Fim da sessão: para e devolve ao metrônomo livre o que ele tinha antes. */
+export function sairDaSessaoRotina(): void {
+  aoTerminarCiclo = null;
+  pararMetronomo();
+  if (antesDaSessao) {
+    Object.assign(metronomo, antesDaSessao);
+    antesDaSessao = null;
+  }
+  persistir = true;
+}
+
+/** Aviso de fim (série acabou / descanso acabou): dois bipes e vibração. */
+export function tocarAvisoFim(): void {
+  const c = garantirAudio();
+  if (c.state === "suspended") void c.resume();
+  const t = c.currentTime + 0.02;
+  [880, 1320].forEach((freq, i) => {
+    if (!ganhoMestre) return;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    osc.connect(g);
+    g.connect(ganhoMestre);
+    const ini = t + i * 0.22;
+    g.gain.setValueAtTime(0.0001, ini);
+    g.gain.exponentialRampToValueAtTime(0.9, ini + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, ini + 0.2);
+    osc.start(ini);
+    osc.stop(ini + 0.22);
+  });
+  try {
+    navigator.vibrate?.([200, 100, 200]);
+  } catch {
+    // sem vibração
+  }
 }

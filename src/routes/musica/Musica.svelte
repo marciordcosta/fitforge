@@ -9,7 +9,7 @@
 
   const CARDS = [
     { chave: "metronomo", titulo: "Metrônomo", texto: "Treino livre: BPM, compasso e clique", pronto: true },
-    { chave: "rotinas", titulo: "Rotinas", texto: "Exercícios em sequência, com BPM e duração", pronto: false },
+    { chave: "rotinas", titulo: "Rotinas", texto: "Exercícios em sequência, com BPM e duração", pronto: true },
     { chave: "ouvido", titulo: "Ouvido", texto: "Sorteio de tom para treinar o ouvido", pronto: false },
     { chave: "improviso", titulo: "Improviso", texto: "Base por acordes com tom e tempo sorteados", pronto: false },
   ];
@@ -24,6 +24,34 @@
     {@render carregando()}
   {:then { default: Metronomo }}
     <Metronomo />
+  {/await}
+{:else if segmentos[0] === "rotinas"}
+  {#await import("./MusicaRotinas.svelte")}
+    {@render carregando()}
+  {:then { default: MusicaRotinas }}
+    <MusicaRotinas />
+  {/await}
+{:else if segmentos[0] === "rotina" && segmentos[1] === "nova"}
+  {#await import("./MusicaRotinaEditor.svelte")}
+    {@render carregando()}
+  {:then { default: MusicaRotinaEditor }}
+    <MusicaRotinaEditor rotinaId={null} />
+  {/await}
+{:else if segmentos[0] === "rotina" && segmentos[1] && segmentos[2] === "ao-vivo"}
+  {#await import("./MusicaAoVivo.svelte")}
+    {@render carregando()}
+  {:then { default: MusicaAoVivo }}
+    {#key segmentos[1]}
+      <MusicaAoVivo rotinaId={segmentos[1]} />
+    {/key}
+  {/await}
+{:else if segmentos[0] === "rotina" && segmentos[1]}
+  {#await import("./MusicaRotinaEditor.svelte")}
+    {@render carregando()}
+  {:then { default: MusicaRotinaEditor }}
+    {#key segmentos[1]}
+      <MusicaRotinaEditor rotinaId={segmentos[1]} />
+    {/key}
   {/await}
 {:else}
   <div class="container has-bottom-nav">
