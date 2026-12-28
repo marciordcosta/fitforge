@@ -31,13 +31,6 @@
     <h1>Metrônomo</h1>
   </div>
 
-  <!-- Batidas do compasso: a atual acende (a primeira, em destaque). Altura fixa: não pula ao mudar o compasso. -->
-  <div class="batidas" aria-hidden="true">
-    {#each Array(metronomo.numerador) as _, i (i)}
-      <span class="batida" class:primeira={i === 0} class:acesa={metronomo.batidaAtual === i}></span>
-    {/each}
-  </div>
-
   <div class="bpm-bloco">
     <input
       class="bpm-valor"
@@ -89,6 +82,12 @@
       <div class="chips">
         {#each DENOMINADORES as d (d)}
           <button class="chip" class:ativo={metronomo.denominador === d} onclick={() => definirDenominador(d)}>{d}</button>
+        {/each}
+      </div>
+      <!-- Batidas do compasso, ocupando o resto da linha: a atual acende (a primeira, em destaque). Se não couber ao lado, desce pra linha de baixo. -->
+      <div class="batidas" aria-hidden="true">
+        {#each Array(metronomo.numerador) as _, i (i)}
+          <span class="batida" class:primeira={i === 0} class:acesa={metronomo.batidaAtual === i}></span>
         {/each}
       </div>
     </div>
@@ -148,23 +147,25 @@
     cursor: pointer;
   }
   .batidas {
+    flex: 1 1 120px;
     display: flex;
-    justify-content: center;
+    justify-content: flex-end;
     align-items: center;
-    gap: var(--space-2);
-    height: 28px;
-    margin-bottom: var(--space-3);
+    gap: var(--space-1);
+    height: 40px;
+    min-width: 0;
   }
   .batida {
-    width: 14px;
-    height: 14px;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 24px;
+    aspect-ratio: 1;
     border-radius: 50%;
     background: var(--surface-border);
     transition: background 60ms linear, transform 60ms linear;
   }
   .batida.primeira {
-    width: 18px;
-    height: 18px;
+    box-shadow: 0 0 0 2px var(--color-accent);
   }
   .batida.acesa {
     background: var(--color-primary);
@@ -275,6 +276,7 @@
   }
   .compasso {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
   }
