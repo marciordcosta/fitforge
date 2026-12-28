@@ -121,7 +121,8 @@
   .container {
     max-width: 480px;
     margin: 0 auto;
-    padding: var(--space-4);
+    /* O rodapé precisa vencer o padding-bottom de .has-bottom-nav (este seletor tem mais peso). */
+    padding: var(--space-4) var(--space-4) calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + var(--space-5));
   }
   .header {
     display: flex;
