@@ -37,7 +37,9 @@ export interface MusicaRotina {
 
 /** Item de rotina na hora de salvar (o editor monta isso). */
 export interface ItemRotinaMusica {
-  exercicio_id: string;
+  /** Nulo = exercício novo (nasce junto com a rotina). */
+  exercicio_id: string | null;
+  nome: string;
   descanso_seg: number | null;
   observacao: string | null;
   series: { bpm: number; duracao_seg: number }[];
@@ -59,28 +61,6 @@ const SELECT_ROTINA = `id, nome, ordem, exercicios:musica_rotina_exercicios(id, 
 function ordenar(r: MusicaRotina): void {
   r.exercicios.sort((a, b) => a.ordem - b.ordem);
   for (const e of r.exercicios) e.series.sort((a, b) => a.serie - b.serie);
-}
-
-export async function listMusicaExercicios(): Promise<MusicaExercicio[]> {
-  return comCache("musica:listExercicios", async () => {
-    const { data, error } = await supabase
-      .from("musica_exercicios")
-      .select("id, nome, compasso_num, compasso_den")
-      .order("nome", { ascending: true });
-    if (error) throw error;
-    return (data ?? []) as MusicaExercicio[];
-  });
-}
-
-export async function criarMusicaExercicio(nome: string): Promise<MusicaExercicio> {
-  const { data, error } = await supabase
-    .from("musica_exercicios")
-    .insert({ user_id: uid(), nome: nome.trim() })
-    .select("id, nome, compasso_num, compasso_den")
-    .single();
-  if (error) throw error;
-  await invalidarNamespace("musica");
-  return data as MusicaExercicio;
 }
 
 export async function listMusicaRotinas(): Promise<MusicaRotina[]> {
@@ -126,11 +106,18 @@ export async function salvarMusicaRotina(id: string | null, nome: string, itens:
   }
 
   if (itens.length) {
+    // Os exercícios são "avulsos": vivem dentro da rotina. Novos ganham um id aqui; os que já existiam só têm o nome
+    // atualizado (o compasso e o histórico ficam como estavam).
+    const exercicioIds = itens.map((it) => it.exercicio_id ?? crypto.randomUUID());
+    const { error: eEx } = await supabase
+      .from("musica_exercicios")
+      .upsert(itens.map((it, i) => ({ id: exercicioIds[i], user_id: user, nome: it.nome.trim() })), { onConflict: "id" });
+    if (eEx) throw eEx;
     const linhas = itens.map((it, i) => ({
       id: crypto.randomUUID(),
       user_id: user,
       rotina_id: rotinaId,
-      exercicio_id: it.exercicio_id,
+      exercicio_id: exercicioIds[i],
       descanso_seg: it.descanso_seg,
       observacao: it.observacao,
       ordem: i,

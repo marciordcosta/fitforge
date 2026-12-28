@@ -4,26 +4,23 @@
   import { mostrarToast } from "../../lib/toast.svelte";
   import {
     getMusicaRotina,
-    listMusicaExercicios,
-    criarMusicaExercicio,
     salvarMusicaRotina,
     excluirMusicaRotina,
     DESCANSO_PADRAO_SEG,
     BPM_PADRAO_SERIE,
     DURACAO_PADRAO_SERIE_SEG,
-    type MusicaExercicio,
   } from "../../lib/musica/musicaApi";
   import { BPM_MIN, BPM_MAX } from "../../lib/musica/metronomo.svelte";
   import { formatarDuracao } from "../../lib/musica/formatar";
   import WheelPicker from "../../components/WheelPicker.svelte";
-  import Sheet from "../../components/Sheet.svelte";
   import ConfirmDialog from "../../components/ConfirmDialog.svelte";
 
   let { rotinaId }: { rotinaId: string | null } = $props();
 
   interface ItemEditor {
     chave: string;
-    exercicio_id: string;
+    /** Nulo = exercício novo, criado ao salvar a rotina. */
+    exercicio_id: string | null;
     nome: string;
     descanso_seg: number | null;
     series: { chave: string; bpm: number; duracao_seg: number }[];
@@ -124,39 +121,23 @@
     itens[i].series[j].bpm = Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(valor)));
   }
 
-  // ---------- Escolher exercício ----------
-  let mostrarCatalogo = $state(false);
-  let catalogo = $state<MusicaExercicio[]>([]);
-  let busca = $state("");
-  let criando = $state(false);
+  // ---------- Exercício novo ----------
+  /** Item recém-criado: o campo do nome já abre com o cursor. */
+  let focarChave = $state<string | null>(null);
 
-  async function abrirCatalogo() {
-    mostrarCatalogo = true;
-    busca = "";
-    try {
-      catalogo = await listMusicaExercicios();
-    } catch (e) {
-      mostrarToast(`Não carregou os exercícios: ${(e as Error).message}`, 4000);
-    }
+  function focoSeNovo(no: HTMLInputElement, ativo: boolean) {
+    if (ativo) no.focus();
   }
 
-  const filtrado = $derived(catalogo.filter((e) => e.nome.toLowerCase().includes(busca.trim().toLowerCase())));
-  const podeCriar = $derived(busca.trim().length > 0 && !catalogo.some((e) => e.nome.toLowerCase() === busca.trim().toLowerCase()));
-
-  function adicionarExercicio(e: MusicaExercicio) {
-    itens.push({ chave: crypto.randomUUID(), exercicio_id: e.id, nome: e.nome, descanso_seg: DESCANSO_PADRAO_SEG, series: [novaSerie()] });
-    mostrarCatalogo = false;
+  function adicionarExercicio() {
+    const chave = crypto.randomUUID();
+    itens.push({ chave, exercicio_id: null, nome: "", descanso_seg: DESCANSO_PADRAO_SEG, series: [novaSerie()] });
+    focarChave = chave;
   }
 
-  async function criarEAdicionar() {
-    if (criando || !podeCriar) return;
-    criando = true;
-    try {
-      adicionarExercicio(await criarMusicaExercicio(busca));
-    } catch (e) {
-      mostrarToast(`Não criou o exercício: ${(e as Error).message}`, 4000);
-    }
-    criando = false;
+  function resumoItem(it: ItemEditor): string {
+    const seg = it.series.reduce((t, s) => t + s.duracao_seg, 0);
+    return `${it.series.length} ${it.series.length === 1 ? "série" : "séries"} · ${formatarDuracao(seg)}`;
   }
 
   // ---------- Roletas ----------
@@ -169,6 +150,10 @@
       mostrarToast("Dê um nome para a rotina.");
       return;
     }
+    if (itens.some((it) => !it.nome.trim())) {
+      mostrarToast("Dê um nome para todos os exercícios.");
+      return;
+    }
     salvando = true;
     try {
       const id = await salvarMusicaRotina(
@@ -176,6 +161,7 @@
         nome,
         itens.map((it) => ({
           exercicio_id: it.exercicio_id,
+          nome: it.nome,
           descanso_seg: it.descanso_seg,
           observacao: null,
           series: it.series.map((s) => ({ bpm: s.bpm, duracao_seg: s.duracao_seg })),
@@ -225,13 +211,22 @@
     {#each itens as item, i (item.chave)}
       <div class="item">
         <div class="item-topo">
-          <span class="item-nome">{item.nome}</span>
+          <input
+            class="item-nome"
+            type="text"
+            placeholder="Nome do exercício (ex.: Escala maior)"
+            maxlength="60"
+            bind:value={item.nome}
+            use:focoSeNovo={item.chave === focarChave}
+          />
           <div class="item-acoes">
             <button onclick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir">▲</button>
             <button onclick={() => mover(i, 1)} disabled={i === itens.length - 1} aria-label="Descer">▼</button>
             <button class="perigo" onclick={() => removerItem(i)} aria-label="Remover exercício">✕</button>
           </div>
         </div>
+
+        <p class="item-resumo">{resumoItem(item)}</p>
 
         <button class="descanso" onclick={() => (escolhendo = { tipo: "descanso", i })}>
           Descanso: <strong>{item.descanso_seg == null ? "Desativado" : formatarDuracao(item.descanso_seg)}</strong>
@@ -262,28 +257,13 @@
       </div>
     {/each}
 
-    <button class="add-exercicio" onclick={abrirCatalogo}>+ Adicionar exercício</button>
+    <button class="add-exercicio" onclick={adicionarExercicio}>+ Adicionar exercício</button>
 
     {#if rotinaId}
       <button class="excluir" onclick={() => (confirmarExcluir = true)}>Excluir rotina</button>
     {/if}
   {/if}
 </div>
-
-{#if mostrarCatalogo}
-  <Sheet titulo="Adicionar exercício" onFechar={() => (mostrarCatalogo = false)} abrirCompleto>
-    <input class="campo-nome" type="text" placeholder="Buscar ou criar (ex.: Escala maior)" bind:value={busca} />
-    {#if podeCriar}
-      <button class="criar" onclick={criarEAdicionar} disabled={criando}>{criando ? "Criando…" : `Criar “${busca.trim()}”`}</button>
-    {/if}
-    {#each filtrado as e (e.id)}
-      <button class="op" onclick={() => adicionarExercicio(e)}>{e.nome}</button>
-    {/each}
-    {#if !filtrado.length && !podeCriar}
-      <p class="muted">Nenhum exercício ainda. Digite um nome para criar.</p>
-    {/if}
-  </Sheet>
-{/if}
 
 {#if escolhendo?.tipo === "duracao"}
   {@const alvo = escolhendo}
@@ -399,9 +379,28 @@
     margin-bottom: var(--space-2);
   }
   .item-nome {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    padding: 0 var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--surface-fg);
+    font-family: inherit;
     font-size: var(--font-size-md);
     font-weight: 700;
-    min-width: 0;
+  }
+  .item-nome:focus {
+    border-color: var(--surface-border);
+    background: var(--surface-bg);
+    outline: none;
+  }
+  .item-resumo {
+    margin: 0 0 var(--space-3);
+    padding: 0 var(--space-2);
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
   }
   .item-acoes {
     display: flex;
@@ -505,29 +504,5 @@
     font-family: inherit;
     font-weight: 700;
     cursor: pointer;
-  }
-  .criar,
-  .op {
-    display: block;
-    width: 100%;
-    min-height: 48px;
-    padding: var(--space-2) var(--space-3);
-    margin-bottom: var(--space-2);
-    border: 1px solid var(--surface-border);
-    border-radius: var(--radius-md);
-    background: var(--surface-card);
-    color: var(--surface-fg);
-    font-family: inherit;
-    font-size: var(--font-size-base);
-    text-align: left;
-    cursor: pointer;
-  }
-  .criar {
-    border-color: var(--color-primary);
-    color: var(--color-primary);
-    font-weight: 700;
-  }
-  .muted {
-    color: var(--surface-muted);
   }
 </style>
