@@ -40,7 +40,7 @@
   }
   const OPCOES_DURACAO: { valor: number | null; label: string }[] = [
     { valor: null, label: "Sem limite" },
-    ...[30, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 900, 1200, 1800, 2700, 3600].map((s) => ({ valor: s, label: formatarDuracao(s) })),
+    ...[30, 60, 120, 300, 600, 900, 1800, 3600].map((s) => ({ valor: s, label: formatarDuracao(s) })),
   ];
   const OPCOES_ACAO: { valor: number; label: string }[] = [
     { valor: 0, label: "Parar" },
