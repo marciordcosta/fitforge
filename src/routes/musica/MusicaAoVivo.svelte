@@ -186,14 +186,6 @@
           <p class="ultimo">Primeira vez neste exercício</p>
         {/if}
 
-        {#if s.sequencia === i}
-          {@render controles(restanteDescanso != null && !s.ativo)}
-        {:else}
-          <button class="iniciar-ex" disabled={s.sequencia != null} onclick={() => iniciar(i)}>
-            {item.series.some((x) => x.feito) && !item.series.every((x) => x.feito) ? "Continuar exercício" : "Iniciar"}
-          </button>
-        {/if}
-
         {#each item.series as serie, j (serie.serie)}
           <div class="serie" class:feita={serie.feito} class:ativa={s.ativo?.i === i && s.ativo?.j === j}>
             <span class="serie-n">{serie.serie}</span>
@@ -206,6 +198,14 @@
           </div>
         {/each}
         <button class="add-serie" onclick={() => adicionarSerieMusica(i)}>+ Série</button>
+
+        {#if s.sequencia === i}
+          {@render controles(restanteDescanso != null && !s.ativo)}
+        {:else}
+          <button class="iniciar-ex" disabled={s.sequencia != null} onclick={() => iniciar(i)}>
+            {item.series.some((x) => x.feito) && !item.series.every((x) => x.feito) ? "Continuar exercício" : "Iniciar"}
+          </button>
+        {/if}
       </div>
     {/each}
 
@@ -465,7 +465,7 @@
   .iniciar-ex {
     width: 100%;
     height: 44px;
-    margin-bottom: var(--space-3);
+    margin-top: var(--space-3);
     border: none;
     border-radius: var(--radius-md);
     background: var(--color-primary);
@@ -502,7 +502,7 @@
     color: var(--color-danger);
   }
   .item .controles {
-    margin-bottom: var(--space-3);
+    margin-top: var(--space-3);
   }
   .add-serie,
   .add-exercicio {
