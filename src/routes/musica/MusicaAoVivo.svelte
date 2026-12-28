@@ -191,13 +191,16 @@
         {/each}
         <button class="add-serie" onclick={() => adicionarSerieMusica(i)}>+ Série</button>
 
-        {#if s.sequencia === i}
-          {@render controles(restanteDescanso != null && !s.ativo)}
-        {:else}
-          <button class="iniciar-ex" disabled={s.sequencia != null} onclick={() => iniciar(i)}>
-            {item.series.some((x) => x.feito) && !item.series.every((x) => x.feito) ? "Continuar exercício" : "Iniciar"}
-          </button>
-        {/if}
+        <!-- Pausar/Parar ficam no painel do topo; aqui o botão só muda de texto (a altura não muda). -->
+        <button class="iniciar-ex" disabled={s.sequencia != null} onclick={() => iniciar(i)}>
+          {#if s.sequencia === i}
+            Em andamento…
+          {:else if item.series.some((x) => x.feito) && !item.series.every((x) => x.feito)}
+            Continuar exercício
+          {:else}
+            Iniciar
+          {/if}
+        </button>
       </div>
     {/each}
 
@@ -488,9 +491,6 @@
     border-color: transparent;
     background: var(--color-negative-bg);
     color: var(--color-danger);
-  }
-  .item .controles {
-    margin-top: var(--space-3);
   }
   .add-serie,
   .add-exercicio {
