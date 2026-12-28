@@ -229,7 +229,7 @@
     font-weight: 700;
     cursor: pointer;
   }
-  /* Iniciar/Parar e Tap tempo lado a lado, em quadrados. */
+  /* Iniciar/Parar e Tap tempo lado a lado. */
   .acoes {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -237,7 +237,7 @@
     margin-bottom: var(--space-5);
   }
   .tocar {
-    aspect-ratio: 1;
+    height: 56px;
     border: none;
     border-radius: var(--radius-lg);
     background: var(--color-primary);
@@ -252,8 +252,7 @@
     color: var(--color-danger);
   }
   .andamento {
-    aspect-ratio: 1;
-    height: auto;
+    height: 56px;
     border-radius: var(--radius-lg);
     font-size: var(--font-size-md);
     color: var(--surface-muted);
