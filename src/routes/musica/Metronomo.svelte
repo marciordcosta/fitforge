@@ -70,11 +70,12 @@
     <button onclick={() => ajustarBpm(5)}>+5</button>
   </div>
 
-  <button class="tocar" class:ativo={metronomo.tocando} onclick={alternarMetronomo}>
-    {metronomo.tocando ? "Parar" : "Iniciar"}
-  </button>
-
-  <button class="andamento" onclick={tocarAndamento}>Toque de andamento</button>
+  <div class="acoes">
+    <button class="tocar" class:ativo={metronomo.tocando} onclick={alternarMetronomo}>
+      {metronomo.tocando ? "Parar" : "Iniciar"}
+    </button>
+    <button class="andamento" onclick={tocarAndamento}>Tap tempo</button>
+  </div>
 
   <div class="secao">
     <p class="secao-titulo">Compasso</p>
@@ -228,10 +229,15 @@
     font-weight: 700;
     cursor: pointer;
   }
+  /* Iniciar/Parar e Tap tempo lado a lado, em quadrados. */
+  .acoes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+    margin-bottom: var(--space-5);
+  }
   .tocar {
-    width: 100%;
-    height: 56px;
-    margin-bottom: var(--space-3);
+    aspect-ratio: 1;
     border: none;
     border-radius: var(--radius-lg);
     background: var(--color-primary);
@@ -246,8 +252,10 @@
     color: var(--color-danger);
   }
   .andamento {
-    width: 100%;
-    margin-bottom: var(--space-5);
+    aspect-ratio: 1;
+    height: auto;
+    border-radius: var(--radius-lg);
+    font-size: var(--font-size-md);
     color: var(--surface-muted);
     transition: background 80ms linear, color 80ms linear, transform 80ms linear;
   }
