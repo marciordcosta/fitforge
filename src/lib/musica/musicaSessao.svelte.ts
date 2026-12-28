@@ -12,11 +12,9 @@ import {
 import {
   criarMusicaExercicioAvulso,
   excluirRegistrosSessaoMusica,
-  getUltimosRegistrosMusica,
   salvarCompassoMusicaExercicio,
   salvarRegistroSerieMusica,
   type MusicaRotina,
-  type UltimoRegistroMusica,
 } from "./musicaApi";
 
 /** Sessão ao vivo de uma rotina de música (equivalente ao treino ao vivo): guarda quais séries já foram feitas, qual
@@ -39,8 +37,6 @@ export interface ItemSessao {
   compNum: number;
   compDen: number;
   descansoSeg: number | null;
-  /** Última vez que esse exercício foi feito (BPM mais alto e tempo) — pra saber onde parou. */
-  ultimo: UltimoRegistroMusica | null;
   series: SerieSessao[];
 }
 
@@ -108,7 +104,6 @@ export function iniciarSessaoMusica(rotina: MusicaRotina): void {
       compNum: e.exercicio.compasso_num,
       compDen: e.exercicio.compasso_den,
       descansoSeg: e.descanso_seg,
-      ultimo: null,
       series: e.series.map((s) => ({
         serie: s.serie,
         bpm: s.bpm,
@@ -128,15 +123,6 @@ export function iniciarSessaoMusica(rotina: MusicaRotina): void {
     agora: Date.now(),
   };
   relogio = setInterval(pulso, 500);
-  // "Onde parei": a última sessão de cada exercício, buscada em segundo plano.
-  const ids = rotina.exercicios.map((e) => e.exercicio_id);
-  const doId = rotina.id;
-  void getUltimosRegistrosMusica(ids)
-    .then((mapa) => {
-      if (!estado || estado.rotinaId !== doId) return;
-      for (const item of estado.itens) item.ultimo = mapa.get(item.exercicioId) ?? null;
-    })
-    .catch(() => {});
 }
 
 /** Começa o exercício: as séries tocam em sequência, com o descanso entre elas, até a última. Se já havia séries feitas
@@ -335,7 +321,6 @@ export async function adicionarExercicioMusica(nome: string): Promise<void> {
     compNum: ex.compasso_num,
     compDen: ex.compasso_den,
     descansoSeg: 60,
-    ultimo: null,
     series: [{ serie: 1, bpm: BPM_PADRAO_NOVO_EXERCICIO, duracaoSeg: DURACAO_PADRAO_NOVA_SERIE, feito: false, bpmMax: null, duracaoReal: null }],
   });
 }

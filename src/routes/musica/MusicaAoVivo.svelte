@@ -17,7 +17,7 @@
     descartarSessaoMusica,
   } from "../../lib/musica/musicaSessao.svelte";
   import { metronomo, ajustarBpm, NUMERADOR_MIN, NUMERADOR_MAX, DENOMINADORES } from "../../lib/musica/metronomo.svelte";
-  import { formatarDuracao, formatarRelogio, formatarDiaMes, NOME_FIGURA } from "../../lib/musica/formatar";
+  import { formatarDuracao, formatarRelogio, NOME_FIGURA } from "../../lib/musica/formatar";
   import FiguraNota from "./FiguraNota.svelte";
   import Sheet from "../../components/Sheet.svelte";
   import ConfirmDialog from "../../components/ConfirmDialog.svelte";
@@ -178,14 +178,6 @@
             {item.compNum}<span class="barra">/</span><FiguraNota denominador={item.compDen} tamanho={18} />
           </button>
         </div>
-        {#if item.ultimo}
-          <p class="ultimo">
-            Última vez ({formatarDiaMes(item.ultimo.data)}): {item.ultimo.bpmMax ?? "—"} BPM · {formatarDuracao(item.ultimo.duracaoSeg)}
-          </p>
-        {:else}
-          <p class="ultimo">Primeira vez neste exercício</p>
-        {/if}
-
         {#each item.series as serie, j (serie.serie)}
           <div class="serie" class:feita={serie.feito} class:ativa={s.ativo?.i === i && s.ativo?.j === j}>
             <span class="serie-n">{serie.serie}</span>
@@ -403,6 +395,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
+    margin-bottom: var(--space-3);
   }
   .item-nome {
     font-size: var(--font-size-md);
@@ -427,11 +420,6 @@
   .barra {
     color: var(--surface-muted);
     margin: 0 2px;
-  }
-  .ultimo {
-    margin: var(--space-1) 0 var(--space-3);
-    font-size: var(--font-size-sm);
-    color: var(--surface-muted);
   }
   .serie {
     display: grid;
