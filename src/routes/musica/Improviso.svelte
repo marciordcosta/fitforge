@@ -224,6 +224,11 @@
       <span class="canal-valor">{improviso.geral.graves > 0 ? "+" : ""}{improviso.geral.graves}</span>
     </div>
     <div class="canal">
+      <span class="canal-nome">Médios</span>
+      <input class="deslizante" type="range" min="-12" max="12" step="1" value={improviso.geral.medios} style={`--p:${((improviso.geral.medios + 12) / 24) * 100}%`} oninput={(e) => definirGeralImproviso("medios", Number(e.currentTarget.value))} aria-label="Médios geral" />
+      <span class="canal-valor">{improviso.geral.medios > 0 ? "+" : ""}{improviso.geral.medios}</span>
+    </div>
+    <div class="canal">
       <span class="canal-nome">Agudos</span>
       <input class="deslizante" type="range" min="-12" max="12" step="1" value={improviso.geral.agudos} style={`--p:${((improviso.geral.agudos + 12) / 24) * 100}%`} oninput={(e) => definirGeralImproviso("agudos", Number(e.currentTarget.value))} aria-label="Agudos geral" />
       <span class="canal-valor">{improviso.geral.agudos > 0 ? "+" : ""}{improviso.geral.agudos}</span>

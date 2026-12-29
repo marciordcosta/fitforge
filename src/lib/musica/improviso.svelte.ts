@@ -31,9 +31,10 @@ export interface Geral {
   reverb: number;
   volume: number;
   graves: number;
+  medios: number;
   agudos: number;
 }
-const GERAL_PADRAO: Geral = { reverb: 18, volume: 80, graves: 0, agudos: 0 };
+const GERAL_PADRAO: Geral = { reverb: 18, volume: 80, graves: 0, medios: 0, agudos: 0 };
 
 export interface Volumes {
   comp: number;
@@ -110,6 +111,7 @@ function lerPreferencias(): Preferencias {
         reverb: (p as { versaoMix?: number }).versaoMix === 2 ? limitarVolume(p.geral?.reverb, GERAL_PADRAO.reverb) : GERAL_PADRAO.reverb,
         volume: limitarVolume(p.geral?.volume, GERAL_PADRAO.volume),
         graves: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.graves) || 0))),
+        medios: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.medios) || 0))),
         agudos: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.agudos) || 0))),
       },
       variacoes: Object.fromEntries(
@@ -176,7 +178,7 @@ export function definirVolumeImproviso(canal: keyof Volumes, v: number) {
 /** Ajusta a mistura geral (reverb, volume, graves, agudos); vale na hora, mesmo tocando. */
 export function definirGeralImproviso(chave: keyof Geral, v: number) {
   const n = Math.round(v);
-  improviso.geral[chave] = chave === "graves" || chave === "agudos" ? Math.min(12, Math.max(-12, n)) : limitarVolume(n, GERAL_PADRAO[chave]);
+  improviso.geral[chave] = chave === "graves" || chave === "medios" || chave === "agudos" ? Math.min(12, Math.max(-12, n)) : limitarVolume(n, GERAL_PADRAO[chave]);
   aplicarGeral();
   salvarImproviso();
 }
@@ -247,7 +249,7 @@ interface Canais {
   metronomo: GainNode;
 }
 let canais: Canais | null = null;
-let nosGerais: { saida: GainNode; seco: GainNode; sala: GainNode; graves: BiquadFilterNode; agudos: BiquadFilterNode } | null = null;
+let nosGerais: { saida: GainNode; seco: GainNode; sala: GainNode; graves: BiquadFilterNode; medios: BiquadFilterNode; agudos: BiquadFilterNode } | null = null;
 
 function aplicarGeral() {
   if (!nosGerais) return;
@@ -258,6 +260,7 @@ function aplicarGeral() {
   nosGerais.sala.gain.value = Math.sin(m) * 1.6;
   nosGerais.saida.gain.value = 0.9 * (g.volume / 80);
   nosGerais.graves.gain.value = g.graves;
+  nosGerais.medios.gain.value = g.medios;
   nosGerais.agudos.gain.value = g.agudos;
 }
 
@@ -285,10 +288,14 @@ function mixer(): Canais {
   const graves = c.createBiquadFilter();
   graves.type = "lowshelf";
   graves.frequency.value = 120;
+  const medios = c.createBiquadFilter();
+  medios.type = "peaking";
+  medios.frequency.value = 1000;
+  medios.Q.value = 0.7;
   const agudos = c.createBiquadFilter();
   agudos.type = "highshelf";
   agudos.frequency.value = 6000;
-  geral.connect(graves).connect(agudos).connect(compressor).connect(c.destination);
+  geral.connect(graves).connect(medios).connect(agudos).connect(compressor).connect(c.destination);
   const sala = c.createConvolver();
   sala.buffer = respostaSala(c, 2.3, 2.3);
   const salaSaida = c.createGain();
@@ -300,7 +307,7 @@ function mixer(): Canais {
   entradaSala.connect(sala);
   const seco = c.createGain();
   seco.connect(geral);
-  nosGerais = { saida: geral, seco, sala: salaSaida, graves, agudos };
+  nosGerais = { saida: geral, seco, sala: salaSaida, graves, medios, agudos };
   aplicarGeral();
   const canal = (comReverb: boolean) => {
     const g = c.createGain();
