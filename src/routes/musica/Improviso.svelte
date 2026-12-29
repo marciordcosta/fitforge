@@ -486,16 +486,10 @@
           <button class="chip" class:ativo={pendente === "excluir:" + b.id} onclick={() => confirmarAcao("excluir:" + b.id, () => excluirBase(b))}>{pendente === "excluir:" + b.id ? "Excluir?" : "Excluir"}</button>
         </div>
       </div>
-    {:else}
-      {#if !avisoBases}<p class="dica">Nenhuma base salva ainda. Salva tudo: acordes, levada, grade da bateria, sons e mix.</p>{/if}
     {/each}
   </div>
 
   <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
-  <p class="dica">
-    Digite o acorde em cada tempo (ex.: Dm7, F#maj7, Bb, Em7b5). Caixa vazia mantém o acorde anterior. O
-    <b>♪</b> faz o acorde entrar meio tempo antes (toque de novo para <b>♬</b>, um quarto de tempo antes, e outra vez para voltar ao tempo).
-  </p>
   {#each improviso.compassos as c, i (i)}
     <div class="compasso" class:soando={improviso.tocando && improviso.compassoAtual === i}>
       <div class="topo-compasso">
