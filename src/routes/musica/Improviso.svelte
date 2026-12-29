@@ -13,7 +13,7 @@
     aplicarLevadaATodos,
     definirVolumeImproviso,
     definirBatidasPorTempoImproviso,
-    definirSustainImproviso,
+    definirMixImproviso,
     definirGeralImproviso,
     redefinirGeralImproviso,
     proximaVariacaoImproviso,
@@ -158,23 +158,6 @@
           {/each}
         </select>
       </label>
-      {#if inst.chave === "comp"}
-        <div class="canal">
-          <span class="canal-nome">Sustain</span>
-          <input
-            class="deslizante"
-            type="range"
-            min="0"
-            max="100"
-            step="1"
-            value={improviso.sustainComp}
-            style={`--p:${improviso.sustainComp}%`}
-            oninput={(e) => definirSustainImproviso(Number(e.currentTarget.value))}
-            aria-label="Sustain dos acordes"
-          />
-          <span class="canal-valor">{improviso.sustainComp}</span>
-        </div>
-      {/if}
       {#if inst.chave === "bateria"}
         <button class="variar" onclick={proximaVariacaoImproviso}>
           <span>Variação: <b>{nomeVariacao}</b></span>
@@ -200,6 +183,16 @@
           aria-label={`Volume: ${inst.nome}`}
         />
         <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
+      </div>
+      <div class="canal">
+        <span class="canal-nome">Reverb</span>
+        <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.mix[inst.chave].reverb} style={`--p:${improviso.mix[inst.chave].reverb}%`} oninput={(e) => definirMixImproviso(inst.chave, "reverb", Number(e.currentTarget.value))} aria-label={`Reverb: ${inst.nome}`} />
+        <span class="canal-valor">{improviso.mix[inst.chave].reverb}</span>
+      </div>
+      <div class="canal">
+        <span class="canal-nome">Sustain</span>
+        <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.mix[inst.chave].sustain} style={`--p:${improviso.mix[inst.chave].sustain}%`} oninput={(e) => definirMixImproviso(inst.chave, "sustain", Number(e.currentTarget.value))} aria-label={`Sustain: ${inst.nome}`} />
+        <span class="canal-valor">{improviso.mix[inst.chave].sustain}</span>
       </div>
     </div>
   {/each}
@@ -239,11 +232,6 @@
       <span class="canal-nome">Solto</span>
       <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.humano} style={`--p:${improviso.geral.humano}%`} oninput={(e) => definirGeralImproviso("humano", Number(e.currentTarget.value))} aria-label="Humanização: quão solta toca a banda" />
       <span class="canal-valor">{improviso.geral.humano}</span>
-    </div>
-    <div class="canal">
-      <span class="canal-nome">Reverb</span>
-      <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.reverb} style={`--p:${improviso.geral.reverb}%`} oninput={(e) => definirGeralImproviso("reverb", Number(e.currentTarget.value))} aria-label="Reverb geral" />
-      <span class="canal-valor">{improviso.geral.reverb}</span>
     </div>
     <div class="canal">
       <span class="canal-nome">Volume</span>
