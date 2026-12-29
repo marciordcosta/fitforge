@@ -9,7 +9,31 @@ export const METRICAS: { id: Metrica; num: number; den: number; passos: number; 
   { id: "6/8", num: 6, den: 8, passos: 12, maxAcordes: 4 },
 ];
 
-export type SomBateria = "kick" | "snare" | "hihat-closed" | "hihat-open" | "ride" | "clave" | "cowbell" | "crash";
+export type SomBateria =
+  | "kick" | "snare" | "hihat-closed" | "hihat-open" | "ride" | "clave" | "cowbell" | "crash"
+  | "cabasa" | "tambourine" | "conga";
+
+/** Nome da amostra no kit de bateria (LM-2, gravações de bateria e percussão). */
+export const AMOSTRA_BATERIA: Record<SomBateria, string> = {
+  kick: "kick",
+  snare: "snare-m",
+  "hihat-closed": "hhclosed",
+  "hihat-open": "hhopen",
+  ride: "ride",
+  clave: "stick-m",
+  cowbell: "cowbell",
+  crash: "crash",
+  cabasa: "cabasa",
+  tambourine: "tambourine",
+  conga: "conga-m",
+};
+
+/** De onde vem o som de um instrumento da banda (todos são amostras gravadas). */
+export type FonteSom =
+  | { tipo: "piano" } // piano de cauda
+  | { tipo: "ep"; nome: "WurlitzerEP200" | "CP80" | "PianetT" } // piano elétrico
+  | { tipo: "contrabaixo" } // contrabaixo acústico (pizzicato)
+  | { tipo: "sf"; nome: string }; // banco MusyngKite (violão, guitarra, baixo elétrico)
 
 export interface HitBateria {
   passo: number;
@@ -39,10 +63,10 @@ export interface Padrao {
 export interface Estilo {
   id: IdEstilo;
   nome: string;
-  /** Instrumento de acompanhamento (SoundFont General MIDI). */
-  instrumento: string;
+  /** Instrumento de acompanhamento. */
+  comp: FonteSom;
   /** Instrumento do baixo. */
-  baixoInstrumento: string;
+  baixo: FonteSom;
   /** Intervalo (s) entre as notas do acorde, para dar a pegada de violão. 0 = acorde de uma vez. */
   arpejo: number;
   /** Colcheias com balanço de tercina. */
@@ -50,11 +74,11 @@ export interface Estilo {
 }
 
 export const ESTILOS: Estilo[] = [
-  { id: "balada", nome: "Balada / pop", instrumento: "acoustic_grand_piano", baixoInstrumento: "electric_bass_finger", arpejo: 0, swing: false },
-  { id: "poprock", nome: "Pop-rock", instrumento: "electric_guitar_clean", baixoInstrumento: "electric_bass_pick", arpejo: 0.012, swing: false },
-  { id: "funk", nome: "Funk", instrumento: "electric_piano_1", baixoInstrumento: "slap_bass_1", arpejo: 0, swing: false },
-  { id: "samba", nome: "Samba", instrumento: "acoustic_guitar_nylon", baixoInstrumento: "acoustic_bass", arpejo: 0.014, swing: false },
-  { id: "swing", nome: "Swing / jazz", instrumento: "acoustic_grand_piano", baixoInstrumento: "acoustic_bass", arpejo: 0, swing: true },
+  { id: "balada", nome: "Balada / pop", comp: { tipo: "piano" }, baixo: { tipo: "sf", nome: "electric_bass_finger" }, arpejo: 0.006, swing: false },
+  { id: "poprock", nome: "Pop-rock", comp: { tipo: "sf", nome: "electric_guitar_clean" }, baixo: { tipo: "sf", nome: "electric_bass_pick" }, arpejo: 0.012, swing: false },
+  { id: "funk", nome: "Funk", comp: { tipo: "ep", nome: "WurlitzerEP200" }, baixo: { tipo: "sf", nome: "electric_bass_finger" }, arpejo: 0, swing: false },
+  { id: "samba", nome: "Samba", comp: { tipo: "sf", nome: "acoustic_guitar_nylon" }, baixo: { tipo: "contrabaixo" }, arpejo: 0.014, swing: false },
+  { id: "swing", nome: "Swing / jazz", comp: { tipo: "piano" }, baixo: { tipo: "contrabaixo" }, arpejo: 0.008, swing: true },
 ];
 
 export function estiloPorId(id: IdEstilo): Estilo {
@@ -78,7 +102,7 @@ const passos = (de: number, ate: number, cada: number) => {
 const hats = (lista: number[], vel: number, acento = vel): HitBateria[] =>
   lista.map((p) => ({ passo: p, som: "hihat-closed", vel: p % 4 === 0 ? acento : vel }));
 
-export function padrao(id: IdEstilo, metrica: Metrica): Padrao {
+function padraoBase(id: IdEstilo, metrica: Metrica): Padrao {
   if (metrica === "3/4") {
     return {
       bateria: [{ passo: 0, som: "kick", vel: 0.85 }, { passo: 4, som: "snare", vel: 0.45 }, { passo: 8, som: "snare", vel: 0.45 }, ...hats(passos(0, 12, 2), 0.3, 0.45)],
@@ -132,7 +156,9 @@ export function padrao(id: IdEstilo, metrica: Metrica): Padrao {
         bateria: [
           { passo: 0, som: "kick", vel: 0.7 }, { passo: 4, som: "kick", vel: 0.85 }, { passo: 8, som: "kick", vel: 0.7 }, { passo: 12, som: "kick", vel: 0.85 },
           { passo: 6, som: "clave", vel: 0.4 }, { passo: 10, som: "clave", vel: 0.4 }, { passo: 14, som: "snare", vel: 0.3 },
-          ...hats(passos(0, 16, 1), 0.22, 0.4),
+          ...passos(0, 16, 1).map((p): HitBateria => ({ passo: p, som: "cabasa", vel: p % 4 === 0 ? 0.5 : 0.3 })),
+          { passo: 2, som: "tambourine", vel: 0.35 }, { passo: 6, som: "tambourine", vel: 0.4 }, { passo: 10, som: "tambourine", vel: 0.35 }, { passo: 14, som: "tambourine", vel: 0.4 },
+          { passo: 3, som: "conga", vel: 0.35 }, { passo: 11, som: "conga", vel: 0.35 },
         ],
         comp: [{ passo: 0, dur: 2, vel: 0.65 }, { passo: 3, dur: 2, vel: 0.6 }, { passo: 6, dur: 2, vel: 0.65 }, { passo: 8, dur: 2, vel: 0.6 }, { passo: 11, dur: 2, vel: 0.6 }, { passo: 14, dur: 2, vel: 0.65 }],
         baixo: [{ passo: 0, nota: "R", dur: 6, vel: 0.85 }, { passo: 6, nota: "5", dur: 2, vel: 0.7 }, { passo: 8, nota: "R", dur: 6, vel: 0.8 }, { passo: 14, nota: "5", dur: 2, vel: 0.65 }],
@@ -149,4 +175,68 @@ export function padrao(id: IdEstilo, metrica: Metrica): Padrao {
         baixo: [{ passo: 0, nota: "R", dur: 4, vel: 0.85 }, { passo: 4, nota: "3", dur: 4, vel: 0.7 }, { passo: 8, nota: "5", dur: 4, vel: 0.75 }, { passo: 12, nota: "A", dur: 4, vel: 0.7 }],
       };
   }
+}
+
+/** Variações de bateria de cada estilo (a 0 é a original). */
+export const VARIACOES_BATERIA: Record<IdEstilo, string[]> = {
+  balada: ["Padrão", "Aro (cross-stick)", "Pulso"],
+  poprock: ["Padrão", "Quatro no chão", "Meio tempo"],
+  funk: ["Padrão", "Simples", "Pesado"],
+  samba: ["Padrão", "Marcação", "Batucada"],
+  swing: ["Padrão", "Chimbal", "Shuffle"],
+};
+
+const hit = (passo: number, som: SomBateria, vel: number): HitBateria => ({ passo, som, vel });
+
+function bateria44(id: IdEstilo, v: number): HitBateria[] | null {
+  const oitavas = passos(0, 16, 2);
+  switch (`${id}:${v}`) {
+    case "balada:1":
+      return [hit(0, "kick", 0.8), hit(10, "kick", 0.6), hit(4, "clave", 0.75), hit(12, "clave", 0.8), ...hats(oitavas, 0.22, 0.34)];
+    case "balada:2":
+      return [hit(0, "kick", 0.8), hit(8, "kick", 0.65), hit(12, "snare", 0.35), ...hats([0, 4, 8, 12], 0.4, 0.5), hit(14, "hihat-open", 0.35)];
+    case "poprock:1":
+      return [...[0, 4, 8, 12].map((p) => hit(p, "kick", 0.9)), hit(4, "snare", 0.9), hit(12, "snare", 0.95), ...[2, 6, 10, 14].map((p) => hit(p, "hihat-open", 0.45))];
+    case "poprock:2":
+      return [hit(0, "kick", 0.95), hit(10, "kick", 0.75), hit(8, "snare", 0.95), hit(0, "crash", 0.6), ...hats(oitavas, 0.4, 0.55)];
+    case "funk:1":
+      return [hit(0, "kick", 0.9), hit(10, "kick", 0.8), hit(4, "snare", 0.9), hit(12, "snare", 0.9), ...hats(oitavas, 0.4, 0.55)];
+    case "funk:2":
+      return [
+        hit(0, "kick", 1), hit(3, "kick", 0.75), hit(6, "kick", 0.7), hit(10, "kick", 0.85), hit(13, "kick", 0.6),
+        hit(4, "snare", 1), hit(12, "snare", 1), hit(9, "snare", 0.3), hit(14, "snare", 0.3),
+        ...hats(passos(0, 14, 1), 0.28, 0.6), hit(14, "hihat-open", 0.5),
+      ];
+    case "samba:1":
+      return [hit(4, "kick", 0.95), hit(12, "kick", 0.95), hit(0, "kick", 0.4), hit(8, "kick", 0.4), ...passos(0, 16, 2).map((p) => hit(p, "cabasa", p % 4 === 0 ? 0.5 : 0.32)), ...[2, 6, 10, 14].map((p) => hit(p, "tambourine", 0.35))];
+    case "samba:2":
+      return [
+        ...[0, 4, 8, 12].map((p) => hit(p, "kick", 0.75)),
+        ...passos(0, 16, 1).map((p) => hit(p, "cabasa", p % 4 === 0 ? 0.55 : 0.32)),
+        ...[3, 7, 11, 15].map((p) => hit(p, "conga", 0.4)),
+        hit(0, "cowbell", 0.35), hit(6, "cowbell", 0.35), hit(10, "cowbell", 0.35),
+        ...[2, 6, 10, 14].map((p) => hit(p, "tambourine", 0.4)),
+      ];
+    case "swing:1":
+      return [...[0, 4, 8, 12].map((p) => hit(p, "ride", 0.5)), hit(4, "hihat-closed", 0.6), hit(12, "hihat-closed", 0.6), hit(0, "kick", 0.2), hit(8, "kick", 0.2), hit(6, "ride", 0.3), hit(14, "ride", 0.3)];
+    case "swing:2":
+      return [hit(0, "ride", 0.6), hit(6, "ride", 0.45), hit(8, "ride", 0.6), hit(14, "ride", 0.45), hit(0, "kick", 0.5), hit(8, "kick", 0.45), hit(4, "snare", 0.4), hit(12, "snare", 0.45), hit(4, "hihat-closed", 0.4), hit(12, "hihat-closed", 0.4)];
+  }
+  return null;
+}
+
+/** Padrão do estilo na métrica pedida, com a variação de bateria escolhida (0 = original). */
+export function padrao(id: IdEstilo, metrica: Metrica, variacao = 0): Padrao {
+  const base = padraoBase(id, metrica);
+  if (variacao <= 0) return base;
+  if (metrica === "4/4") {
+    const b = bateria44(id, variacao);
+    return b ? { ...base, bateria: b } : base;
+  }
+  // 3/4 e 6/8: duas variações simples.
+  const pulso = metrica === "3/4" ? [0, 4, 8] : [0, 6];
+  if (variacao === 1) {
+    return { ...base, bateria: base.bateria.map((h) => (h.som === "snare" ? { ...h, som: "clave" as SomBateria, vel: 0.7 } : h)) };
+  }
+  return { ...base, bateria: [hit(0, "kick", 0.85), ...pulso.map((p) => hit(p, "hihat-closed", 0.5)), ...(metrica === "6/8" ? [hit(6, "snare", 0.45)] : [])] };
 }

@@ -10,6 +10,8 @@
     definirBpmImproviso,
     definirMetricaImproviso,
     definirEstiloImproviso,
+    definirVolumeImproviso,
+    proximaVariacaoImproviso,
     adicionarCompassoImproviso,
     removerCompassoImproviso,
     duplicarCompassoImproviso,
@@ -17,7 +19,14 @@
     alternarAnteciparImproviso,
   } from "../../lib/musica/improviso.svelte";
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
-  import { ESTILOS, METRICAS } from "../../lib/musica/estilos";
+  import { ESTILOS, METRICAS, VARIACOES_BATERIA } from "../../lib/musica/estilos";
+
+  const CANAIS = [
+    { chave: "comp", nome: "Acordes" },
+    { chave: "baixo", nome: "Baixo" },
+    { chave: "bateria", nome: "Bateria" },
+  ] as const;
+  const nomeVariacao = $derived(VARIACOES_BATERIA[improviso.estilo][improviso.variacoes[improviso.estilo]]);
 
   // Texto em edição de cada caixa ("compasso-caixa"). Só some quando o acorde é aceito ou a caixa fica vazia.
   let rascunhos = $state<Record<string, string>>({});
@@ -121,6 +130,31 @@
         <button class="chip" onclick={() => definirBpmImproviso(improviso.bpm + 5)}>+5</button>
       </div>
     </div>
+  </div>
+
+  <div class="painel">
+    <span class="rotulo">Mixer</span>
+    {#each CANAIS as c (c.chave)}
+      <div class="canal">
+        <span class="canal-nome">{c.nome}</span>
+        <input
+          class="deslizante"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value={improviso.volumes[c.chave]}
+          style={`--p:${improviso.volumes[c.chave]}%`}
+          oninput={(e) => definirVolumeImproviso(c.chave, Number(e.currentTarget.value))}
+          aria-label={`Volume: ${c.nome}`}
+        />
+        <span class="canal-valor">{improviso.volumes[c.chave]}</span>
+      </div>
+    {/each}
+    <button class="variar" onclick={proximaVariacaoImproviso}>
+      <span>Bateria: <b>{nomeVariacao}</b></span>
+      <span class="trocar">Variar ⟳</span>
+    </button>
   </div>
 
   <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
@@ -340,6 +374,85 @@
   .tocar:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+  .canal {
+    display: grid;
+    grid-template-columns: 64px 1fr 28px;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .canal-nome {
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+  }
+  .canal-valor {
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
+    text-align: right;
+  }
+  /* Mesmo deslizante do metrônomo: trilha cinza sem contorno, parte percorrida na cor do app. */
+  .deslizante {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 28px;
+    margin: 0;
+    background: transparent;
+    touch-action: pan-y;
+  }
+  .deslizante:focus {
+    outline: none;
+  }
+  .deslizante::-webkit-slider-runnable-track {
+    height: 6px;
+    border: none;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--color-primary) var(--p), var(--surface-bg) var(--p));
+  }
+  .deslizante::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-primary);
+  }
+  .deslizante::-moz-range-track {
+    height: 6px;
+    border: none;
+    border-radius: 3px;
+    background: var(--surface-bg);
+  }
+  .deslizante::-moz-range-progress {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--color-primary);
+  }
+  .deslizante::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-primary);
+  }
+  .variar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-bg);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+  }
+  .trocar {
+    color: var(--color-primary);
+    font-weight: 800;
   }
   .dica {
     margin: 0 0 var(--space-3);
