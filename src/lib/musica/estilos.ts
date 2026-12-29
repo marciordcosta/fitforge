@@ -421,7 +421,10 @@ export const PECAS: { id: Peca; nome: string }[] = [
   { id: "caixa", nome: "Caixa" },
   { id: "bumbo", nome: "Bumbo" },
 ];
-export const VARIACOES_POR_PECA = 3;
+/** Abas da grade: 0 = padrão, 1 a 5 = variações, 6 = finalização (toca no último compasso da base, no modo automático). */
+export const VARIACOES_POR_PECA = 6;
+export const ABA_FINAL = 6;
+export const NOMES_ABAS = ["Padrão", "Var 1", "Var 2", "Var 3", "Var 4", "Var 5", "Final"];
 
 export interface PassoGrade {
   som: SomBateria;
@@ -451,12 +454,35 @@ function hitsParaPadrao(hits: HitBateria[], peca: Peca, n: number): PadraoPeca {
   return r;
 }
 
-/** Grade de um modelo: o padrão é a levada original; as variações vêm das variações antigas, sem repetir. */
+type FamiliaFinal = "suave" | "worship" | "pop" | "funk" | "seco";
+const FAMILIA_FINAL: Partial<Record<IdEstilo, FamiliaFinal>> = {
+  balada: "suave", swing: "suave", worship: "worship", poprock: "pop", animado: "pop", popmoderno: "pop", funk: "funk", paralamas: "seco", dembow: "seco",
+};
+const FINAIS: Record<FamiliaFinal, HitBateria[]> = {
+  suave: [hit(12, "snare", 0.5), hit(13, "snare", 0.55), hit(14, "tom", 0.65), hit(15, "tom", 0.75)],
+  worship: [hit(10, "tom", 0.45), hit(12, "tom", 0.55), hit(13, "tom", 0.6), hit(14, "tom", 0.7), hit(15, "tom", 0.8)],
+  pop: [hit(8, "snare", 0.5), hit(10, "snare", 0.6), hit(12, "snare", 0.75), hit(13, "snare", 0.75), hit(14, "tom", 0.85), hit(15, "tom", 0.95)],
+  funk: [hit(12, "snare", 0.8), hit(13, "snare", 0.4), hit(14, "snare", 0.6), hit(15, "snare", 0.9)],
+  seco: [hit(12, "snare", 0.6), hit(13, "snare", 0.65), hit(14, "snare", 0.75), hit(15, "snare", 0.9)],
+};
+
+/** Finalização inicial de um modelo (só no 4/4; nos outros compassos começa igual ao padrão): o groove cede aos últimos tempos a um rufo. */
+function finalDoModelo(id: IdEstilo, base: HitBateria[], metrica: Metrica): HitBateria[] {
+  const familia = FAMILIA_FINAL[id];
+  if (metrica !== "4/4" || !familia) return base;
+  const fill = FINAIS[familia];
+  const inicio = Math.min(...fill.map((h) => h.passo));
+  const mantidos = base.filter((h) => h.passo < inicio || (h.som === "kick" && h.passo < 12 && !fill.some((x) => x.passo === h.passo)));
+  return [...mantidos, ...fill];
+}
+
+/** Grade de um modelo: o padrão é a levada original; as variações vêm das variações antigas, sem repetir; a última aba é a finalização. */
 export function gradesDoModelo(id: IdEstilo, metrica: Metrica): Grades {
   const n = METRICAS.find((m) => m.id === metrica)!.passos;
   const base = padrao(id, metrica, 0).bateria;
   const outras: HitBateria[][] = [];
   for (let k = 1; k < VARIACOES_BASE[id].length; k++) outras.push(padrao(id, metrica, k).bateria);
+  const final = finalDoModelo(id, base, metrica);
   const grades = {} as Grades;
   for (const peca of PECAS) {
     const b = hitsParaPadrao(base, peca.id, n);
@@ -465,12 +491,13 @@ export function gradesDoModelo(id: IdEstilo, metrica: Metrica): Grades {
     for (const hits of outras) {
       const p = hitsParaPadrao(hits, peca.id, n);
       const chave = JSON.stringify(p);
-      if (!vistos.has(chave) && variacoes.length < VARIACOES_POR_PECA) {
+      if (!vistos.has(chave) && variacoes.length < VARIACOES_POR_PECA - 1) {
         vistos.add(chave);
         variacoes.push(p);
       }
     }
-    while (variacoes.length < VARIACOES_POR_PECA) variacoes.push(b.map((c) => (c ? { ...c } : null)));
+    while (variacoes.length < VARIACOES_POR_PECA - 1) variacoes.push(b.map((c) => (c ? { ...c } : null)));
+    variacoes.push(hitsParaPadrao(final, peca.id, n));
     grades[peca.id] = { base: b, variacoes };
   }
   return grades;

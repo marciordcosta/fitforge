@@ -3,7 +3,7 @@ import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmoni
 import { arranjarPasso, novaMemoria, VARIACOES_BAIXO, VARIACOES_COMP } from "./arranjo";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
-import { ESTILOS, VARIACOES_BATERIA, PECAS, VARIACOES_POR_PECA, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
+import { ESTILOS, VARIACOES_BATERIA, PECAS, VARIACOES_POR_PECA, ABA_FINAL, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
  * O estado é um singleton: a base continua tocando ao trocar de aba. */
@@ -143,12 +143,16 @@ function lerGrades(v: unknown, levada: IdEstilo): Record<Metrica, Grades> {
     for (const peca of PECAS) {
       const base = padraoPecaValido(g[peca.id]?.base, n);
       const vs = g[peca.id]?.variacoes;
-      const variacoes = Array.isArray(vs) && vs.length === VARIACOES_POR_PECA ? vs.map((x) => padraoPecaValido(x, n)) : null;
-      if (!base || !variacoes || variacoes.some((x) => !x)) {
+      const lidas = Array.isArray(vs) && vs.length >= 3 && vs.length <= VARIACOES_POR_PECA ? vs.map((x) => padraoPecaValido(x, n)) : null;
+      if (!base || !lidas || lidas.some((x) => !x)) {
         ok = false;
         break;
       }
-      lida[peca.id] = { base, variacoes: variacoes as PadraoPeca[] };
+      // Grades antigas (3 variações): as variações novas começam como o padrão e a finalização vem do modelo.
+      const variacoes = lidas as PadraoPeca[];
+      while (variacoes.length < VARIACOES_POR_PECA - 1) variacoes.push(base.map((c) => (c ? { ...c } : null)));
+      if (variacoes.length < VARIACOES_POR_PECA) variacoes.push(modelo[m.id][peca.id].variacoes[VARIACOES_POR_PECA - 1]);
+      lida[peca.id] = { base, variacoes };
     }
     if (ok) modelo[m.id] = lida;
   }
@@ -721,10 +725,18 @@ let barraEscolhida = -1;
 let metricaEscolhida: Metrica = "4/4";
 let hitsDoCompasso: HitBateria[] = [];
 let escolhaDoCompasso: Record<Peca, number> = { chimbal: 0, caixa: 0, bumbo: 0 };
-function sortearBateria(primeiro: boolean) {
-  // Por compasso: metade das vezes o padrão, no resto uma das variações. O primeiro compasso é sempre o padrão.
-  // As três peças andam juntas na mesma variação. Manual: a aba escolhida.
-  const v = !improviso.bateriaAuto ? improviso.abaBateria : primeiro || Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * VARIACOES_POR_PECA);
+function sortearBateria(marcaBarra: number) {
+  // As três peças andam juntas na mesma variação. Manual: a aba escolhida. Automático: o último compasso da base toca a
+  // finalização; nos demais, metade das vezes o padrão e no resto uma das variações (o primeiro compasso é sempre o padrão).
+  const total = improviso.compassos.length;
+  const ultimo = total >= 2 && marcaBarra % total === total - 1;
+  const v = !improviso.bateriaAuto
+    ? improviso.abaBateria
+    : ultimo
+      ? ABA_FINAL
+      : marcaBarra === 0 || Math.random() < 0.5
+        ? 0
+        : 1 + Math.floor(Math.random() * (VARIACOES_POR_PECA - 1));
   const escolha: Record<Peca, number> = { chimbal: v, caixa: v, bumbo: v };
   escolhaDoCompasso = escolha;
   hitsDoCompasso = hitsDaGrade(improviso.grades[improviso.metrica], escolha);
@@ -739,7 +751,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   if (marcaBarra !== barraEscolhida || metricaEscolhida !== improviso.metrica || !improviso.bateriaAuto) {
     barraEscolhida = marcaBarra;
     metricaEscolhida = improviso.metrica;
-    sortearBateria(marcaBarra === 0);
+    sortearBateria(marcaBarra);
   }
   const pad = { bateria: hitsDoCompasso, comp: compDosBumbos(hitsDoCompasso, m.passos) };
   const bateriaGm = somPorId("bateria", improviso.sons.bateria).fonte.tipo === "gm";
@@ -836,15 +848,12 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   });
 
   for (const h of saida.bateria) {
-    const chimbal = h.som === "hihat-closed" || h.som === "ride";
-    // Chimbal e ride não são todos iguais: o tempo forte aparece e a contramão é mais leve; de vez em quando uma batida some.
-    const contorno = chimbal ? (p % 4 === 0 ? 1 : p % 4 === 2 ? 0.9 : 0.76) : 1;
-    if (chimbal && p % 4 !== 0 && Math.random() < 0.035 * hum()) continue;
+    // A bateria toca exatamente o que está desenhado na grade: nada some nem é acrescentado.
     const atrasoPeca = h.som === "snare" ? 0.008 * hum() : h.som === "hihat-closed" && p % 4 === 2 ? -0.003 * hum() : 0;
     bateria.start({
       note: bateriaGm ? NOTA_GM[h.som] : AMOSTRA_BATERIA[h.som],
       time: t + Math.max(-0.01, momento("bateria") + atrasoPeca),
-      velocity: forca(h.vel * (1 - (1 - contorno) * hum()), 110),
+      velocity: forca(h.vel, 110),
       detune: afinar(h.som === "kick" ? 5 : 11),
     } as Parameters<typeof bateria.start>[0]);
   }

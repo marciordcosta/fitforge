@@ -31,7 +31,7 @@
   import { onMount } from "svelte";
   import { listMusicaBasesImproviso, salvarMusicaBaseImproviso, excluirMusicaBaseImproviso, type MusicaBaseImproviso } from "../../lib/musica/musicaApi";
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
-  import { ESTILOS, METRICAS, PECAS, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
+  import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, VARIACOES_POR_PECA, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import Knob from "./Knob.svelte";
 
@@ -47,7 +47,7 @@
 
   // Cada toque numa célula passa para o próximo estado da peça (e volta a vazio no fim).
   const CICLOS: Record<Peca, (PassoGrade | null)[]> = {
-    chimbal: [null, { som: "hihat-closed", vel: 0.5 }, { som: "hihat-closed", vel: 0.95 }, { som: "hihat-open", vel: 0.6 }, { som: "ride", vel: 0.55 }],
+    chimbal: [null, { som: "hihat-closed", vel: 0.5 }, { som: "hihat-closed", vel: 0.95 }, { som: "hihat-open", vel: 0.6 }, { som: "ride", vel: 0.55 }, { som: "crash", vel: 0.8 }],
     caixa: [null, { som: "snare", vel: 0.6 }, { som: "snare", vel: 0.95 }, { som: "clave", vel: 0.7 }, { som: "snare", vel: 0.2 }, { som: "tom", vel: 0.6 }],
     bumbo: [null, { som: "kick", vel: 0.6 }, { som: "kick", vel: 1 }],
   };
@@ -65,7 +65,7 @@
     const proximo = idx < 0 ? null : ciclo[(idx + 1) % ciclo.length];
     definirPassoGrade(peca, aba, i, proximo ? { ...proximo } : null);
   }
-  const SIMBOLOS: Record<string, string> = { kick: "B", snare: "C", clave: "a", tom: "T", "hihat-closed": "x", "hihat-open": "o", ride: "R" };
+  const SIMBOLOS: Record<string, string> = { kick: "B", snare: "S", clave: "a", tom: "T", "hihat-closed": "x", "hihat-open": "o", ride: "R", crash: "C" };
   function simbolo(c: PassoGrade | null): string {
     if (!c) return "";
     if (c.som === "snare" && c.vel < 0.3) return "·";
@@ -292,15 +292,15 @@
       </label>
       {#if inst.chave === "bateria"}
         <div class="abas">
-          {#each [0, 1, 2, 3] as a (a)}
-            <button class="aba" class:ativa={improviso.abaBateria === a} class:tocando={improviso.bateriaAuto && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{a === 0 ? "Padrão" : "Var " + a}</button>
+          {#each NOMES_ABAS as nomeAba, a (a)}
+            <button class="aba" class:ativa={improviso.abaBateria === a} class:tocando={improviso.bateriaAuto && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{nomeAba}</button>
           {/each}
         </div>
         <button class="chip auto" class:ativo={improviso.bateriaAuto} aria-pressed={improviso.bateriaAuto} onclick={alternarBateriaAutoImproviso}>
           Alternar variações sozinho: {improviso.bateriaAuto ? "ligado" : "desligado"}
         </button>
         <p class="dica">
-          {improviso.bateriaAuto ? "A cada compasso a bateria toca o padrão ou uma variação. A aba abaixo é a que você edita." : "Toca a aba escolhida. Desenhe: tudo o que você muda soa na hora."}
+          {improviso.bateriaAuto ? "A cada compasso toca o padrão ou uma variação; o último compasso da base toca o Final. A aba escolhida é a que você edita." : "Toca a aba escolhida. Desenhe: tudo o que você muda soa na hora."}
         </p>
         {#each PECAS as peca (peca.id)}
           {@const gp = improviso.grades[improviso.metrica][peca.id]}
@@ -768,6 +768,7 @@
   }
   .abas {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
   }
   .auto {
