@@ -37,8 +37,8 @@
 
   const INSTRUMENTOS = [
     { chave: "bateria", nome: "Bateria" },
-    { chave: "comp", nome: "Piano" },
     { chave: "baixo", nome: "Baixo" },
+    { chave: "comp", nome: "Piano" },
   ] as const;
   // Grade da bateria: a aba escolhida (0 = padrão, 1 a 3 = variações) vale para as três peças.
   const metricaAtual = $derived(METRICAS.find((m) => m.id === improviso.metrica)!);
