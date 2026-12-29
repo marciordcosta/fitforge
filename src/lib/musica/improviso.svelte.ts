@@ -24,6 +24,8 @@ interface Preferencias {
   geral: Geral;
   variacoesComp: Record<IdEstilo, number>;
   variacoesBaixo: Record<IdEstilo, number>;
+  /** Cliques do metrônomo por tempo: 1, 2 ou 4. */
+  batidasPorTempo: 1 | 2 | 4;
 }
 
 /** Ajustes que atuam sobre a mistura toda. Reverb e volume 0–100; graves e agudos em dB (−12 a +12). */
@@ -80,7 +82,7 @@ function lerVariacoes(v: unknown, nomes: Record<IdEstilo, string[]>): Record<IdE
 }
 
 function lerPreferencias(): Preferencias {
-  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, variacoesComp: { ...VARIACOES_PADRAO }, variacoesBaixo: { ...VARIACOES_PADRAO } };
+  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, variacoesComp: { ...VARIACOES_PADRAO }, variacoesBaixo: { ...VARIACOES_PADRAO }, batidasPorTempo: 1 };
   try {
     const p = JSON.parse(localStorage.getItem(CHAVE) ?? "null") as Partial<Preferencias> | null;
     if (!p) return padraoPrefs;
@@ -106,6 +108,7 @@ function lerPreferencias(): Preferencias {
         baixo: somPorId("baixo", String(p.sons?.baixo ?? "")).id,
         bateria: somPorId("bateria", String(p.sons?.bateria ?? "")).id,
       },
+      batidasPorTempo: [1, 2, 4].includes(Number(p.batidasPorTempo)) ? (Number(p.batidasPorTempo) as 1 | 2 | 4) : 1,
       variacoesComp: lerVariacoes(p.variacoesComp, VARIACOES_COMP),
       variacoesBaixo: lerVariacoes(p.variacoesBaixo, VARIACOES_BAIXO),
       geral: {
@@ -140,6 +143,7 @@ export const improviso = $state({
   compassos: inicial.compassos as Compasso[],
   volumes: inicial.volumes as Volumes,
   geral: inicial.geral as Geral,
+  batidasPorTempo: inicial.batidasPorTempo as 1 | 2 | 4,
   variacoesComp: inicial.variacoesComp as Record<IdEstilo, number>,
   variacoesBaixo: inicial.variacoesBaixo as Record<IdEstilo, number>,
   variacoes: inicial.variacoes as Record<IdEstilo, number>,
@@ -154,8 +158,8 @@ export const improviso = $state({
 });
 
 export function salvarImproviso() {
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo } = improviso;
+  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo }));
 }
 
 export function definirTomImproviso(t: number) {
@@ -167,6 +171,10 @@ export function ajustarTomImproviso(delta: number) {
 }
 export function definirBpmImproviso(b: number) {
   improviso.bpm = Math.min(BPM_MAX_IMPROVISO, Math.max(BPM_MIN_IMPROVISO, Math.round(b)));
+  salvarImproviso();
+}
+export function definirBatidasPorTempoImproviso(n: 1 | 2 | 4) {
+  improviso.batidasPorTempo = n;
   salvarImproviso();
 }
 export function definirMetricaImproviso(m: Metrica) {
@@ -427,12 +435,12 @@ async function prepararInstrumentos(): Promise<void> {
 }
 
 /** Clique do metrônomo (oscilador curto), pelo canal próprio do mixer. */
-function clique(tempo: number, acento: boolean) {
+function clique(tempo: number, acento: boolean, suave = false) {
   const c = contexto();
   const osc = c.createOscillator();
   const env = c.createGain();
-  osc.frequency.value = acento ? 1600 : 1000;
-  env.gain.setValueAtTime(0.9, tempo);
+  osc.frequency.value = acento ? 1600 : suave ? 800 : 1000;
+  env.gain.setValueAtTime(suave ? 0.45 : 0.9, tempo);
   env.gain.exponentialRampToValueAtTime(0.001, tempo + 0.04);
   osc.connect(env).connect(mixer().metronomo);
   osc.start(tempo);
@@ -566,7 +574,12 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
 
   // Metrônomo: um clique por pulso (6/8 sente em 2), mais agudo no início do compasso. Mudo por padrão.
   const pulsos = improviso.metrica === "6/8" ? [0, 6] : improviso.metrica === "3/4" ? [0, 4, 8] : [0, 4, 8, 12];
-  if (improviso.volumes.metronomo > 0 && pulsos.includes(p)) clique(tempo, p === 0);
+  if (improviso.volumes.metronomo > 0 && pulsos.includes(p)) {
+    // Batidas por tempo: o primeiro clique é o do pulso; os demais dividem o pulso em partes iguais, mais suaves.
+    const tamanhoPulso = improviso.metrica === "6/8" ? 6 : 4;
+    const n = improviso.batidasPorTempo;
+    for (let j = 0; j < n; j++) clique(tempo + (j * tamanhoPulso * duracaoPasso) / n, j === 0 && p === 0, j > 0);
+  }
 
   const saida = arranjarPasso({
     estiloComp: improviso.levadas.comp,

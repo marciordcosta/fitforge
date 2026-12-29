@@ -12,6 +12,7 @@
     definirSomImproviso,
     aplicarLevadaATodos,
     definirVolumeImproviso,
+    definirBatidasPorTempoImproviso,
     definirGeralImproviso,
     redefinirGeralImproviso,
     proximaVariacaoImproviso,
@@ -200,6 +201,14 @@
         aria-label="Volume: metrônomo"
       />
       <span class="canal-valor">{improviso.volumes.metronomo}</span>
+    </div>
+    <div class="bloco">
+      <span class="rotulo">Batidas por tempo</span>
+      <div class="chips">
+        {#each [1, 2, 4] as n (n)}
+          <button class="chip" class:ativo={improviso.batidasPorTempo === n} onclick={() => definirBatidasPorTempoImproviso(n as 1 | 2 | 4)}>{n}</button>
+        {/each}
+      </div>
     </div>
   </div>
 
