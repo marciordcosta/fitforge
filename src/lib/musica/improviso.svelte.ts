@@ -224,6 +224,9 @@ export const improviso = $state({
   /** Posição que está soando (para destacar na tela). */
   compassoAtual: -1,
   acordeAtual: -1,
+  /** Passo do compasso que está soando e a variação (0 = padrão) que cada peça da bateria toca nele. */
+  passoAtual: -1,
+  escolhaTocando: { chimbal: 0, caixa: 0, bumbo: 0 } as Record<Peca, number>,
   /** Quantas vezes a base completa já tocou desde o início. */
   volta: 0,
 });
@@ -699,10 +702,12 @@ function acordeSeguinte(indice: number): Acorde | null {
 let barraEscolhida = -1;
 let metricaEscolhida: Metrica = "4/4";
 let hitsDoCompasso: HitBateria[] = [];
+let escolhaDoCompasso: Record<Peca, number> = { chimbal: 0, caixa: 0, bumbo: 0 };
 function sortearBateria(primeiro: boolean) {
   // Por compasso: metade das vezes o padrão, no resto uma das variações. O primeiro compasso é sempre o padrão.
   const escolha = {} as Record<Peca, number>;
   for (const peca of PECAS) escolha[peca.id] = primeiro || Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * VARIACOES_POR_PECA);
+  escolhaDoCompasso = escolha;
   hitsDoCompasso = hitsDaGrade(improviso.grades[improviso.metrica], escolha);
 }
 
@@ -721,6 +726,12 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   const total = improviso.compassos.length;
   const indiceCompasso = Math.floor(passoGlobal / m.passos) % total;
   const p = passoGlobal % m.passos;
+  // Marcador que anda pela grade da bateria, na hora em que o passo soa.
+  const escolhaAgora = { ...escolhaDoCompasso };
+  agendarEm(tempo, () => {
+    improviso.passoAtual = p;
+    if (p === 0) improviso.escolhaTocando = escolhaAgora;
+  });
   const compasso = improviso.compassos[indiceCompasso];
   const proxCompasso = improviso.compassos[(indiceCompasso + 1) % total];
 
@@ -903,6 +914,7 @@ export function pararImproviso() {
   improviso.tocando = false;
   improviso.compassoAtual = -1;
   improviso.acordeAtual = -1;
+  improviso.passoAtual = -1;
   void travaTela?.release().catch(() => {});
   travaTela = null;
 }

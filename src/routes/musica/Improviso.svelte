@@ -300,7 +300,7 @@
               <span class="peca-nome">{peca.nome}</span>
               <div class="abas">
                 {#each [0, 1, 2, 3] as a (a)}
-                  <button class="aba" class:ativa={aba === a} onclick={() => (abas[peca.id] = a)}>{a === 0 ? "Padrão" : "Var " + a}</button>
+                  <button class="aba" class:ativa={aba === a} class:tocando={improviso.tocando && improviso.escolhaTocando[peca.id] === a} onclick={() => (abas[peca.id] = a)}>{a === 0 ? "Padrão" : "Var " + a}</button>
                 {/each}
               </div>
             </div>
@@ -312,6 +312,7 @@
                   class:cheia={celula !== null}
                   class:forte={celula !== null && celula.vel >= 0.8}
                   class:fraca={celula !== null && celula.vel < 0.3}
+                  class:atual={improviso.tocando && improviso.passoAtual === i}
                   aria-label={`${peca.nome}, passo ${i + 1}`}
                   onclick={() => tocarCelula(peca.id, aba, i, celula)}>{simbolo(celula)}</button
                 >
@@ -797,6 +798,18 @@
     font-weight: 800;
     cursor: pointer;
     touch-action: manipulation;
+  }
+  .celula.atual {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+    background: color-mix(in srgb, #fff 28%, var(--surface-bg));
+  }
+  .celula.atual.cheia {
+    background: #fff;
+    color: #0b1c18;
+  }
+  .aba.tocando {
+    box-shadow: inset 0 -3px 0 #fff;
   }
   .celula.tempo {
     border-left: 3px solid var(--surface-muted);
