@@ -107,12 +107,22 @@
   {#if improviso.erro}<p class="erro">{improviso.erro}</p>{/if}
 
   <div class="painel">
-    <div class="bloco">
-      <span class="rotulo">Compasso</span>
-      <div class="chips">
-        {#each METRICAS as m (m.id)}
-          <button class="chip" class:ativo={improviso.metrica === m.id} onclick={() => definirMetricaImproviso(m.id)}>{m.id}</button>
-        {/each}
+    <div class="linha-compasso">
+      <div class="bloco">
+        <span class="rotulo">Compasso</span>
+        <div class="chips">
+          {#each METRICAS as m (m.id)}
+            <button class="chip" class:ativo={improviso.metrica === m.id} onclick={() => definirMetricaImproviso(m.id)}>{m.id}</button>
+          {/each}
+        </div>
+      </div>
+      <div class="bloco bloco-direita">
+        <span class="rotulo">Batidas por tempo</span>
+        <div class="chips">
+          {#each [1, 2, 4] as n (n)}
+            <button class="chip" class:ativo={improviso.batidasPorTempo === n} onclick={() => definirBatidasPorTempoImproviso(n as 1 | 2 | 4)}>{n}</button>
+          {/each}
+        </div>
       </div>
     </div>
     <div class="bloco">
@@ -136,14 +146,6 @@
     </div>
     <div class="linha-metro">
       <Knob rotulo="Metrônomo" valor={improviso.volumes.metronomo} padrao={0} aoMudar={(v) => definirVolumeImproviso("metronomo", v)} />
-      <div class="bloco">
-        <span class="rotulo">Batidas por tempo</span>
-        <div class="chips">
-          {#each [1, 2, 4] as n (n)}
-            <button class="chip" class:ativo={improviso.batidasPorTempo === n} onclick={() => definirBatidasPorTempoImproviso(n as 1 | 2 | 4)}>{n}</button>
-          {/each}
-        </div>
-      </div>
     </div>
   </div>
 
@@ -451,10 +453,21 @@
     gap: var(--space-4);
   }
   .linha-metro {
-    display: grid;
-    grid-template-columns: 64px 1fr;
-    align-items: center;
+    display: flex;
+    justify-content: flex-start;
+  }
+  .linha-compasso {
+    flex-wrap: wrap;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
     gap: var(--space-4);
+  }
+  .bloco-direita {
+    align-items: flex-end;
+  }
+  .bloco-direita .rotulo {
+    text-align: right;
   }
   .topo-geral {
     display: flex;
