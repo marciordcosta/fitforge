@@ -134,6 +134,17 @@
         <button class="chip" onclick={() => definirBpmImproviso(improviso.bpm + 5)}>+5</button>
       </div>
     </div>
+    <div class="linha-metro">
+      <Knob rotulo="Metrônomo" valor={improviso.volumes.metronomo} padrao={0} aoMudar={(v) => definirVolumeImproviso("metronomo", v)} />
+      <div class="bloco">
+        <span class="rotulo">Batidas por tempo</span>
+        <div class="chips">
+          {#each [1, 2, 4] as n (n)}
+            <button class="chip" class:ativo={improviso.batidasPorTempo === n} onclick={() => definirBatidasPorTempoImproviso(n as 1 | 2 | 4)}>{n}</button>
+          {/each}
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="painel">
@@ -195,20 +206,6 @@
       </div>
     </div>
   {/each}
-
-  <div class="painel">
-    <div class="linha-metro">
-      <Knob rotulo="Metrônomo" valor={improviso.volumes.metronomo} padrao={0} aoMudar={(v) => definirVolumeImproviso("metronomo", v)} />
-      <div class="bloco">
-        <span class="rotulo">Batidas por tempo</span>
-        <div class="chips">
-          {#each [1, 2, 4] as n (n)}
-            <button class="chip" class:ativo={improviso.batidasPorTempo === n} onclick={() => definirBatidasPorTempoImproviso(n as 1 | 2 | 4)}>{n}</button>
-          {/each}
-        </div>
-      </div>
-    </div>
-  </div>
 
   <div class="painel">
     <div class="topo-geral">
