@@ -21,7 +21,17 @@ interface Preferencias {
   variacoes: Record<IdEstilo, number>;
   levadas: Record<CanalBanda, IdEstilo>;
   sons: Record<CanalBanda, string>;
+  geral: Geral;
 }
+
+/** Ajustes que atuam sobre a mistura toda. Reverb e volume 0–100; graves e agudos em dB (−12 a +12). */
+export interface Geral {
+  reverb: number;
+  volume: number;
+  graves: number;
+  agudos: number;
+}
+const GERAL_PADRAO: Geral = { reverb: 50, volume: 80, graves: 0, agudos: 0 };
 
 export interface Volumes {
   comp: number;
@@ -55,7 +65,7 @@ function levadaValida(v: unknown): IdEstilo {
 }
 
 function lerPreferencias(): Preferencias {
-  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO } };
+  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO } };
   try {
     const p = JSON.parse(localStorage.getItem(CHAVE) ?? "null") as Partial<Preferencias> | null;
     if (!p) return padraoPrefs;
@@ -81,6 +91,12 @@ function lerPreferencias(): Preferencias {
         baixo: somPorId("baixo", String(p.sons?.baixo ?? "")).id,
         bateria: somPorId("bateria", String(p.sons?.bateria ?? "")).id,
       },
+      geral: {
+        reverb: limitarVolume(p.geral?.reverb, GERAL_PADRAO.reverb),
+        volume: limitarVolume(p.geral?.volume, GERAL_PADRAO.volume),
+        graves: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.graves) || 0))),
+        agudos: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.agudos) || 0))),
+      },
       variacoes: Object.fromEntries(
         (Object.keys(VARIACOES_PADRAO) as IdEstilo[]).map((id) => {
           const n = Number(p.variacoes?.[id]);
@@ -103,6 +119,7 @@ export const improviso = $state({
   sons: inicial.sons as Record<CanalBanda, string>,
   compassos: inicial.compassos as Compasso[],
   volumes: inicial.volumes as Volumes,
+  geral: inicial.geral as Geral,
   variacoes: inicial.variacoes as Record<IdEstilo, number>,
   tocando: false,
   carregando: false,
@@ -115,8 +132,8 @@ export const improviso = $state({
 });
 
 export function salvarImproviso() {
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral } = improviso;
+  localStorage.setItem(CHAVE, JSON.stringify({ tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral }));
 }
 
 export function definirTomImproviso(t: number) {
@@ -137,6 +154,18 @@ export function definirMetricaImproviso(m: Metrica) {
 export function definirVolumeImproviso(canal: keyof Volumes, v: number) {
   improviso.volumes[canal] = limitarVolume(v, 0);
   if (canais) canais[canal].gain.value = improviso.volumes[canal] / 80;
+  salvarImproviso();
+}
+/** Ajusta a mistura geral (reverb, volume, graves, agudos); vale na hora, mesmo tocando. */
+export function definirGeralImproviso(chave: keyof Geral, v: number) {
+  const n = Math.round(v);
+  improviso.geral[chave] = chave === "graves" || chave === "agudos" ? Math.min(12, Math.max(-12, n)) : limitarVolume(n, GERAL_PADRAO[chave]);
+  aplicarGeral();
+  salvarImproviso();
+}
+export function redefinirGeralImproviso() {
+  Object.assign(improviso.geral, GERAL_PADRAO);
+  aplicarGeral();
   salvarImproviso();
 }
 /** Passa para a próxima variação de bateria do estilo atual (volta à primeira depois da última). */
@@ -193,6 +222,16 @@ interface Canais {
   metronomo: GainNode;
 }
 let canais: Canais | null = null;
+let nosGerais: { saida: GainNode; sala: GainNode; graves: BiquadFilterNode; agudos: BiquadFilterNode } | null = null;
+
+function aplicarGeral() {
+  if (!nosGerais) return;
+  const g = improviso.geral;
+  nosGerais.sala.gain.value = g.reverb / 50;
+  nosGerais.saida.gain.value = 0.9 * (g.volume / 80);
+  nosGerais.graves.gain.value = g.graves;
+  nosGerais.agudos.gain.value = g.agudos;
+}
 
 function respostaSala(c: AudioContext, segundos: number, curva: number): AudioBuffer {
   const n = Math.floor(c.sampleRate * segundos);
@@ -215,10 +254,19 @@ function mixer(): Canais {
   compressor.ratio.value = 3;
   compressor.attack.value = 0.01;
   compressor.release.value = 0.2;
-  geral.connect(compressor).connect(c.destination);
+  const graves = c.createBiquadFilter();
+  graves.type = "lowshelf";
+  graves.frequency.value = 120;
+  const agudos = c.createBiquadFilter();
+  agudos.type = "highshelf";
+  agudos.frequency.value = 6000;
+  geral.connect(graves).connect(agudos).connect(compressor).connect(c.destination);
   const sala = c.createConvolver();
   sala.buffer = respostaSala(c, 1.5, 2.6);
-  sala.connect(geral);
+  const salaSaida = c.createGain();
+  sala.connect(salaSaida).connect(geral);
+  nosGerais = { saida: geral, sala: salaSaida, graves, agudos };
+  aplicarGeral();
   const canal = (envioSala: number) => {
     const g = c.createGain();
     g.connect(geral);

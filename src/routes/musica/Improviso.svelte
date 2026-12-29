@@ -12,6 +12,8 @@
     definirSomImproviso,
     aplicarLevadaATodos,
     definirVolumeImproviso,
+    definirGeralImproviso,
+    redefinirGeralImproviso,
     proximaVariacaoImproviso,
     adicionarCompassoImproviso,
     removerCompassoImproviso,
@@ -189,6 +191,33 @@
         aria-label="Volume: metrônomo"
       />
       <span class="canal-valor">{improviso.volumes.metronomo}</span>
+    </div>
+  </div>
+
+  <div class="painel">
+    <div class="topo-geral">
+      <span class="instr-nome">Mix geral</span>
+      <button class="link" onclick={redefinirGeralImproviso}>Redefinir</button>
+    </div>
+    <div class="canal">
+      <span class="canal-nome">Reverb</span>
+      <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.reverb} style={`--p:${improviso.geral.reverb}%`} oninput={(e) => definirGeralImproviso("reverb", Number(e.currentTarget.value))} aria-label="Reverb geral" />
+      <span class="canal-valor">{improviso.geral.reverb}</span>
+    </div>
+    <div class="canal">
+      <span class="canal-nome">Volume</span>
+      <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.volume} style={`--p:${improviso.geral.volume}%`} oninput={(e) => definirGeralImproviso("volume", Number(e.currentTarget.value))} aria-label="Volume geral" />
+      <span class="canal-valor">{improviso.geral.volume}</span>
+    </div>
+    <div class="canal">
+      <span class="canal-nome">Graves</span>
+      <input class="deslizante" type="range" min="-12" max="12" step="1" value={improviso.geral.graves} style={`--p:${((improviso.geral.graves + 12) / 24) * 100}%`} oninput={(e) => definirGeralImproviso("graves", Number(e.currentTarget.value))} aria-label="Graves geral" />
+      <span class="canal-valor">{improviso.geral.graves > 0 ? "+" : ""}{improviso.geral.graves}</span>
+    </div>
+    <div class="canal">
+      <span class="canal-nome">Agudos</span>
+      <input class="deslizante" type="range" min="-12" max="12" step="1" value={improviso.geral.agudos} style={`--p:${((improviso.geral.agudos + 12) / 24) * 100}%`} oninput={(e) => definirGeralImproviso("agudos", Number(e.currentTarget.value))} aria-label="Agudos geral" />
+      <span class="canal-valor">{improviso.geral.agudos > 0 ? "+" : ""}{improviso.geral.agudos}</span>
     </div>
   </div>
 
@@ -413,6 +442,11 @@
   .instrumento {
     gap: var(--space-3);
   }
+  .topo-geral {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
   .instr-nome {
     font-weight: 800;
   }
@@ -437,7 +471,7 @@
   }
   .canal {
     display: grid;
-    grid-template-columns: 84px 1fr 28px;
+    grid-template-columns: 84px 1fr 34px;
     align-items: center;
     gap: var(--space-3);
   }
