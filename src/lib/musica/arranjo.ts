@@ -285,6 +285,13 @@ function passosDoBaixo(c: ContextoPasso, d: number): number[] {
   return [...escolhidos].sort((a, b) => a - b);
 }
 
+/** O baixo só toca a raiz do acorde que está soando (na oitava mais próxima): sem quintas, terças nem notas de aproximação,
+ * que soavam estranhas na troca de acorde. Para voltar às linhas com passagem, ponha false. */
+const BAIXO_SO_RAIZ = true;
+function snapRaiz(c: ContextoPasso, nota: number): number {
+  return BAIXO_SO_RAIZ ? notaPerto(tonsBaixo(c.acorde, c.tom).raiz, nota) : nota;
+}
+
 function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | null {
   const p = c.passo;
   // O swing caminha em partes iguais; nas demais levadas o baixo segue o bumbo.
@@ -337,6 +344,7 @@ function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | 
     if (g === "A") vel = 0.64;
   }
 
+  nota = snapRaiz(c, nota);
   nota = Math.min(FAIXA_BAIXO[1], Math.max(FAIXA_BAIXO[0], nota));
   c.mem.baixo = nota;
   // Uma nota por compasso fica segurada até o acorde acabar; com mais notas, cada uma dura quase o seu espaço.
@@ -506,6 +514,7 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
     vel = 0.78;
   }
   if (nota === null) return null;
+  nota = snapRaiz(c, nota);
   nota = Math.min(FAIXA_BAIXO[1], Math.max(FAIXA_BAIXO[0], nota));
   c.mem.baixo = nota;
   return { nota, dur: Math.max(1, Math.min(dur, c.fimAcorde - p + (p === 14 ? 2 : 0))), vel: Math.min(1, vel * intens) };
