@@ -1,5 +1,7 @@
 import { Soundfont, ElectricPiano, SplendidGrandPiano, CacheStorage as CacheSmplr } from "smplr";
 import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmonia";
+import { iniciarRelogio } from "./relogio";
+import { iniciarSegundoPlano, pararSegundoPlano } from "./segundoPlano";
 import { arranjarPasso, bateriaSemAcorde, novaMemoria, type SaidaPasso } from "./arranjo";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
@@ -776,10 +778,13 @@ const afinar = (cents: number) => gauss() * cents * hum();
 // ---------------------------------------------------------------------------------------------
 // Agendador: usa o relógio do AudioContext com antecedência, como no metrônomo.
 
+/** Com o app na frente agenda 0,25 s adiante (edições na grade soam logo); no segundo plano, 2 s, para o som não
+ *  falhar se o sistema atrasar o relógio. */
 const ANTECEDENCIA_S = 0.25;
+const ANTECEDENCIA_FUNDO_S = 2;
 const PASSO_TIMER_MS = 25;
 
-let timer: ReturnType<typeof setInterval> | null = null;
+let pararRelogio: (() => void) | null = null;
 let passoGlobal = 0;
 let memoria = novaMemoria();
 let proximoTempo = 0;
@@ -992,7 +997,8 @@ function tique() {
   // O andamento "respira": oscila de leve ao longo da música, como quem toca junto e não como relógio.
   const respiro = 1 + hum() * (0.008 * Math.sin(passoGlobal / 41) + 0.004 * Math.sin(passoGlobal / 17));
   const duracaoPasso = (60 / improviso.bpm / 4) * respiro; // semicolcheia; o BPM é de semínima
-  while (proximoTempo < c.currentTime + ANTECEDENCIA_S) {
+  const antecedencia = document.visibilityState === "hidden" ? ANTECEDENCIA_FUNDO_S : ANTECEDENCIA_S;
+  while (proximoTempo < c.currentTime + antecedencia) {
     agendarPasso(proximoTempo, duracaoPasso);
     proximoTempo += duracaoPasso;
     passoGlobal++;
@@ -1025,13 +1031,24 @@ export async function iniciarImproviso() {
   proximoTempo = contexto().currentTime + 0.12;
   improviso.tocando = true;
   tique();
-  timer = setInterval(tique, PASSO_TIMER_MS);
+  pararRelogio = iniciarRelogio(PASSO_TIMER_MS, tique);
   void pedirTravaTela();
+  iniciarSegundoPlano("Improviso", "Tocando a base");
 }
 
+// Ao voltar para o app (ou ao sair dele), garante que o áudio não ficou suspenso e a trava de tela volta.
+document.addEventListener("visibilitychange", () => {
+  if (!improviso.tocando) return;
+  const c = contexto();
+  if (c.state === "suspended") void c.resume();
+  // O sistema solta a trava de tela ao ir para o segundo plano: ao voltar, pede de novo.
+  if (document.visibilityState === "visible" && (!travaTela || travaTela.released)) void pedirTravaTela();
+});
+
 export function pararImproviso() {
-  if (timer) clearInterval(timer);
-  timer = null;
+  pararRelogio?.();
+  pararRelogio = null;
+  pararSegundoPlano();
   for (const t of avisos) clearTimeout(t);
   avisos.clear();
   for (const i of instrumentos.values()) i.stop();

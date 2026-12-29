@@ -45,6 +45,12 @@
 
         </activity>
 
+        <!-- Mantém o Improviso tocando com a tela bloqueada ou com outro app na frente (SegundoPlanoService). -->
+        <service
+            android:name=".SegundoPlanoService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -65,4 +71,9 @@
          sem ela declarada aqui o Android nega sem nem mostrar o diálogo. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Serviço em primeiro plano de música (Improviso em segundo plano), CPU acordada e aviso "tocando". -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>
