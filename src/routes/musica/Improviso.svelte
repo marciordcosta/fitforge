@@ -93,6 +93,8 @@
   // Menu de preenchimento: botão direito (ou toque longo) numa casa da grade.
   let menu = $state<{ peca: Peca; aba: number; i: number } | null>(null);
   let confirmaTudo = $state(false);
+  /** Grade da bateria recolhida por padrão: fechada não tem botões nem acompanha a música (menos DOM e menos trabalho). */
+  let editandoBateria = $state(false);
   let tempoLongo: ReturnType<typeof setTimeout> | undefined;
   let longoAberto = false;
   function abrirMenu(peca: Peca, aba: number, i: number) {
@@ -396,6 +398,8 @@
           <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
         </div>
       {#if inst.chave === "bateria"}
+        <button class="link editar-bateria" aria-expanded={editandoBateria} onclick={() => (editandoBateria = !editandoBateria)}>{editandoBateria ? "Fechar edição" : "Editar bateria"}</button>
+        {#if editandoBateria}
         <div class="abas-linha">
           <div class="abas">
             {#each NOMES_ABAS as nomeAba, a (a)}
@@ -475,6 +479,7 @@
             }}>{confirmaTudo ? "Limpar tudo mesmo?" : "Limpar tudo"}</button
           >
         </div>
+        {/if}
       {/if}
       <div class="knobs">
         <Knob rotulo="Sustain" valor={improviso.mix[inst.chave].sustain} aoMudar={(v) => definirMixImproviso(inst.chave, "sustain", v)} />
