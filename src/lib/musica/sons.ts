@@ -27,20 +27,10 @@ export const SONS: Record<CanalBanda, Som[]> = {
     { id: "pad-atmosfera", nome: "Pad Atmosfera (Worship)", fonte: gm(0, 99) },
   ],
   baixo: [
-    { id: "contrabaixo", nome: "Contrabaixo acústico (pizzicato)", fonte: { tipo: "contrabaixo" } },
     { id: "contrabaixo-gu", nome: "Contrabaixo (GeneralUser)", fonte: gm(0, 32) },
     { id: "baixo-dedo", nome: "Baixo elétrico (dedos)", fonte: sf("electric_bass_finger") },
-    { id: "baixo-dedo-gu", nome: "Baixo elétrico dedos (GeneralUser)", fonte: gm(0, 33) },
-    { id: "baixo-palheta", nome: "Baixo elétrico (palheta)", fonte: sf("electric_bass_pick") },
-    { id: "baixo-palheta-gu", nome: "Baixo palheta (GeneralUser)", fonte: gm(0, 34) },
-    { id: "fretless", nome: "Baixo fretless", fonte: sf("fretless_bass") },
-    { id: "fretless-gu", nome: "Fretless (GeneralUser)", fonte: gm(0, 35) },
-    { id: "baixo-pesado-palheta", nome: "Baixo pesado (palheta, saturado)", fonte: gm(0, 34), pesado: true },
     { id: "baixo-pesado-dedo", nome: "Baixo pesado (dedos, saturado)", fonte: gm(0, 33), pesado: true },
-    { id: "baixo-synth", nome: "Baixo synth", fonte: gm(0, 38), pesado: true },
     { id: "baixo-synth2", nome: "Baixo synth 2", fonte: gm(0, 39), pesado: true },
-    { id: "slap", nome: "Baixo slap", fonte: sf("slap_bass_1") },
-    { id: "slap-gu", nome: "Slap (GeneralUser)", fonte: gm(0, 36) },
   ],
   bateria: [
     { id: "kit-standard", nome: "Kit padrão", fonte: gm(128, 0) },
@@ -55,7 +45,7 @@ export const SONS: Record<CanalBanda, Som[]> = {
 /** Som inicial de cada instrumento. */
 export const SOM_PADRAO: Record<CanalBanda, string> = {
   comp: "piano-splendid",
-  baixo: "contrabaixo",
+  baixo: "contrabaixo-gu",
   bateria: "kit-standard",
 };
 
