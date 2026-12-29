@@ -382,6 +382,11 @@
           {/each}
         </select>
       </label>
+      <div class="canal">
+        <span class="canal-nome">Volume</span>
+        <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.volumes[inst.chave]} style={`--p:${improviso.volumes[inst.chave]}%`} oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))} aria-label={`Volume: ${inst.nome}`} />
+        <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
+      </div>
       {#if inst.chave === "bateria"}
         <div class="abas-linha">
           <div class="abas">
@@ -460,9 +465,9 @@
         </div>
       {/if}
       <div class="knobs">
-        <Knob rotulo="Volume" valor={improviso.volumes[inst.chave]} padrao={80} aoMudar={(v) => definirVolumeImproviso(inst.chave, v)} />
         <Knob rotulo="Sustain" valor={improviso.mix[inst.chave].sustain} aoMudar={(v) => definirMixImproviso(inst.chave, "sustain", v)} />
         <Knob rotulo="Reverb" valor={improviso.mix[inst.chave].reverb} aoMudar={(v) => definirMixImproviso(inst.chave, "reverb", v)} />
+        <Knob rotulo="Comp" valor={improviso.mix[inst.chave].compressor} padrao={50} aoMudar={(v) => definirMixImproviso(inst.chave, "compressor", v)} />
         <Knob rotulo="Agudo" valor={improviso.mix[inst.chave].agudos} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "agudos", v)} />
         <Knob rotulo="Médio" valor={improviso.mix[inst.chave].medios} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "medios", v)} />
         <Knob rotulo="Grave" valor={improviso.mix[inst.chave].graves} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "graves", v)} />

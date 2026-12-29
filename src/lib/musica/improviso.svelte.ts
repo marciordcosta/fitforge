@@ -43,11 +43,13 @@ export interface MixCanal {
   graves: number;
   medios: number;
   agudos: number;
+  /** Quanto o instrumento é comprimido, 0–100 (50 = o ajuste original de cada instrumento). */
+  compressor: number;
 }
 const MIX_PADRAO: Record<CanalBanda, MixCanal> = {
-  comp: { reverb: 20, sustain: 65, graves: 0, medios: 0, agudos: 0 },
-  baixo: { reverb: 5, sustain: 30, graves: 0, medios: 0, agudos: 0 },
-  bateria: { reverb: 15, sustain: 15, graves: 0, medios: 0, agudos: 0 },
+  comp: { reverb: 20, sustain: 65, graves: 0, medios: 0, agudos: 0, compressor: 50 },
+  baixo: { reverb: 5, sustain: 30, graves: 0, medios: 0, agudos: 0, compressor: 50 },
+  bateria: { reverb: 15, sustain: 15, graves: 0, medios: 0, agudos: 0, compressor: 50 },
 };
 
 /** Ajustes que atuam sobre a mistura toda: volume 0–100 e quanto a banda toca "solta". */
@@ -94,6 +96,7 @@ function lerMix(p: Partial<Preferencias>): Record<CanalBanda, MixCanal> {
   const r = structuredClone(MIX_PADRAO);
   for (const k of ["comp", "baixo", "bateria"] as const) {
     r[k].reverb = limitarVolume(m?.[k]?.reverb, MIX_PADRAO[k].reverb);
+    r[k].compressor = limitarVolume(m?.[k]?.compressor, MIX_PADRAO[k].compressor);
     r[k].sustain = limitarVolume(m?.[k]?.sustain, k === "comp" && antigo !== undefined ? limitarVolume(antigo, 65) : MIX_PADRAO[k].sustain);
     for (const e of ["graves", "medios", "agudos"] as const) r[k][e] = Math.min(12, Math.max(-12, Math.round(Number(m?.[k]?.[e]) || 0)));
   }
@@ -388,6 +391,23 @@ interface NosCanal {
   seco: GainNode;
   envio: GainNode;
   pedalEnvio: GainNode;
+  compressor: DynamicsCompressorNode;
+  makeup: GainNode;
+}
+/** Compressor de cada instrumento no ponto 50 do botão (o ajuste original). */
+const COMPRESSOR_BASE: Record<CanalBanda, { limiar: number; razao: number; ganho: number }> = {
+  comp: { limiar: -28, razao: 5, ganho: 0.8 },
+  baixo: { limiar: -22, razao: 4, ganho: 0.75 },
+  bateria: { limiar: -20, razao: 3, ganho: 1.8 },
+};
+/** Botão de 0 a 100: 0 quase não comprime, 50 é o ajuste original, 100 comprime bem forte (com ganho compensado). */
+function parametrosCompressor(canal: CanalBanda, valor: number) {
+  const b = COMPRESSOR_BASE[canal];
+  const x = (valor - 50) / 50; // −1..1
+  const limiar = b.limiar + (x < 0 ? -x * 18 : -x * 14);
+  const razao = x < 0 ? 1 + (b.razao - 1) * (1 + x) : b.razao + x * 4;
+  const ganho = b.ganho * Math.pow(10, ((b.limiar - limiar) * (x > 0 ? 0.3 : 0.12)) / 20);
+  return { limiar, razao, ganho };
 }
 let nosGerais: { saida: GainNode } | null = null;
 const nosCanais: Partial<Record<CanalBanda, NosCanal>> = {};
@@ -404,6 +424,10 @@ function aplicarMixCanais() {
     n.seco.gain.value = Math.cos(m);
     n.envio.gain.value = Math.sin(m) * 1.6;
     n.pedalEnvio.gain.value = (improviso.mix[k].sustain / 100) * 0.55;
+    const pc = parametrosCompressor(k, improviso.mix[k].compressor);
+    n.compressor.threshold.value = pc.limiar;
+    n.compressor.ratio.value = pc.razao;
+    n.makeup.gain.value = pc.ganho;
   }
 }
 
@@ -467,11 +491,13 @@ function mixer(): Canais {
     k.connect(g);
     return { entrada: k, saida: g };
   };
-  const canal = (nome: CanalBanda | null, compressao?: { limiar: number; razao: number; ganho: number }) => {
+  const canal = (nome: CanalBanda | null) => {
     const g = c.createGain();
     let saida: AudioNode = g;
-    if (compressao) {
-      const k = compressorCanal(compressao.limiar, compressao.razao, compressao.ganho);
+    let k: ReturnType<typeof compressorCanal> | null = null;
+    if (nome) {
+      const b = COMPRESSOR_BASE[nome];
+      k = compressorCanal(b.limiar, b.razao, b.ganho);
       g.connect(k.entrada);
       saida = k.saida;
     }
@@ -494,7 +520,7 @@ function mixer(): Canais {
       agudos.connect(seco).connect(geral);
       agudos.connect(envio).connect(entradaSala);
       agudos.connect(pedalEnvio).connect(pedalFiltro);
-      nosCanais[nome] = { graves, medios, agudos, seco, envio, pedalEnvio };
+      nosCanais[nome] = { graves, medios, agudos, seco, envio, pedalEnvio, compressor: k!.entrada, makeup: k!.saida };
     } else {
       // O metrônomo fica seco e fora do volume geral: tem só o próprio volume.
       const fixo = c.createGain();
@@ -504,9 +530,9 @@ function mixer(): Canais {
     return g;
   };
   canais = {
-    comp: canal("comp", { limiar: -28, razao: 5, ganho: 0.8 }),
-    baixo: canal("baixo", { limiar: -22, razao: 4, ganho: 0.75 }),
-    bateria: canal("bateria", { limiar: -20, razao: 3, ganho: 1.8 }),
+    comp: canal("comp"),
+    baixo: canal("baixo"),
+    bateria: canal("bateria"),
     metronomo: canal(null),
   };
   aplicarMixCanais();
