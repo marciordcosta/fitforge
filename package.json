@@ -32,6 +32,7 @@
     "chart.js": "^4.5.1",
     "idb": "^8.0.3",
     "jspdf": "^4.2.1",
-    "jspdf-autotable": "^5.0.9"
+    "jspdf-autotable": "^5.0.9",
+    "soundtouchjs": "^0.3.0"
   }
 }

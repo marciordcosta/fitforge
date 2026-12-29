@@ -10,7 +10,7 @@
   const CARDS = [
     { chave: "metronomo", titulo: "Metrônomo", texto: "Treino livre: BPM, compasso e clique", pronto: true },
     { chave: "rotinas", titulo: "Rotinas", texto: "Exercícios em sequência, com BPM e duração", pronto: true },
-    { chave: "ouvido", titulo: "Ouvido", texto: "Sorteio de tom para treinar o ouvido", pronto: false },
+    { chave: "ouvido", titulo: "Ouvido", texto: "Ache o tom de uma música sorteada", pronto: true },
     { chave: "improviso", titulo: "Improviso", texto: "Base por acordes com tom e tempo sorteados", pronto: false },
   ];
 </script>
@@ -24,6 +24,12 @@
     {@render carregando()}
   {:then { default: Metronomo }}
     <Metronomo />
+  {/await}
+{:else if segmentos[0] === "ouvido"}
+  {#await import("./Ouvido.svelte")}
+    {@render carregando()}
+  {:then { default: Ouvido }}
+    <Ouvido />
   {/await}
 {:else if segmentos[0] === "rotinas"}
   {#await import("./MusicaRotinas.svelte")}
