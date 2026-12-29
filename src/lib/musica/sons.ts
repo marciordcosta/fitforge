@@ -20,7 +20,6 @@ export const SONS: Record<CanalBanda, Som[]> = {
   comp: [
     { id: "piano-splendid", nome: "Piano de cauda (Splendid)", fonte: { tipo: "piano" } },
     { id: "piano-gu", nome: "Piano de cauda (GeneralUser)", fonte: gm(0, 0) },
-    { id: "piano-brilhante", nome: "Piano brilhante", fonte: gm(0, 1) },
     { id: "rhodes", nome: "Rhodes", fonte: gm(0, 4) },
     { id: "wurlitzer", nome: "Wurlitzer", fonte: { tipo: "ep", nome: "WurlitzerEP200" } },
     { id: "cp80", nome: "Piano elétrico CP80", fonte: { tipo: "ep", nome: "CP80" } },
