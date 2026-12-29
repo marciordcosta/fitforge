@@ -33,7 +33,7 @@
   } from "../../lib/musica/improviso.svelte";
   import { onMount } from "svelte";
   import { listMusicaBasesImproviso, salvarMusicaBaseImproviso, excluirMusicaBaseImproviso, type MusicaBaseImproviso } from "../../lib/musica/musicaApi";
-  import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
+  import { NOMES_TOM, cifra, lerCifra, nomeGrau } from "../../lib/musica/harmonia";
   import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, nomeLongoAba, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import Knob from "./Knob.svelte";
@@ -274,13 +274,13 @@
       <button class="passo" onclick={() => ajustarTomImproviso(-1)} aria-label="Descer um semitom">−</button>
       <div class="tom-valor">
         <span class="rotulo">Tom</span>
-        <span class="tom">{nomeTom(improviso.tom)}</span>
+        <span class="tom">{nomeGrau(improviso.tom)}</span>
       </div>
       <button class="passo" onclick={() => ajustarTomImproviso(1)} aria-label="Subir um semitom">+</button>
     </div>
     <div class="grade-tons">
       {#each NOMES_TOM as _, t (t)}
-        <button class="chip" class:ativo={improviso.tom === t} onclick={() => definirTomImproviso(t)}>{nomeTom(t)}</button>
+        <button class="chip" class:ativo={improviso.tom === t} onclick={() => definirTomImproviso(t)}>{nomeGrau(t)}</button>
       {/each}
     </div>
   </div>

@@ -125,8 +125,11 @@ export function lerCifra(texto: string, tom: number): Acorde | null {
   return { g: (((pc - tom) % 12) + 12) % 12, q };
 }
 
-export function nomeTom(tom: number): string {
-  return NOMES_TOM[((tom % 12) + 12) % 12].replace("b", "♭").replace("#", "♯");
+const NOMES_GRAU = ["I", "♭II", "II", "♭III", "III", "IV", "♯IV", "V", "♭VI", "VI", "♭VII", "VII"];
+
+/** Nome do tom como grau: quanto a base está transposta acima do que foi escrito (I = sem transpor). */
+export function nomeGrau(tom: number): string {
+  return NOMES_GRAU[((tom % 12) + 12) % 12];
 }
 
 /** Cifra do acorde no tom dado, ex.: tom 0 + {g:2,q:"m7"} → "Dm7". Escreve com bemóis ou sustenidos conforme o tom. */
