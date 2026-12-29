@@ -9,7 +9,6 @@
     definirTomImproviso,
     definirBpmImproviso,
     definirMetricaImproviso,
-    definirLevadaImproviso,
     definirSomImproviso,
     aplicarLevadaATodos,
     definirVolumeImproviso,
@@ -128,7 +127,7 @@
   </div>
 
   <div class="painel">
-    <span class="rotulo">Atalho: mesma levada para todos</span>
+    <span class="rotulo">Levada</span>
     <div class="chips">
       {#each ESTILOS as e (e.id)}
         <button
@@ -148,14 +147,6 @@
         <select value={improviso.sons[inst.chave]} onchange={(e) => definirSomImproviso(inst.chave, e.currentTarget.value)}>
           {#each SONS[inst.chave] as som (som.id)}
             <option value={som.id}>{som.nome}</option>
-          {/each}
-        </select>
-      </label>
-      <label class="seletor">
-        <span>Levada</span>
-        <select value={improviso.levadas[inst.chave]} onchange={(e) => definirLevadaImproviso(inst.chave, e.currentTarget.value as (typeof ESTILOS)[number]["id"])}>
-          {#each ESTILOS as est (est.id)}
-            <option value={est.id}>{est.nome}</option>
           {/each}
         </select>
       </label>
