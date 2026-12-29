@@ -97,11 +97,13 @@
   let longoAberto = false;
   function abrirMenu(peca: Peca, aba: number, i: number) {
     confirmaTudo = false;
+    menuAbertoEm = Date.now();
     menu = { peca, aba, i };
   }
+  let menuAbertoEm = 0;
   function iniciarToque(e: PointerEvent, peca: Peca, aba: number, i: number) {
-    if (e.pointerType === "mouse") return;
     longoAberto = false;
+    if (e.pointerType === "mouse") return;
     clearTimeout(tempoLongo);
     tempoLongo = setTimeout(() => {
       longoAberto = true;
@@ -223,7 +225,7 @@
 </script>
 
 {#if menu}
-  <div class="fundo-menu" role="presentation" onclick={() => (menu = null)}></div>
+  <div class="fundo-menu" role="presentation" onclick={() => Date.now() - menuAbertoEm > 400 && (menu = null)}></div>
   <div class="menu-grade" role="dialog" aria-label="Preencher casa">
     <div class="menu-titulo">{PECAS.find((p) => p.id === menu!.peca)?.nome} · passo {menu.i + 1} · {menu.aba === 0 ? "variação 1 (padrão)" : nomeLongoAba(menu.aba)}</div>
     <div class="menu-opcoes">

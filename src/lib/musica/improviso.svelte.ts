@@ -307,6 +307,11 @@ export function definirBatidasPorTempoImproviso(n: 1 | 2 | 4) {
   salvarImproviso();
 }
 export function definirMetricaImproviso(m: Metrica) {
+  if (improviso.tocando && m !== improviso.metrica) {
+    // Tocando: recomeça no início do próximo compasso da nova métrica, em vez de cair no meio de um compasso de outro tamanho.
+    const novo = METRICAS.find((x) => x.id === m)!.passos;
+    passoGlobal = Math.ceil(passoGlobal / novo) * novo;
+  }
   improviso.metrica = m;
   salvarImproviso();
 }
@@ -791,6 +796,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   }
   const pad = { bateria: hitsDoCompasso, comp: compDosBumbos(hitsDoCompasso, m.passos) };
   const total = improviso.compassos.length;
+  const volta = Math.floor(passoGlobal / (m.passos * total));
   const indiceCompasso = Math.floor(passoGlobal / m.passos) % total;
   const p = passoGlobal % m.passos;
   // Marcador que anda pela grade da bateria, na hora em que o passo soa.
@@ -858,7 +864,6 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     for (let j = 0; j < n; j++) clique(tempo + (j * tamanhoPulso * duracaoPasso) / n, j === 0 && p === 0, j > 0);
   }
 
-  const volta = Math.floor(passoGlobal / (m.passos * total));
   const saida: SaidaPasso = acorde
     ? arranjarPasso(
         {

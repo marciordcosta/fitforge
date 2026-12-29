@@ -146,33 +146,6 @@ export function temSetima(q: Qualidade): boolean {
   return COM_SETIMA.includes(q);
 }
 
-/** Notas MIDI do acorde para a mão que acompanha, sempre na faixa 55–66 (voicing estável entre acordes). */
-export function notasAcorde(a: Acorde, tom: number): number[] {
-  const raiz = (tom + a.g) % 12;
-  const pcs = INTERVALOS[a.q].map((i) => (raiz + i) % 12);
-  return pcs.map((pc) => 55 + ((pc - 55 + 120) % 12));
-}
-
-/** Raiz do baixo na faixa grave (MIDI 36–47). */
-export function raizBaixo(a: Acorde, tom: number): number {
-  return 36 + ((((tom + a.g) % 12) - 36 + 120) % 12);
-}
-
-/** Quinta do acorde (diminuta nos acordes diminutos), recolhida para a faixa do baixo. */
-export function quintaBaixo(a: Acorde, tom: number): number {
-  const r = raizBaixo(a, tom);
-  const q = a.q === "m7b5" || a.q === "dim" || a.q === "dim7" || a.q === "7b5" ? 6 : a.q === "aug" || a.q === "7#5" || a.q === "7alt" ? 8 : 7;
-  return r + q > 50 ? r + q - 12 : r + q;
-}
-
-/** Terça do acorde (para linhas de baixo caminhando). */
-export function tercaBaixo(a: Acorde, tom: number): number {
-  const r = raizBaixo(a, tom);
-  const menor: Qualidade[] = ["m", "m7", "m7b5", "dim", "dim7", "m6", "m9", "mmaj7", "m11"];
-  const t = a.q === "sus4" || a.q === "7sus4" ? 5 : a.q === "sus2" ? 2 : menor.includes(a.q) ? 3 : 4;
-  return r + t;
-}
-
 export function compassoVazio(caixas: number): Compasso {
   return { acordes: Array.from({ length: caixas }, () => null) };
 }
