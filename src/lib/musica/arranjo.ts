@@ -152,7 +152,7 @@ const arp = (passos: number[], vozes: number[], vel: number): HitComp[] =>
 /** Estilos novos: a bateria é a mão do estilo e acordes/baixo a seguem (sem padrões próprios de condução). */
 const SEGUE_BATERIA: IdEstilo[] = ["baladamod", "baladalenta", "popmoderno", "jotaquest", "paralamas", "mj", "dembow", "animado", "soul", "asato", "pretonobranco", "gabriela"];
 /** Entre os que seguem a bateria, os que sustentam os acordes em vez de picotar. */
-const SEGUE_LONGO: IdEstilo[] = ["baladamod", "baladalenta", "gabriela"];
+const SEGUE_LONGO: IdEstilo[] = ["balada", "baladamod", "baladalenta", "worship", "gabriela", "swing"];
 const SEGUIR: { nome: string; peso: number; hits: HitComp[] }[] = [{ nome: "Segue a bateria", peso: 1, hits: [] }];
 
 const PADROES: Record<IdEstilo, { nome: string; peso: number; hits: HitComp[] }[]> = {
@@ -432,7 +432,8 @@ function baixoNoBumbo(c: ContextoPasso, intens: number): NotaBaixo | null {
 }
 
 function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
-  if (c.varBaixo === 0 && c.estiloBaixo !== "swing") return baixoNoBumbo(c, intens);
+  // O baixo sempre toca a fundamental junto com o bumbo, em todos os estilos.
+  if (c.varBaixo === 0) return baixoNoBumbo(c, intens);
   if (c.varBaixo > 0 && c.varBaixo < VARIACOES_BAIXO[c.estiloBaixo].length) return baixoVariado(c, intens, DENSIDADES[c.varBaixo - 1]);
   const t = tonsBaixo(c.acorde, c.tom);
   const ref = c.mem.baixo ?? 33;
@@ -659,12 +660,9 @@ export function arranjarPasso(c: ContextoPasso): SaidaPasso {
     c.mem.compBarra = marca;
   }
   let hit: HitComp | undefined;
-  if (c.varComp > 0 && c.varComp <= DENSIDADES.length) {
-    hit = compVariado(c, DENSIDADES[c.varComp - 1]);
-  } else if (c.metrica === "4/4" && SEGUE_BATERIA.includes(c.estiloComp)) {
+  // Os acordes sempre seguem o bumbo da bateria, em todos os estilos.
+  if (c.metrica === "4/4") {
     hit = compDaBateria(c);
-  } else if (c.metrica === "4/4") {
-    hit = (PADROES[c.estiloComp][c.mem.compPadrao] ?? PADROES[c.estiloComp][0]).hits.find((h) => h.passo === c.passo);
   } else {
     const b = c.baseComp.find((h) => h.passo === c.passo);
     if (b) hit = { passo: b.passo, dur: b.dur, vel: b.vel };

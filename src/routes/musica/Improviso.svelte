@@ -17,7 +17,6 @@
     definirMixImproviso,
     definirGeralImproviso,
     proximaVariacaoImproviso,
-    proximaVariacaoInstrumentoImproviso,
     adicionarCompassoImproviso,
     removerCompassoImproviso,
     duplicarCompassoImproviso,
@@ -32,7 +31,6 @@
   import { ESTILOS, METRICAS, VARIACOES_BATERIA, type IdEstilo } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import Knob from "./Knob.svelte";
-  import { VARIACOES_BAIXO, VARIACOES_COMP } from "../../lib/musica/arranjo";
 
   const INSTRUMENTOS = [
     { chave: "comp", nome: "Acordes" },
@@ -40,8 +38,6 @@
     { chave: "bateria", nome: "Bateria" },
   ] as const;
   const nomeVariacao = $derived(VARIACOES_BATERIA[improviso.levadas.bateria][improviso.variacoes[improviso.levadas.bateria]]);
-  const nomeVariacaoComp = $derived(VARIACOES_COMP[improviso.levadas.comp][improviso.variacoesComp[improviso.levadas.comp]]);
-  const nomeVariacaoBaixo = $derived(VARIACOES_BAIXO[improviso.levadas.baixo][improviso.variacoesBaixo[improviso.levadas.baixo]]);
 
   // Bases salvas (Supabase). Abrir, atualizar e excluir pedem um segundo toque para confirmar.
   let bases = $state<MusicaBaseImproviso[]>([]);
@@ -259,11 +255,6 @@
       {#if inst.chave === "bateria"}
         <button class="variar" onclick={proximaVariacaoImproviso}>
           <span>Variação: <b>{nomeVariacao}</b></span>
-          <span class="trocar">Variar ⟳</span>
-        </button>
-      {:else}
-        <button class="variar" onclick={() => proximaVariacaoInstrumentoImproviso(inst.chave)}>
-          <span>Variação: <b>{inst.chave === "comp" ? nomeVariacaoComp : nomeVariacaoBaixo}</b></span>
           <span class="trocar">Variar ⟳</span>
         </button>
       {/if}
