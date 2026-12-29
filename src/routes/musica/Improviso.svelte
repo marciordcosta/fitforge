@@ -16,7 +16,6 @@
     definirBatidasPorTempoImproviso,
     definirMixImproviso,
     definirGeralImproviso,
-    redefinirGeralImproviso,
     proximaVariacaoImproviso,
     proximaVariacaoInstrumentoImproviso,
     adicionarCompassoImproviso,
@@ -146,6 +145,8 @@
     </div>
     <div class="linha-metro">
       <Knob rotulo="Metrônomo" valor={improviso.volumes.metronomo} padrao={0} aoMudar={(v) => definirVolumeImproviso("metronomo", v)} />
+      <Knob rotulo="Solto" valor={improviso.geral.humano} padrao={60} aoMudar={(v) => definirGeralImproviso("humano", v)} />
+      <Knob rotulo="Volume" valor={improviso.geral.volume} padrao={80} aoMudar={(v) => definirGeralImproviso("volume", v)} />
     </div>
   </div>
 
@@ -208,17 +209,6 @@
       </div>
     </div>
   {/each}
-
-  <div class="painel">
-    <div class="topo-geral">
-      <span class="instr-nome">Mix geral</span>
-      <button class="link" onclick={redefinirGeralImproviso}>Redefinir</button>
-    </div>
-    <div class="knobs knobs-geral">
-      <Knob rotulo="Solto" valor={improviso.geral.humano} padrao={60} aoMudar={(v) => definirGeralImproviso("humano", v)} />
-      <Knob rotulo="Volume" valor={improviso.geral.volume} padrao={80} aoMudar={(v) => definirGeralImproviso("volume", v)} />
-    </div>
-  </div>
 
   <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
   <p class="dica">
@@ -447,14 +437,10 @@
     gap: var(--space-2);
     padding-top: var(--space-1);
   }
-  .knobs-geral {
-    grid-template-columns: repeat(2, minmax(0, 56px));
-    justify-content: start;
-    gap: var(--space-4);
-  }
   .linha-metro {
     display: flex;
-    justify-content: flex-start;
+    justify-content: center;
+    gap: var(--space-6, 32px);
   }
   .linha-compasso {
     flex-wrap: wrap;
