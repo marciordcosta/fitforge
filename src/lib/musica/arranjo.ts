@@ -119,7 +119,7 @@ function dispor(classes: number[], centro: number, anterior: number[] | null, mi
 function voicing(c: ContextoPasso): number[] {
   const chave = `${c.acorde.g}-${c.acorde.q}-${c.tom}-${c.estiloComp}`;
   if (c.mem.chaveVoz === chave && c.mem.voz) return c.mem.voz;
-  const centro = c.estiloComp === "poprock" || c.estiloComp === "samba" ? 58 : c.estiloComp === "worship" ? 60 : c.estiloComp === "funk" || c.estiloComp === "groove" ? 62 : 63;
+  const centro = c.estiloComp === "poprock" || c.estiloComp === "samba" ? 58 : c.estiloComp === "worship" ? 60 : c.estiloComp === "funk" ? 62 : 63;
   const v = dispor(classesDoVoicing(c.acorde, c.tom, c.estiloComp), centro, c.mem.voz, 46, 78);
   c.mem.voz = v;
   c.mem.chaveVoz = chave;
@@ -171,11 +171,6 @@ const PADROES: Record<IdEstilo, { peso: number; hits: HitComp[] }[]> = {
     { peso: 5, hits: [{ passo: 0, dur: 16, vel: 0.6 }] },
     { peso: 3, hits: [{ passo: 0, dur: 10, vel: 0.6 }, { passo: 10, dur: 6, vel: 0.5, voz: "topo" }] },
     { peso: 2, hits: [{ passo: 0, dur: 8, vel: 0.6 }, { passo: 8, dur: 8, vel: 0.54 }] },
-  ],
-  groove: [
-    { peso: 4, hits: [{ passo: 3, dur: 2, vel: 0.62 }, { passo: 6, dur: 1, vel: 0.7 }, { passo: 10, dur: 2, vel: 0.66 }, { passo: 14, dur: 1, vel: 0.6 }] },
-    { peso: 3, hits: [{ passo: 0, dur: 3, vel: 0.66 }, { passo: 7, dur: 2, vel: 0.62 }, { passo: 10, dur: 2, vel: 0.66 }, { passo: 15, dur: 1, vel: 0.5 }] },
-    { peso: 2, hits: [{ passo: 2, dur: 1, vel: 0.6 }, { passo: 6, dur: 1, vel: 0.68 }, { passo: 11, dur: 2, vel: 0.64 }, { passo: 14, dur: 1, vel: 0.6 }] },
   ],
   swing: [
     { peso: 4, hits: [{ passo: 0, dur: 5, vel: 0.6 }, { passo: 6, dur: 3, vel: 0.5 }, { passo: 10, dur: 3, vel: 0.46 }] },
@@ -316,19 +311,6 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
       dur = 2;
       vel = 0.55;
     }
-  } else if (c.estiloBaixo === "groove") {
-    const grade = rnd() < 0.5 ? [0, 3, 7, 10, 14] : [0, 3, 6, 10, 13];
-    if (c.passosCompasso === 16 && grade.includes(p)) {
-      dur = p === 0 ? 3 : p === 10 ? 2 : 1;
-      vel = p === 0 ? 0.9 : p === 10 ? 0.8 : 0.62;
-      const r = rnd();
-      nota = p === 7 || p === 6 ? notaPerto(t.quinta, raiz) : p === 13 || p === 14 ? (r < 0.5 ? notaPerto(t.terca, raiz) : raiz) : raiz;
-      if ((p === 14 || p === 13) && muda) nota = aproximacao(c, ref);
-    } else if (c.passosCompasso !== 16 && (p === 0 || c.eInicio)) {
-      nota = raiz;
-      dur = 3;
-      vel = 0.85;
-    }
   } else if (c.estiloBaixo === "samba") {
     if (c.passosCompasso === 16) {
       if (p === 0 || c.eInicio) {
@@ -414,7 +396,7 @@ function bateriaDoPasso(c: ContextoPasso, intens: number): HitBateria[] {
     hits = [...hits, { passo: c.passo, som: "snare", vel: 0.3 }];
   }
   // Notas fantasma na caixa (funk e samba).
-  if ((c.estiloBateria === "funk" || c.estiloBateria === "balada" || c.estiloBateria === "groove") && c.metrica === "4/4" && [7, 9, 15].includes(c.passo) && rnd() < 0.25) {
+  if ((c.estiloBateria === "funk" || c.estiloBateria === "balada") && c.metrica === "4/4" && [7, 9, 15].includes(c.passo) && rnd() < 0.25) {
     hits = [...hits, { passo: c.passo, som: "snare", vel: 0.2 }];
   }
   return hits.map((h) => ({ ...h, vel: Math.min(1, h.vel * intens) }));

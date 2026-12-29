@@ -1,6 +1,6 @@
 /** Estilos (ritmos) da base do Improviso. Os padrões são em passos de semicolcheia dentro do compasso. */
 
-export type IdEstilo = "balada" | "poprock" | "funk" | "samba" | "swing" | "worship" | "groove";
+export type IdEstilo = "balada" | "poprock" | "funk" | "samba" | "swing" | "worship";
 export type Metrica = "4/4" | "3/4" | "6/8";
 
 export const METRICAS: { id: Metrica; num: number; den: number; passos: number; maxAcordes: number }[] = [
@@ -96,7 +96,6 @@ export const ESTILOS: Estilo[] = [
   { id: "samba", nome: "Samba", arpejo: 0.014, swing: false },
   { id: "swing", nome: "Swing / jazz", arpejo: 0.008, swing: true },
   { id: "worship", nome: "Worship", arpejo: 0.022, swing: false },
-  { id: "groove", nome: "Groove", arpejo: 0.004, swing: false },
 ];
 
 export function estiloPorId(id: IdEstilo): Estilo {
@@ -192,20 +191,6 @@ function padraoBase(id: IdEstilo, metrica: Metrica): Padrao {
         comp: [{ passo: 0, dur: 16, vel: 0.62 }],
         baixo: [{ passo: 0, nota: "R", dur: 14, vel: 0.8 }],
       };
-    case "groove":
-      // Pegada de semicolcheias com a caixa atrasada no tempo, notas fantasma e baixo sincopado.
-      return {
-        bateria: [
-          { passo: 0, som: "kick", vel: 0.9 }, { passo: 7, som: "kick", vel: 0.55 }, { passo: 10, som: "kick", vel: 0.8 },
-          { passo: 4, som: "snare", vel: 0.88 }, { passo: 12, som: "snare", vel: 0.9 }, { passo: 15, som: "snare", vel: 0.22 },
-          ...hats(passos(0, 16, 1), 0.2, 0.46),
-        ],
-        comp: [{ passo: 3, dur: 2, vel: 0.62 }, { passo: 6, dur: 1, vel: 0.7 }, { passo: 10, dur: 2, vel: 0.66 }, { passo: 14, dur: 1, vel: 0.6 }],
-        baixo: [
-          { passo: 0, nota: "R", dur: 3, vel: 0.9 }, { passo: 3, nota: "R", dur: 1, vel: 0.6 }, { passo: 7, nota: "5", dur: 2, vel: 0.65 },
-          { passo: 10, nota: "R", dur: 2, vel: 0.8 }, { passo: 14, nota: "3", dur: 1, vel: 0.6 },
-        ],
-      };
     case "swing":
       return {
         bateria: [
@@ -228,7 +213,6 @@ export const VARIACOES_BATERIA: Record<IdEstilo, string[]> = {
   samba: ["Padrão", "Marcação", "Batucada"],
   swing: ["Padrão", "Chimbal", "Shuffle"],
   worship: ["Padrão", "Tons e pratos", "Ride aberto"],
-  groove: ["Padrão", "Simples", "Dobrado"],
 };
 
 const hit = (passo: number, som: SomBateria, vel: number): HitBateria => ({ passo, som, vel });
@@ -269,14 +253,6 @@ function bateria44(id: IdEstilo, v: number): HitBateria[] | null {
       ];
     case "worship:2":
       return [hit(0, "kick", 0.85), hit(10, "kick", 0.65), hit(8, "snare", 0.7), ...oitavas.map((p) => hit(p, "ride", p % 4 === 0 ? 0.5 : 0.34))];
-    case "groove:1":
-      return [hit(0, "kick", 0.9), hit(10, "kick", 0.75), hit(4, "snare", 0.88), hit(12, "snare", 0.9), ...hats(oitavas, 0.34, 0.5)];
-    case "groove:2":
-      return [
-        hit(0, "kick", 0.9), hit(3, "kick", 0.6), hit(7, "kick", 0.6), hit(10, "kick", 0.8), hit(14, "kick", 0.55),
-        hit(4, "snare", 0.9), hit(12, "snare", 0.92), hit(9, "snare", 0.22), hit(15, "snare", 0.24), hit(1, "snare", 0.18),
-        ...hats(passos(0, 16, 1), 0.2, 0.46),
-      ];
     case "swing:1":
       return [...[0, 4, 8, 12].map((p) => hit(p, "ride", 0.5)), hit(4, "hihat-closed", 0.6), hit(12, "hihat-closed", 0.6), hit(0, "kick", 0.2), hit(8, "kick", 0.2), hit(6, "ride", 0.3), hit(14, "ride", 0.3)];
     case "swing:2":

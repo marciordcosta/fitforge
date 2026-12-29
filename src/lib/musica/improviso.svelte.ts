@@ -41,7 +41,7 @@ export interface Volumes {
 }
 /** Volume de cada instrumento, 0–100 (80 = ganho padrão). O metrônomo começa mudo. */
 const VOLUMES_PADRAO: Volumes = { comp: 80, baixo: 80, bateria: 80, metronomo: 0 };
-const VARIACOES_PADRAO: Record<IdEstilo, number> = { balada: 0, poprock: 0, funk: 0, samba: 0, swing: 0, worship: 0, groove: 0 };
+const VARIACOES_PADRAO: Record<IdEstilo, number> = { balada: 0, poprock: 0, funk: 0, samba: 0, swing: 0, worship: 0 };
 
 /** Garante 4 caixas por compasso (formatos antigos tinham só os acordes preenchidos, em lista). */
 function normalizarCompasso(c: Compasso): Compasso {
@@ -61,7 +61,7 @@ function limitarVolume(v: unknown, padrao: number): number {
 }
 
 function levadaValida(v: unknown): IdEstilo {
-  return ["balada", "poprock", "funk", "samba", "swing", "worship", "groove"].includes(v as string) ? (v as IdEstilo) : "balada";
+  return ["balada", "poprock", "funk", "samba", "swing", "worship"].includes(v as string) ? (v as IdEstilo) : "balada";
 }
 
 function lerPreferencias(): Preferencias {
