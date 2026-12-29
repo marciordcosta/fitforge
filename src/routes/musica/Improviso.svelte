@@ -155,7 +155,15 @@
       <div class="topo-geral">
         <span class="instr-nome">{inst.nome}</span>
         <button class="mudo" class:ativo={improviso.mudos[inst.chave]} aria-pressed={improviso.mudos[inst.chave]} aria-label={improviso.mudos[inst.chave] ? "Ativar " + inst.nome : "Silenciar " + inst.nome} onclick={() => alternarMudoImproviso(inst.chave)}>
-          {improviso.mudos[inst.chave] ? "🔇" : "🔊"}
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none" />
+            {#if improviso.mudos[inst.chave]}
+              <path d="M16 9.5l5 5M21 9.5l-5 5" />
+            {:else}
+              <path d="M15.5 9a4 4 0 0 1 0 6" />
+              <path d="M18 6.5a8 8 0 0 1 0 11" />
+            {/if}
+          </svg>
         </button>
       </div>
       <label class="seletor">
@@ -465,12 +473,16 @@
     border-radius: 50%;
     border: 1px solid var(--surface-border, rgba(255, 255, 255, 0.15));
     background: transparent;
-    font-size: 1.15rem;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: inherit;
     cursor: pointer;
   }
   .mudo.ativo {
     background: rgba(255, 80, 80, 0.2);
     border-color: rgba(255, 80, 80, 0.6);
+    color: #ff6b6b;
   }
   .seletor {
     display: grid;
