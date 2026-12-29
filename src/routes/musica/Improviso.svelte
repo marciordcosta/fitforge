@@ -26,7 +26,7 @@
     alternarAnteciparImproviso,
   } from "../../lib/musica/improviso.svelte";
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
-  import { ESTILOS, METRICAS, VARIACOES_BATERIA } from "../../lib/musica/estilos";
+  import { ESTILOS, METRICAS, VARIACOES_BATERIA, type IdEstilo } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import Knob from "./Knob.svelte";
   import { VARIACOES_BAIXO, VARIACOES_COMP } from "../../lib/musica/arranjo";
@@ -138,15 +138,16 @@
 
   <div class="painel">
     <span class="rotulo">Levada</span>
-    <div class="chips">
+    <select
+      class="seletor-levada"
+      value={INSTRUMENTOS.every((i) => improviso.levadas[i.chave] === improviso.levadas.bateria) ? improviso.levadas.bateria : ""}
+      onchange={(e) => e.currentTarget.value && aplicarLevadaATodos(e.currentTarget.value as IdEstilo)}
+    >
+      <option value="" disabled>Misto</option>
       {#each ESTILOS as e (e.id)}
-        <button
-          class="chip"
-          class:ativo={INSTRUMENTOS.every((i) => improviso.levadas[i.chave] === e.id)}
-          onclick={() => aplicarLevadaATodos(e.id)}>{e.nome}</button
-        >
+        <option value={e.id}>{e.nome}</option>
       {/each}
-    </div>
+    </select>
   </div>
 
   {#each INSTRUMENTOS as inst (inst.chave)}
@@ -478,6 +479,18 @@
     gap: var(--space-3);
     font-size: var(--font-size-sm);
     color: var(--surface-muted);
+  }
+  .seletor-levada {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-bg);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-base);
   }
   .seletor select {
     min-width: 0;
