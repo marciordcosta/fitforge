@@ -91,24 +91,17 @@ export interface Estilo {
   swing: boolean;
 }
 
+/** Modelos de levada (preenchem a grade da bateria). Só as bases, sem parecidos. */
 export const ESTILOS: Estilo[] = [
   { id: "balada", nome: "Balada / pop", arpejo: 0.006, swing: false },
-  { id: "baladamod", nome: "Balada moderna", arpejo: 0.008, swing: false },
-  { id: "baladalenta", nome: "Balada lenta", arpejo: 0.012, swing: false },
   { id: "poprock", nome: "Pop-rock", arpejo: 0.012, swing: false },
-  { id: "popmoderno", nome: "Pop moderno", arpejo: 0.004, swing: false },
-  { id: "jotaquest", nome: "Pop brasileiro dançante", arpejo: 0.004, swing: false },
-  { id: "paralamas", nome: "Pop reggae", arpejo: 0, swing: false },
   { id: "animado", nome: "Pop animado", arpejo: 0.01, swing: false },
-  { id: "soul", nome: "Soul / R&B", arpejo: 0.008, swing: false },
-  { id: "mj", nome: "Pop dance", arpejo: 0.004, swing: false },
-  { id: "dembow", nome: "Reggaeton", arpejo: 0, swing: false },
-  { id: "asato", nome: "Groove pop", arpejo: 0.01, swing: false },
-  { id: "pretonobranco", nome: "Pop gospel", arpejo: 0.01, swing: false },
-  { id: "gabriela", nome: "Worship pop", arpejo: 0.018, swing: false },
+  { id: "popmoderno", nome: "Pop moderno", arpejo: 0.004, swing: false },
   { id: "funk", nome: "Funk", arpejo: 0, swing: false },
-  { id: "swing", nome: "Swing / jazz", arpejo: 0.008, swing: true },
+  { id: "paralamas", nome: "Pop reggae", arpejo: 0, swing: false },
+  { id: "dembow", nome: "Reggaeton", arpejo: 0, swing: false },
   { id: "worship", nome: "Worship", arpejo: 0.022, swing: false },
+  { id: "swing", nome: "Swing / jazz", arpejo: 0.008, swing: true },
 ];
 
 export function estiloPorId(id: IdEstilo): Estilo {
@@ -416,4 +409,93 @@ export function padrao(id: IdEstilo, metrica: Metrica, variacao = 0): Padrao {
     return { ...base, bateria: base.bateria.map((h) => (h.som === "snare" ? { ...h, som: "clave" as SomBateria, vel: 0.7 } : h)) };
   }
   return { ...base, bateria: [hit(0, "kick", 0.85), ...pulso.map((p) => hit(p, "hihat-closed", 0.5)), ...(metrica === "6/8" ? [hit(6, "snare", 0.45)] : [])] };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Grade da bateria: cada peça (chimbal, caixa, bumbo) tem um padrão e 3 variações, desenhados passo a passo.
+// A cada compasso o sistema escolhe, para cada peça, o padrão ou uma das variações.
+
+export type Peca = "chimbal" | "caixa" | "bumbo";
+export const PECAS: { id: Peca; nome: string }[] = [
+  { id: "chimbal", nome: "Chimbal" },
+  { id: "caixa", nome: "Caixa" },
+  { id: "bumbo", nome: "Bumbo" },
+];
+export const VARIACOES_POR_PECA = 3;
+
+export interface PassoGrade {
+  som: SomBateria;
+  vel: number;
+}
+export type PadraoPeca = (PassoGrade | null)[];
+export interface GradePeca {
+  base: PadraoPeca;
+  variacoes: PadraoPeca[];
+}
+export type Grades = Record<Peca, GradePeca>;
+
+/** Em qual peça da grade cada som da bateria fica (percussões e pratos vão para o chimbal, toms para a caixa). */
+export function pecaDoSom(som: SomBateria): Peca {
+  if (som === "kick") return "bumbo";
+  if (som === "snare" || som === "clave" || som === "tom") return "caixa";
+  return "chimbal";
+}
+
+function hitsParaPadrao(hits: HitBateria[], peca: Peca, n: number): PadraoPeca {
+  const r: PadraoPeca = Array.from({ length: n }, () => null);
+  for (const h of hits) {
+    if (pecaDoSom(h.som) !== peca || h.passo < 0 || h.passo >= n) continue;
+    const a = r[h.passo];
+    if (!a || h.vel > a.vel) r[h.passo] = { som: h.som, vel: Math.round(Math.min(1, h.vel) * 100) / 100 };
+  }
+  return r;
+}
+
+/** Grade de um modelo: o padrão é a levada original; as variações vêm das variações antigas, sem repetir. */
+export function gradesDoModelo(id: IdEstilo, metrica: Metrica): Grades {
+  const n = METRICAS.find((m) => m.id === metrica)!.passos;
+  const base = padrao(id, metrica, 0).bateria;
+  const outras: HitBateria[][] = [];
+  for (let k = 1; k < VARIACOES_BASE[id].length; k++) outras.push(padrao(id, metrica, k).bateria);
+  const grades = {} as Grades;
+  for (const peca of PECAS) {
+    const b = hitsParaPadrao(base, peca.id, n);
+    const vistos = new Set([JSON.stringify(b)]);
+    const variacoes: PadraoPeca[] = [];
+    for (const hits of outras) {
+      const p = hitsParaPadrao(hits, peca.id, n);
+      const chave = JSON.stringify(p);
+      if (!vistos.has(chave) && variacoes.length < VARIACOES_POR_PECA) {
+        vistos.add(chave);
+        variacoes.push(p);
+      }
+    }
+    while (variacoes.length < VARIACOES_POR_PECA) variacoes.push(b.map((c) => (c ? { ...c } : null)));
+    grades[peca.id] = { base: b, variacoes };
+  }
+  return grades;
+}
+
+export function gradesDeTodasMetricas(id: IdEstilo): Record<Metrica, Grades> {
+  return { "4/4": gradesDoModelo(id, "4/4"), "3/4": gradesDoModelo(id, "3/4"), "6/8": gradesDoModelo(id, "6/8") };
+}
+
+/** Bateria do compasso: de cada peça, o padrão (0) ou a variação escolhida (1 a 3). */
+export function hitsDaGrade(g: Grades, escolha: Record<Peca, number>): HitBateria[] {
+  const hits: HitBateria[] = [];
+  for (const peca of PECAS) {
+    const gp = g[peca.id];
+    const e = escolha[peca.id];
+    const pad = e === 0 ? gp.base : gp.variacoes[e - 1] ?? gp.base;
+    pad.forEach((c, passo) => {
+      if (c) hits.push({ passo, som: c.som, vel: c.vel });
+    });
+  }
+  return hits;
+}
+
+/** Acordes dos compassos 3/4 e 6/8: um por bumbo, durando até o próximo. */
+export function compDosBumbos(bateria: HitBateria[], total: number): HitComp[] {
+  const ks = [...new Set(bateria.filter((h) => h.som === "kick").map((h) => h.passo))].sort((x, y) => x - y);
+  return ks.map((p, i) => ({ passo: p, dur: (ks[i + 1] ?? total) - p, vel: i === 0 ? 0.68 : 0.54 }));
 }

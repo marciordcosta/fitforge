@@ -10,13 +10,14 @@
     definirBpmImproviso,
     definirMetricaImproviso,
     definirSomImproviso,
-    aplicarLevadaATodos,
+    carregarModeloImproviso,
+    definirPassoGrade,
+    copiarPadraoParaVariacao,
     definirVolumeImproviso,
     alternarMudoImproviso,
     definirBatidasPorTempoImproviso,
     definirMixImproviso,
     definirGeralImproviso,
-    proximaVariacaoImproviso,
     adicionarCompassoImproviso,
     removerCompassoImproviso,
     duplicarCompassoImproviso,
@@ -28,7 +29,7 @@
   import { onMount } from "svelte";
   import { listMusicaBasesImproviso, salvarMusicaBaseImproviso, excluirMusicaBaseImproviso, type MusicaBaseImproviso } from "../../lib/musica/musicaApi";
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
-  import { ESTILOS, METRICAS, VARIACOES_BATERIA, type IdEstilo } from "../../lib/musica/estilos";
+  import { ESTILOS, METRICAS, PECAS, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import Knob from "./Knob.svelte";
 
@@ -37,7 +38,39 @@
     { chave: "baixo", nome: "Baixo" },
     { chave: "bateria", nome: "Bateria" },
   ] as const;
-  const nomeVariacao = $derived(VARIACOES_BATERIA[improviso.levadas.bateria][improviso.variacoes[improviso.levadas.bateria]]);
+  // Grade da bateria: aba escolhida de cada peça (0 = padrão, 1 a 3 = variações).
+  let abas = $state<Record<Peca, number>>({ chimbal: 0, caixa: 0, bumbo: 0 });
+  const metricaAtual = $derived(METRICAS.find((m) => m.id === improviso.metrica)!);
+  const colunas = $derived(metricaAtual.passos / 2);
+  const passosPorTempo = $derived(improviso.metrica === "6/8" ? 6 : 4);
+
+  // Cada toque numa célula passa para o próximo estado da peça (e volta a vazio no fim).
+  const CICLOS: Record<Peca, (PassoGrade | null)[]> = {
+    chimbal: [null, { som: "hihat-closed", vel: 0.5 }, { som: "hihat-closed", vel: 0.95 }, { som: "hihat-open", vel: 0.6 }, { som: "ride", vel: 0.55 }],
+    caixa: [null, { som: "snare", vel: 0.6 }, { som: "snare", vel: 0.95 }, { som: "clave", vel: 0.7 }, { som: "snare", vel: 0.2 }, { som: "tom", vel: 0.6 }],
+    bumbo: [null, { som: "kick", vel: 0.6 }, { som: "kick", vel: 1 }],
+  };
+  const forca = (vel: number) => (vel >= 0.8 ? "a" : vel < 0.3 ? "f" : "n");
+  function indiceCiclo(peca: Peca, c: PassoGrade | null): number {
+    if (!c) return 0;
+    const ciclo = CICLOS[peca];
+    const exato = ciclo.findIndex((x, k) => k > 0 && x!.som === c.som && forca(x!.vel) === forca(c.vel));
+    if (exato >= 0) return exato;
+    return ciclo.findIndex((x, k) => k > 0 && x!.som === c.som);
+  }
+  function tocarCelula(peca: Peca, aba: number, i: number, c: PassoGrade | null) {
+    const ciclo = CICLOS[peca];
+    const idx = indiceCiclo(peca, c);
+    const proximo = idx < 0 ? null : ciclo[(idx + 1) % ciclo.length];
+    definirPassoGrade(peca, aba, i, proximo ? { ...proximo } : null);
+  }
+  const SIMBOLOS: Record<string, string> = { kick: "B", snare: "C", clave: "a", tom: "T", "hihat-closed": "x", "hihat-open": "o", ride: "R" };
+  function simbolo(c: PassoGrade | null): string {
+    if (!c) return "";
+    if (c.som === "snare" && c.vel < 0.3) return "·";
+    if (c.som === "hihat-closed" && c.vel >= 0.8) return "X";
+    return SIMBOLOS[c.som] ?? "•";
+  }
 
   // Bases salvas (Supabase). Abrir, atualizar e excluir pedem um segundo toque para confirmar.
   let bases = $state<MusicaBaseImproviso[]>([]);
@@ -205,13 +238,17 @@
   </div>
 
   <div class="painel">
-    <span class="rotulo">Levada</span>
+    <span class="rotulo">Modelo de levada</span>
     <select
       class="seletor-levada"
-      value={INSTRUMENTOS.every((i) => improviso.levadas[i.chave] === improviso.levadas.bateria) ? improviso.levadas.bateria : ""}
-      onchange={(e) => e.currentTarget.value && aplicarLevadaATodos(e.currentTarget.value as IdEstilo)}
+      value=""
+      onchange={(e) => {
+        const v = e.currentTarget.value;
+        if (v) carregarModeloImproviso(v as IdEstilo);
+        e.currentTarget.value = "";
+      }}
     >
-      <option value="" disabled>Misto</option>
+      <option value="" disabled>Carregar modelo…</option>
       {#each ESTILOS as e (e.id)}
         <option value={e.id}>{e.nome}</option>
       {/each}
@@ -253,10 +290,38 @@
         </select>
       </label>
       {#if inst.chave === "bateria"}
-        <button class="variar" onclick={proximaVariacaoImproviso}>
-          <span>Variação: <b>{nomeVariacao}</b></span>
-          <span class="trocar">Variar ⟳</span>
-        </button>
+        <p class="dica">Toque nas casas para desenhar. A cada compasso, cada peça toca o padrão ou uma das 3 variações.</p>
+        {#each PECAS as peca (peca.id)}
+          {@const gp = improviso.grades[improviso.metrica][peca.id]}
+          {@const aba = abas[peca.id]}
+          {@const pad = aba === 0 ? gp.base : gp.variacoes[aba - 1]}
+          <div class="peca">
+            <div class="peca-topo">
+              <span class="peca-nome">{peca.nome}</span>
+              <div class="abas">
+                {#each [0, 1, 2, 3] as a (a)}
+                  <button class="aba" class:ativa={aba === a} onclick={() => (abas[peca.id] = a)}>{a === 0 ? "Padrão" : "Var " + a}</button>
+                {/each}
+              </div>
+            </div>
+            <div class="grade" style={`--cols:${colunas}`}>
+              {#each pad as celula, i (i)}
+                <button
+                  class="celula"
+                  class:tempo={i % passosPorTempo === 0}
+                  class:cheia={celula !== null}
+                  class:forte={celula !== null && celula.vel >= 0.8}
+                  class:fraca={celula !== null && celula.vel < 0.3}
+                  aria-label={`${peca.nome}, passo ${i + 1}`}
+                  onclick={() => tocarCelula(peca.id, aba, i, celula)}>{simbolo(celula)}</button
+                >
+              {/each}
+            </div>
+            {#if aba > 0}
+              <button class="link" onclick={() => copiarPadraoParaVariacao(peca.id, aba)}>Copiar do padrão</button>
+            {/if}
+          </div>
+        {/each}
       {/if}
       <div class="knobs">
         <Knob rotulo="Volume" valor={improviso.volumes[inst.chave]} padrao={80} aoMudar={(v) => definirVolumeImproviso(inst.chave, v)} />
@@ -678,12 +743,29 @@
     font-family: inherit;
     font-size: var(--font-size-base);
   }
-  .variar {
+  .peca {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .peca-topo {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 44px;
-    padding: 0 var(--space-3);
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+  .peca-nome {
+    font-weight: 700;
+    font-size: var(--font-size-sm);
+  }
+  .abas {
+    display: flex;
+    gap: 4px;
+  }
+  .aba {
+    height: 32px;
+    padding: 0 var(--space-2);
     border: 1px solid var(--surface-border);
     border-radius: var(--radius-md);
     background: var(--surface-bg);
@@ -692,9 +774,43 @@
     font-size: var(--font-size-sm);
     cursor: pointer;
   }
-  .trocar {
-    color: var(--color-primary);
+  .aba.ativa {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #0b1c18;
     font-weight: 800;
+  }
+  .grade {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: 4px;
+  }
+  .celula {
+    height: 38px;
+    padding: 0;
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    background: var(--surface-bg);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .celula.tempo {
+    border-left: 3px solid var(--surface-muted);
+  }
+  .celula.cheia {
+    background: color-mix(in srgb, var(--color-primary) 45%, transparent);
+    border-color: var(--color-primary);
+  }
+  .celula.cheia.forte {
+    background: var(--color-primary);
+    color: #0b1c18;
+  }
+  .celula.cheia.fraca {
+    background: color-mix(in srgb, var(--color-primary) 18%, transparent);
   }
   .dica {
     margin: 0 0 var(--space-3);

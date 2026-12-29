@@ -3,7 +3,7 @@ import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmoni
 import { arranjarPasso, novaMemoria, VARIACOES_BAIXO, VARIACOES_COMP } from "./arranjo";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
-import { ESTILOS, VARIACOES_BATERIA, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
+import { ESTILOS, VARIACOES_BATERIA, PECAS, VARIACOES_POR_PECA, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
  * O estado é um singleton: a base continua tocando ao trocar de aba. */
@@ -30,6 +30,8 @@ interface Preferencias {
   mix: Record<CanalBanda, MixCanal>;
   /** Instrumentos silenciados. */
   mudos: Record<CanalBanda, boolean>;
+  /** Grade da bateria de cada compasso (4/4, 3/4, 6/8): padrão e 3 variações de chimbal, caixa e bumbo. */
+  grades: Record<Metrica, Grades>;
 }
 
 /** Reverb (mistura seco/molhado, 0 = só o som direto, 100 = só reverb) e sustain (release longo + cauda), 0–100. */
@@ -108,8 +110,49 @@ function lerMix(p: Partial<Preferencias>): Record<CanalBanda, MixCanal> {
   return r;
 }
 
+function passoValido(c: unknown): PassoGrade | null | undefined {
+  if (c === null) return null;
+  const o = c as { som?: unknown; vel?: unknown } | undefined;
+  if (!o || typeof o !== "object" || typeof o.som !== "string" || !(o.som in AMOSTRA_BATERIA) || !Number.isFinite(Number(o.vel))) return undefined;
+  return { som: o.som as SomBateria, vel: Math.min(1, Math.max(0, Number(o.vel))) };
+}
+function padraoPecaValido(v: unknown, n: number): PadraoPeca | null {
+  if (!Array.isArray(v) || v.length !== n) return null;
+  const r: PadraoPeca = [];
+  for (const c of v) {
+    const p = passoValido(c);
+    if (p === undefined) return null;
+    r.push(p);
+  }
+  return r;
+}
+/** Lê as grades salvas; o que faltar ou estiver quebrado volta ao modelo da levada da bateria. */
+function lerGrades(v: unknown, levada: IdEstilo): Record<Metrica, Grades> {
+  const modelo = gradesDeTodasMetricas(levada);
+  const o = (v ?? {}) as Record<string, Record<string, { base?: unknown; variacoes?: unknown }> | undefined>;
+  for (const m of METRICAS) {
+    const n = m.passos;
+    const g = o[m.id];
+    if (!g) continue;
+    const lida = {} as Grades;
+    let ok = true;
+    for (const peca of PECAS) {
+      const base = padraoPecaValido(g[peca.id]?.base, n);
+      const vs = g[peca.id]?.variacoes;
+      const variacoes = Array.isArray(vs) && vs.length === VARIACOES_POR_PECA ? vs.map((x) => padraoPecaValido(x, n)) : null;
+      if (!base || !variacoes || variacoes.some((x) => !x)) {
+        ok = false;
+        break;
+      }
+      lida[peca.id] = { base, variacoes: variacoes as PadraoPeca[] };
+    }
+    if (ok) modelo[m.id] = lida;
+  }
+  return modelo;
+}
+
 function lerPreferencias(origem?: unknown): Preferencias {
-  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, variacoesComp: { ...VARIACOES_PADRAO }, variacoesBaixo: { ...VARIACOES_PADRAO }, batidasPorTempo: 1, mix: structuredClone(MIX_PADRAO), mudos: { comp: false, baixo: false, bateria: false } };
+  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, variacoesComp: { ...VARIACOES_PADRAO }, variacoesBaixo: { ...VARIACOES_PADRAO }, batidasPorTempo: 1, mix: structuredClone(MIX_PADRAO), mudos: { comp: false, baixo: false, bateria: false }, grades: gradesDeTodasMetricas("balada") };
   try {
     const p = (origem ?? JSON.parse(localStorage.getItem(CHAVE) ?? "null")) as Partial<Preferencias> | null;
     if (!p || typeof p !== "object") return padraoPrefs;
@@ -137,6 +180,7 @@ function lerPreferencias(origem?: unknown): Preferencias {
       },
       mix: lerMix(p),
       mudos: { comp: p.mudos?.comp === true, baixo: p.mudos?.baixo === true, bateria: p.mudos?.bateria === true },
+      grades: lerGrades(p.grades, levadaValida(p.levadas?.bateria ?? legado)),
       batidasPorTempo: [1, 2, 4].includes(Number(p.batidasPorTempo)) ? (Number(p.batidasPorTempo) as 1 | 2 | 4) : 1,
       variacoesComp: lerVariacoes(p.variacoesComp, VARIACOES_COMP),
       variacoesBaixo: lerVariacoes(p.variacoesBaixo, VARIACOES_BAIXO),
@@ -170,6 +214,7 @@ export const improviso = $state({
   batidasPorTempo: inicial.batidasPorTempo as 1 | 2 | 4,
   mix: inicial.mix as Record<CanalBanda, MixCanal>,
   mudos: inicial.mudos as Record<CanalBanda, boolean>,
+  grades: inicial.grades as Record<Metrica, Grades>,
   variacoesComp: inicial.variacoesComp as Record<IdEstilo, number>,
   variacoesBaixo: inicial.variacoesBaixo as Record<IdEstilo, number>,
   variacoes: inicial.variacoes as Record<IdEstilo, number>,
@@ -184,14 +229,14 @@ export const improviso = $state({
 });
 
 export function salvarImproviso() {
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos, grades } = improviso;
+  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos, grades }));
 }
 
 /** Tudo o que a tela tem, para guardar numa base salva (o mesmo formato do salvamento no aparelho). */
 export function capturarBaseImproviso(): unknown {
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos } = improviso;
-  return JSON.parse(JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos, grades } = improviso;
+  return JSON.parse(JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos, grades }));
 }
 
 /** Abre uma base salva: troca acordes, levada, sons e mix de uma vez (tocando ou não). */
@@ -200,7 +245,7 @@ export async function aplicarBaseImproviso(dados: unknown) {
   Object.assign(improviso, {
     tom: p.tom, bpm: p.bpm, metrica: p.metrica, levadas: p.levadas, sons: p.sons, compassos: p.compassos, volumes: p.volumes,
     geral: p.geral, batidasPorTempo: p.batidasPorTempo, mix: p.mix, mudos: p.mudos, variacoesComp: p.variacoesComp,
-    variacoesBaixo: p.variacoesBaixo, variacoes: p.variacoes,
+    variacoesBaixo: p.variacoesBaixo, variacoes: p.variacoes, grades: p.grades,
   });
   improviso.compassoAtual = -1;
   improviso.acordeAtual = -1;
@@ -278,6 +323,27 @@ export function proximaVariacaoImproviso() {
 }
 export function definirLevadaImproviso(canal: CanalBanda, id: IdEstilo) {
   improviso.levadas[canal] = id;
+  salvarImproviso();
+}
+/** Carrega um modelo: os três instrumentos passam ao estilo e a grade da bateria é preenchida com o padrão e as variações dele. */
+export function carregarModeloImproviso(id: IdEstilo) {
+  for (const c of ["comp", "baixo", "bateria"] as const) improviso.levadas[c] = id;
+  improviso.grades = gradesDeTodasMetricas(id);
+  salvarImproviso();
+}
+/** Muda um passo da grade (aba 0 = padrão, 1 a 3 = variações) na métrica atual. */
+export function definirPassoGrade(peca: Peca, aba: number, passo: number, valor: PassoGrade | null) {
+  const gp = improviso.grades[improviso.metrica][peca];
+  const pad = aba === 0 ? gp.base : gp.variacoes[aba - 1];
+  if (!pad || passo < 0 || passo >= pad.length) return;
+  pad[passo] = valor;
+  salvarImproviso();
+}
+/** Começa a variação a partir do padrão da peça. */
+export function copiarPadraoParaVariacao(peca: Peca, aba: number) {
+  const gp = improviso.grades[improviso.metrica][peca];
+  if (aba < 1 || aba > VARIACOES_POR_PECA) return;
+  gp.variacoes[aba - 1] = gp.base.map((c) => (c ? { ...c } : null));
   salvarImproviso();
 }
 /** Atalho: aplica a mesma levada aos três instrumentos. */
@@ -629,23 +695,28 @@ function acordeSeguinte(indice: number): Acorde | null {
   return null;
 }
 
-/** Variação de bateria sorteada pelo modo geral. */
-let variacaoGeralSorteada = 0;
+/** Variação de cada peça da bateria no compasso que está tocando (0 = padrão, 1 a 3 = variações). */
+let barraEscolhida = -1;
+let metricaEscolhida: Metrica = "4/4";
+let hitsDoCompasso: HitBateria[] = [];
+function sortearBateria(primeiro: boolean) {
+  // Por compasso: metade das vezes o padrão, no resto uma das variações. O primeiro compasso é sempre o padrão.
+  const escolha = {} as Record<Peca, number>;
+  for (const peca of PECAS) escolha[peca.id] = primeiro || Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * VARIACOES_POR_PECA);
+  hitsDoCompasso = hitsDaGrade(improviso.grades[improviso.metrica], escolha);
+}
+
 function agendarPasso(tempo: number, duracaoPasso: number) {
   const m = METRICAS.find((x) => x.id === improviso.metrica)!;
   const estComp = estiloPorId(improviso.levadas.comp);
   const estBateria = estiloPorId(improviso.levadas.bateria);
-  const idBateria = improviso.levadas.bateria;
-  const nVariacoes = VARIACOES_BATERIA[idBateria].length;
-  let variacaoBateria = improviso.variacoes[idBateria];
-  if (variacaoBateria >= nVariacoes - 1) {
-    // Modo geral: a cada frase de 4 compassos (ou a cada volta, se a base for curta) sorteia uma das variações.
-    if (passoGlobal % m.passos === 0 && (Math.floor(passoGlobal / m.passos) % improviso.compassos.length) % 4 === 0) {
-      variacaoGeralSorteada = Math.floor(Math.random() * (nVariacoes - 1));
-    }
-    variacaoBateria = variacaoGeralSorteada % (nVariacoes - 1);
+  const marcaBarra = Math.floor(passoGlobal / m.passos);
+  if (marcaBarra !== barraEscolhida || metricaEscolhida !== improviso.metrica) {
+    barraEscolhida = marcaBarra;
+    metricaEscolhida = improviso.metrica;
+    sortearBateria(marcaBarra === 0);
   }
-  const pad = padrao(idBateria, improviso.metrica, variacaoBateria);
+  const pad = { bateria: hitsDoCompasso, comp: compDosBumbos(hitsDoCompasso, m.passos) };
   const bateriaGm = somPorId("bateria", improviso.sons.bateria).fonte.tipo === "gm";
   const total = improviso.compassos.length;
   const indiceCompasso = Math.floor(passoGlobal / m.passos) % total;
@@ -811,6 +882,7 @@ export async function iniciarImproviso() {
     return;
   }
   passoGlobal = 0;
+  barraEscolhida = -1;
   memoria = novaMemoria();
   improviso.volta = 0;
   improviso.compassoAtual = -1;
