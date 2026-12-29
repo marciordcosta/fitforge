@@ -138,10 +138,12 @@
     <label class="linha">
       <span>Início</span>
       <input
+        class="deslizante"
         type="range"
         min="0"
         max={inicioMax}
         step="0.1"
+        style={`--p:${inicioMax > 0 ? (inicio / inicioMax) * 100 : 0}%`}
         bind:value={inicio}
         oninput={() => ouvindo && parar()}
         disabled={inicioMax === 0}
@@ -149,7 +151,16 @@
     </label>
     <label class="linha">
       <span>Duração <b>{Math.round(duracao)}s</b></span>
-      <input type="range" min={Math.min(3, duracaoMax)} max={duracaoMax} step="1" bind:value={duracao} oninput={aoMudarDuracao} />
+      <input
+        class="deslizante"
+        type="range"
+        min={Math.min(3, duracaoMax)}
+        max={duracaoMax}
+        step="1"
+        style={`--p:${duracaoMax > 3 ? ((duracao - 3) / (duracaoMax - 3)) * 100 : 100}%`}
+        bind:value={duracao}
+        oninput={aoMudarDuracao}
+      />
     </label>
 
     <div class="botoes">
@@ -225,9 +236,51 @@
     font-size: var(--font-size-sm);
     color: var(--surface-muted);
   }
-  .linha input[type="range"] {
+  /* Mesmo deslizante do metrônomo: trilha cinza sem contorno, parte percorrida na cor do app. */
+  .deslizante {
+    -webkit-appearance: none;
+    appearance: none;
     width: 100%;
-    accent-color: var(--color-primary);
+    height: 28px;
+    margin: 0;
+    background: transparent;
+    touch-action: pan-y;
+  }
+  .deslizante:focus {
+    outline: none;
+  }
+  .deslizante::-webkit-slider-runnable-track {
+    height: 6px;
+    border: none;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--color-primary) var(--p), var(--surface-bg) var(--p));
+  }
+  .deslizante::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-primary);
+  }
+  .deslizante::-moz-range-track {
+    height: 6px;
+    border: none;
+    border-radius: 3px;
+    background: var(--surface-bg);
+  }
+  .deslizante::-moz-range-progress {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--color-primary);
+  }
+  .deslizante::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-primary);
   }
   .botoes {
     display: flex;
