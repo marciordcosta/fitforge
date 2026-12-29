@@ -13,6 +13,7 @@
     aplicarLevadaATodos,
     definirVolumeImproviso,
     definirBatidasPorTempoImproviso,
+    definirSustainImproviso,
     definirGeralImproviso,
     redefinirGeralImproviso,
     proximaVariacaoImproviso,
@@ -157,6 +158,23 @@
           {/each}
         </select>
       </label>
+      {#if inst.chave === "comp"}
+        <div class="canal">
+          <span class="canal-nome">Sustain</span>
+          <input
+            class="deslizante"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value={improviso.sustainComp}
+            style={`--p:${improviso.sustainComp}%`}
+            oninput={(e) => definirSustainImproviso(Number(e.currentTarget.value))}
+            aria-label="Sustain dos acordes"
+          />
+          <span class="canal-valor">{improviso.sustainComp}</span>
+        </div>
+      {/if}
       {#if inst.chave === "bateria"}
         <button class="variar" onclick={proximaVariacaoImproviso}>
           <span>Variação: <b>{nomeVariacao}</b></span>

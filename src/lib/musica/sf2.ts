@@ -123,7 +123,7 @@ export interface OpcoesSf2 {
   /** Ajuste de afinação por nota MIDI, em semitons (kits: caixa e tons mais graves). */
   afinacao?: Record<number, number>;
   /** Release mínimo (s): notas de piano e baixo soltam devagar, como com o pedal. */
-  releaseMin?: number;
+  releaseMin?: number | (() => number);
 }
 
 /** Instrumento de um preset do banco, com a mesma interface dos outros (start/stop/ready). */
@@ -190,7 +190,8 @@ export class InstrumentoSf2 {
       // Nota com duração: solta com um release curto. Peças de bateria são tocadas sem duração e vão até o fim.
       const solta = t + duracao;
       g.gain.setValueAtTime(alvo, solta);
-      const rel = Math.max(z.release, this.opcoes.releaseMin ?? 0);
+      const minimo = typeof this.opcoes.releaseMin === "function" ? this.opcoes.releaseMin() : (this.opcoes.releaseMin ?? 0);
+      const rel = Math.max(z.release, minimo);
       g.gain.setTargetAtTime(0, solta, rel / 4);
       fim = solta + rel * 1.6 + 0.05;
     }
