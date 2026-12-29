@@ -237,7 +237,7 @@ const intervalo = (de: number, ate: number) => Array.from({ length: ate - de + 1
 function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda): Instrumento {
   armazenamento ??= new CacheSmplr("fitforge-smplr");
   const c = contexto();
-  const notas = faixa === "comp" ? intervalo(46, 78) : faixa === "baixo" ? intervalo(33, 55) : Object.values(NOTA_GM);
+  const notas = faixa === "comp" ? intervalo(46, 78) : faixa === "baixo" ? intervalo(26, 50) : Object.values(NOTA_GM);
   switch (f.tipo) {
     case "piano":
       return new SplendidGrandPiano(c, {

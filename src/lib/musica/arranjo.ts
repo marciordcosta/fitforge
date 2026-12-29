@@ -192,7 +192,7 @@ function sortearPadrao(estilo: IdEstilo, anterior: number): number {
 // ---------------------------------------------------------------------------------------------
 // Baixo
 
-const FAIXA_BAIXO: [number, number] = [33, 55];
+const FAIXA_BAIXO: [number, number] = [28, 45];
 
 function notaPerto(classe: number, perto: number): number {
   let melhor = FAIXA_BAIXO[0] + mod12(classe - FAIXA_BAIXO[0]);
@@ -225,8 +225,8 @@ function aproximacao(c: ContextoPasso, de: number): number {
 
 function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
   const t = tonsBaixo(c.acorde, c.tom);
-  const ref = c.mem.baixo ?? 40;
-  const raiz = notaPerto(t.raiz, ref < 38 ? 40 : ref);
+  const ref = c.mem.baixo ?? 33;
+  const raiz = notaPerto(t.raiz, ref < 31 ? 33 : ref);
   const p = c.passo;
   const muda = !mesmoAcorde(c.acorde, c.proximo);
   const compasso4 = c.metrica === "4/4";
