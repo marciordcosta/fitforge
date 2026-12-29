@@ -1,6 +1,8 @@
 /** Estilos (ritmos) da base do Improviso. Os padrões são em passos de semicolcheia dentro do compasso. */
 
-export type IdEstilo = "balada" | "poprock" | "funk" | "samba" | "swing" | "worship";
+export type IdEstilo =
+  | "balada" | "baladamod" | "baladalenta" | "poprock" | "popmoderno" | "jotaquest" | "paralamas"
+  | "mj" | "dembow" | "asato" | "pretonobranco" | "gabriela" | "funk" | "swing" | "worship";
 export type Metrica = "4/4" | "3/4" | "6/8";
 
 export const METRICAS: { id: Metrica; num: number; den: number; passos: number; maxAcordes: number }[] = [
@@ -91,9 +93,18 @@ export interface Estilo {
 
 export const ESTILOS: Estilo[] = [
   { id: "balada", nome: "Balada / pop", arpejo: 0.006, swing: false },
+  { id: "baladamod", nome: "Balada moderna", arpejo: 0.008, swing: false },
+  { id: "baladalenta", nome: "Balada lenta", arpejo: 0.012, swing: false },
   { id: "poprock", nome: "Pop-rock", arpejo: 0.012, swing: false },
+  { id: "popmoderno", nome: "Pop moderno (Selena Gomez)", arpejo: 0.004, swing: false },
+  { id: "jotaquest", nome: "Pop BR (Jota Quest)", arpejo: 0.004, swing: false },
+  { id: "paralamas", nome: "Pop reggae (Paralamas)", arpejo: 0, swing: false },
+  { id: "mj", nome: "Pop dance (Michael Jackson)", arpejo: 0.004, swing: false },
+  { id: "dembow", nome: "Reggaeton (pop atual)", arpejo: 0, swing: false },
+  { id: "asato", nome: "Groove pop (Mateus Asato)", arpejo: 0.01, swing: false },
+  { id: "pretonobranco", nome: "Pop gospel (Preto no Branco)", arpejo: 0.01, swing: false },
+  { id: "gabriela", nome: "Worship pop (Gabriela Rocha)", arpejo: 0.018, swing: false },
   { id: "funk", nome: "Funk", arpejo: 0, swing: false },
-  { id: "samba", nome: "Samba", arpejo: 0.014, swing: false },
   { id: "swing", nome: "Swing / jazz", arpejo: 0.008, swing: true },
   { id: "worship", nome: "Worship", arpejo: 0.022, swing: false },
 ];
@@ -168,18 +179,15 @@ function padraoBase(id: IdEstilo, metrica: Metrica): Padrao {
           { passo: 8, nota: "R", dur: 2, vel: 0.85 }, { passo: 10, nota: "R", dur: 1, vel: 0.8 }, { passo: 14, nota: "5", dur: 1, vel: 0.7 },
         ],
       };
-    case "samba":
+    default: {
+      // Levadas novas: a mão do estilo é a bateria; acordes e baixo seguem o que ela toca (ver arranjo.ts).
+      const b = NOVOS[id]?.[0] ?? [];
       return {
-        bateria: [
-          { passo: 0, som: "kick", vel: 0.7 }, { passo: 4, som: "kick", vel: 0.85 }, { passo: 8, som: "kick", vel: 0.7 }, { passo: 12, som: "kick", vel: 0.85 },
-          { passo: 6, som: "clave", vel: 0.4 }, { passo: 10, som: "clave", vel: 0.4 }, { passo: 14, som: "snare", vel: 0.3 },
-          ...passos(0, 16, 1).map((p): HitBateria => ({ passo: p, som: "cabasa", vel: p % 4 === 0 ? 0.5 : 0.3 })),
-          { passo: 2, som: "tambourine", vel: 0.35 }, { passo: 6, som: "tambourine", vel: 0.4 }, { passo: 10, som: "tambourine", vel: 0.35 }, { passo: 14, som: "tambourine", vel: 0.4 },
-          { passo: 3, som: "conga", vel: 0.35 }, { passo: 11, som: "conga", vel: 0.35 },
-        ],
-        comp: [{ passo: 0, dur: 2, vel: 0.65 }, { passo: 3, dur: 2, vel: 0.6 }, { passo: 6, dur: 2, vel: 0.65 }, { passo: 8, dur: 2, vel: 0.6 }, { passo: 11, dur: 2, vel: 0.6 }, { passo: 14, dur: 2, vel: 0.65 }],
-        baixo: [{ passo: 0, nota: "R", dur: 6, vel: 0.85 }, { passo: 6, nota: "5", dur: 2, vel: 0.7 }, { passo: 8, nota: "R", dur: 6, vel: 0.8 }, { passo: 14, nota: "5", dur: 2, vel: 0.65 }],
+        bateria: b,
+        comp: b.filter((h) => h.som === "kick").map((h) => ({ passo: h.passo, dur: 4, vel: 0.6 })),
+        baixo: b.filter((h) => h.som === "kick").map((h): HitBaixo => ({ passo: h.passo, nota: "R", dur: 3, vel: 0.8 })),
       };
+    }
     case "worship":
       // Meio tempo: bumbo na cabeça, caixa só no tempo 3, chimbal em colcheias macias, acordes longos e baixo sustentado.
       return {
@@ -207,17 +215,92 @@ function padraoBase(id: IdEstilo, metrica: Metrica): Padrao {
 
 /** Variações de bateria de cada estilo (a 0 é a original). */
 export const VARIACOES_BATERIA: Record<IdEstilo, string[]> = {
-  balada: ["Padrão", "Aro (cross-stick)", "Pulso"],
-  poprock: ["Padrão", "Quatro no chão", "Meio tempo"],
+  balada: ["Padrão", "Aro (cross-stick)", "Pulso", "Chimbal aberto", "Dois bumbos"],
+  poprock: ["Padrão", "Quatro no chão", "Meio tempo", "Chimbal aberto", "Dois bumbos"],
   funk: ["Padrão", "Simples", "Pesado"],
-  samba: ["Padrão", "Marcação", "Batucada"],
+  baladamod: ["Padrão", "Chimbal aberto", "Dois bumbos"],
+  baladalenta: ["Padrão", "Aro no tempo 3", "Toms"],
+  popmoderno: ["Padrão", "Four on the floor", "Trap suave"],
+  jotaquest: ["Padrão", "Bumbo nos 4 tempos", "Dois bumbos"],
+  paralamas: ["Rock reggae", "One-drop", "Ska"],
+  asato: ["Padrão", "Chimbal aberto", "Dois bumbos"],
+  mj: ["Padrão (Billie Jean)", "Disco", "Groove"],
+  dembow: ["Padrão", "Hat aberto", "Dois bumbos"],
+  pretonobranco: ["Padrão", "Quatro no chão", "Dois bumbos"],
+  gabriela: ["Padrão", "Meio tempo", "Toms marcados"],
   swing: ["Padrão", "Chimbal", "Shuffle"],
   worship: ["Padrão", "Tons e pratos", "Ride aberto"],
 };
 
 const hit = (passo: number, som: SomBateria, vel: number): HitBateria => ({ passo, som, vel });
 
+const oito = (v: number, a: number, abertos: number[] = []): HitBateria[] =>
+  passos(0, 16, 2).map((p) => (abertos.includes(p) ? hit(p, "hihat-open", Math.max(v + 0.12, 0.38)) : hit(p, "hihat-closed", p % 4 === 0 ? a : v)));
+const dezesseis = (v: number, a: number, abertos: number[] = [], pular: number[] = []): HitBateria[] =>
+  passos(0, 16, 1)
+    .filter((p) => !pular.includes(p))
+    .map((p) => (abertos.includes(p) ? hit(p, "hihat-open", 0.42) : hit(p, "hihat-closed", p % 4 === 0 ? a : p % 2 === 0 ? v + 0.05 : v)));
+const bumbos = (...l: [number, number][]): HitBateria[] => l.map(([p, v]) => hit(p, "kick", v));
+const contra = [2, 6, 10, 14];
+const tempos = [0, 4, 8, 12];
+
+/** Levadas novas (4/4): índice 0 = padrão, 1 e 2 = variações. A bateria define o estilo; acordes e baixo a seguem. */
+const NOVOS: Partial<Record<IdEstilo, HitBateria[][]>> = {
+  baladamod: [
+    [...bumbos([0, 0.8], [7, 0.45], [10, 0.7]), hit(4, "snare", 0.55), hit(12, "snare", 0.62), ...oito(0.25, 0.4, [14])],
+    [...bumbos([0, 0.8], [10, 0.65]), hit(4, "snare", 0.55), hit(12, "snare", 0.62), ...dezesseis(0.2, 0.32, [6, 14])],
+    [...bumbos([0, 0.8], [2, 0.5], [10, 0.7], [11, 0.5]), hit(4, "snare", 0.55), hit(12, "snare", 0.62), ...oito(0.25, 0.4, [14])],
+  ],
+  baladalenta: [
+    [...bumbos([0, 0.85], [7, 0.5]), hit(8, "snare", 0.7), ...oito(0.24, 0.38)],
+    [...bumbos([0, 0.8], [10, 0.55]), hit(8, "clave", 0.75), ...oito(0.24, 0.38, [14])],
+    [...bumbos([0, 0.85], [7, 0.5]), hit(8, "snare", 0.7), hit(12, "tom", 0.4), hit(14, "tom", 0.45), ...oito(0.24, 0.38)],
+  ],
+  popmoderno: [
+    [...bumbos([0, 0.9], [6, 0.6], [10, 0.8]), hit(4, "snare", 0.85), hit(12, "snare", 0.9), ...oito(0.3, 0.45, [14])],
+    [...tempos.map((p) => hit(p, "kick", 0.85)), hit(4, "snare", 0.8), hit(12, "snare", 0.85), ...dezesseis(0.2, 0.4, contra)],
+    [...bumbos([0, 0.9], [3, 0.6], [10, 0.85], [11, 0.5]), hit(8, "snare", 0.9), ...dezesseis(0.2, 0.4, [14], [3, 7, 11])],
+  ],
+  jotaquest: [
+    [...bumbos([0, 0.9], [3, 0.55], [8, 0.8], [11, 0.55]), hit(4, "snare", 0.9), hit(12, "snare", 0.9), ...dezesseis(0.22, 0.5, [14])],
+    [...tempos.map((p) => hit(p, "kick", 0.85)), hit(4, "snare", 0.85), hit(12, "snare", 0.85), ...contra.map((p) => hit(p, "hihat-open", 0.5)), ...tempos.map((p) => hit(p, "hihat-closed", 0.3))],
+    [...bumbos([0, 0.9], [2, 0.65], [8, 0.8], [10, 0.7]), hit(4, "snare", 0.9), hit(12, "snare", 0.9), ...oito(0.35, 0.55, [6, 14])],
+  ],
+  paralamas: [
+    [...bumbos([0, 0.85], [8, 0.85]), hit(4, "snare", 0.8), hit(12, "snare", 0.85), ...contra.map((p) => hit(p, "hihat-closed", 0.5)), ...tempos.map((p) => hit(p, "hihat-closed", 0.28))],
+    [hit(8, "kick", 0.85), hit(8, "clave", 0.75), ...oito(0.3, 0.45, [14])],
+    [...tempos.map((p) => hit(p, "kick", 0.8)), hit(4, "snare", 0.8), hit(12, "snare", 0.85), ...contra.map((p) => hit(p, "hihat-open", 0.45)), ...tempos.map((p) => hit(p, "hihat-closed", 0.25))],
+  ],
+  mj: [
+    [...tempos.map((p) => hit(p, "kick", 0.85)), hit(4, "snare", 0.9), hit(12, "snare", 0.92), ...oito(0.33, 0.5, [14])],
+    [...tempos.map((p) => hit(p, "kick", 0.8)), hit(4, "snare", 0.85), hit(12, "snare", 0.88), ...contra.map((p) => hit(p, "hihat-open", 0.5)), ...tempos.map((p) => hit(p, "hihat-closed", 0.28))],
+    [...bumbos([0, 0.9], [3, 0.55], [8, 0.85], [10, 0.6], [14, 0.5]), hit(4, "snare", 0.9), hit(12, "snare", 0.92), ...dezesseis(0.2, 0.42, [14])],
+  ],
+  dembow: [
+    [...tempos.map((p) => hit(p, "kick", 0.85)), ...[3, 6, 11, 14].map((p) => hit(p, "snare", 0.75)), ...oito(0.28, 0.4)],
+    [...tempos.map((p) => hit(p, "kick", 0.85)), ...[3, 6, 11, 14].map((p) => hit(p, "snare", 0.75)), ...oito(0.28, 0.4, [6, 14])],
+    [...bumbos([0, 0.85], [2, 0.5], [4, 0.8], [8, 0.85], [10, 0.5], [12, 0.8]), ...[3, 6, 11, 14].map((p) => hit(p, "snare", 0.75)), ...oito(0.28, 0.4)],
+  ],
+  asato: [
+    [...bumbos([0, 0.8], [7, 0.45], [10, 0.7], [13, 0.4]), hit(4, "snare", 0.7), hit(12, "snare", 0.72), hit(3, "snare", 0.18), hit(9, "snare", 0.18), hit(15, "snare", 0.2), ...dezesseis(0.18, 0.34)],
+    [...bumbos([0, 0.8], [10, 0.7]), hit(4, "snare", 0.7), hit(12, "snare", 0.72), hit(15, "snare", 0.2), ...oito(0.28, 0.4, [6, 14])],
+    [...bumbos([0, 0.8], [2, 0.5], [7, 0.45], [10, 0.7]), hit(4, "snare", 0.7), hit(12, "snare", 0.72), hit(9, "snare", 0.18), ...dezesseis(0.18, 0.34)],
+  ],
+  pretonobranco: [
+    [...bumbos([0, 0.9], [8, 0.85], [10, 0.7]), hit(4, "snare", 0.88), hit(12, "snare", 0.92), ...oito(0.38, 0.55, [6, 14])],
+    [...tempos.map((p) => hit(p, "kick", 0.85)), hit(4, "snare", 0.85), hit(12, "snare", 0.9), ...oito(0.38, 0.55)],
+    [...bumbos([0, 0.9], [2, 0.65], [8, 0.85], [10, 0.7]), hit(4, "snare", 0.88), hit(12, "snare", 0.92), ...oito(0.38, 0.55, [14])],
+  ],
+  gabriela: [
+    [...bumbos([0, 0.85], [6, 0.55], [10, 0.75]), hit(4, "snare", 0.8), hit(12, "snare", 0.85), ...oito(0.3, 0.45, [14])],
+    [...bumbos([0, 0.85], [10, 0.7]), hit(8, "snare", 0.8), ...dezesseis(0.2, 0.34, [6, 14])],
+    [...bumbos([0, 0.85], [6, 0.55], [10, 0.75]), hit(8, "snare", 0.8), hit(12, "tom", 0.5), hit(14, "tom", 0.55), ...oito(0.3, 0.42)],
+  ],
+};
+
 function bateria44(id: IdEstilo, v: number): HitBateria[] | null {
+  const novo = NOVOS[id];
+  if (novo) return novo[v] ?? null;
   const oitavas = passos(0, 16, 2);
   switch (`${id}:${v}`) {
     case "balada:1":
@@ -236,16 +319,14 @@ function bateria44(id: IdEstilo, v: number): HitBateria[] | null {
         hit(4, "snare", 1), hit(12, "snare", 1), hit(9, "snare", 0.3), hit(14, "snare", 0.3),
         ...hats(passos(0, 14, 1), 0.28, 0.6), hit(14, "hihat-open", 0.5),
       ];
-    case "samba:1":
-      return [hit(4, "kick", 0.95), hit(12, "kick", 0.95), hit(0, "kick", 0.4), hit(8, "kick", 0.4), ...passos(0, 16, 2).map((p) => hit(p, "cabasa", p % 4 === 0 ? 0.5 : 0.32)), ...[2, 6, 10, 14].map((p) => hit(p, "tambourine", 0.35))];
-    case "samba:2":
-      return [
-        ...[0, 4, 8, 12].map((p) => hit(p, "kick", 0.75)),
-        ...passos(0, 16, 1).map((p) => hit(p, "cabasa", p % 4 === 0 ? 0.55 : 0.32)),
-        ...[3, 7, 11, 15].map((p) => hit(p, "conga", 0.4)),
-        hit(0, "cowbell", 0.35), hit(6, "cowbell", 0.35), hit(10, "cowbell", 0.35),
-        ...[2, 6, 10, 14].map((p) => hit(p, "tambourine", 0.4)),
-      ];
+    case "balada:3":
+      return [hit(0, "kick", 0.8), hit(8, "kick", 0.7), hit(10, "kick", 0.5), hit(4, "snare", 0.6), hit(12, "snare", 0.65), ...oito(0.28, 0.42, [6, 14])];
+    case "balada:4":
+      return [hit(0, "kick", 0.8), hit(2, "kick", 0.55), hit(8, "kick", 0.7), hit(10, "kick", 0.55), hit(4, "snare", 0.6), hit(12, "snare", 0.65), ...hats(oitavas, 0.28, 0.42)];
+    case "poprock:3":
+      return [hit(0, "kick", 0.95), hit(8, "kick", 0.85), hit(10, "kick", 0.7), hit(4, "snare", 0.9), hit(12, "snare", 0.95), ...oito(0.4, 0.6, [6, 14])];
+    case "poprock:4":
+      return [hit(0, "kick", 0.95), hit(2, "kick", 0.7), hit(8, "kick", 0.85), hit(10, "kick", 0.7), hit(4, "snare", 0.9), hit(12, "snare", 0.95), ...hats(oitavas, 0.4, 0.6)];
     case "worship:1":
       return [
         hit(0, "kick", 0.85), hit(10, "kick", 0.7), hit(8, "snare", 0.75), hit(6, "tom", 0.45), hit(14, "tom", 0.5),

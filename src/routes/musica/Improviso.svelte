@@ -12,6 +12,7 @@
     definirSomImproviso,
     aplicarLevadaATodos,
     definirVolumeImproviso,
+    alternarMudoImproviso,
     definirBatidasPorTempoImproviso,
     definirMixImproviso,
     definirGeralImproviso,
@@ -150,7 +151,12 @@
 
   {#each INSTRUMENTOS as inst (inst.chave)}
     <div class="painel instrumento">
-      <span class="instr-nome">{inst.nome}</span>
+      <div class="topo-geral">
+        <span class="instr-nome">{inst.nome}</span>
+        <button class="mudo" class:ativo={improviso.mudos[inst.chave]} aria-pressed={improviso.mudos[inst.chave]} aria-label={improviso.mudos[inst.chave] ? "Ativar " + inst.nome : "Silenciar " + inst.nome} onclick={() => alternarMudoImproviso(inst.chave)}>
+          {improviso.mudos[inst.chave] ? "🔇" : "🔊"}
+        </button>
+      </div>
       <label class="seletor">
         <span>Som</span>
         <select value={improviso.sons[inst.chave]} onchange={(e) => definirSomImproviso(inst.chave, e.currentTarget.value)}>
@@ -451,6 +457,19 @@
   }
   .instr-nome {
     font-weight: 800;
+  }
+  .mudo {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--surface-border, rgba(255, 255, 255, 0.15));
+    background: transparent;
+    font-size: 1.15rem;
+    cursor: pointer;
+  }
+  .mudo.ativo {
+    background: rgba(255, 80, 80, 0.2);
+    border-color: rgba(255, 80, 80, 0.6);
   }
   .seletor {
     display: grid;

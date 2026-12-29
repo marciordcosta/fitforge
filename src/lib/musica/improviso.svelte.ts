@@ -3,7 +3,7 @@ import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmoni
 import { arranjarPasso, novaMemoria, VARIACOES_BAIXO, VARIACOES_COMP } from "./arranjo";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
-import { VARIACOES_BATERIA, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
+import { ESTILOS, VARIACOES_BATERIA, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
  * O estado é um singleton: a base continua tocando ao trocar de aba. */
@@ -28,6 +28,8 @@ interface Preferencias {
   batidasPorTempo: 1 | 2 | 4;
   /** Mix individual de cada instrumento. */
   mix: Record<CanalBanda, MixCanal>;
+  /** Instrumentos silenciados. */
+  mudos: Record<CanalBanda, boolean>;
 }
 
 /** Reverb (mistura seco/molhado, 0 = só o som direto, 100 = só reverb) e sustain (release longo + cauda), 0–100. */
@@ -61,7 +63,7 @@ export interface Volumes {
 }
 /** Volume de cada instrumento, 0–100 (80 = ganho padrão). O metrônomo começa mudo. */
 const VOLUMES_PADRAO: Volumes = { comp: 80, baixo: 80, bateria: 80, metronomo: 0 };
-const VARIACOES_PADRAO: Record<IdEstilo, number> = { balada: 0, poprock: 0, funk: 0, samba: 0, swing: 0, worship: 0 };
+const VARIACOES_PADRAO = Object.fromEntries(ESTILOS.map((e) => [e.id, 0])) as Record<IdEstilo, number>;
 
 /** Garante 4 caixas por compasso (formatos antigos tinham só os acordes preenchidos, em lista). */
 function normalizarCompasso(c: Compasso): Compasso {
@@ -81,7 +83,7 @@ function limitarVolume(v: unknown, padrao: number): number {
 }
 
 function levadaValida(v: unknown): IdEstilo {
-  return ["balada", "poprock", "funk", "samba", "swing", "worship"].includes(v as string) ? (v as IdEstilo) : "balada";
+  return ESTILOS.some((e) => e.id === v) ? (v as IdEstilo) : "balada";
 }
 
 function lerVariacoes(v: unknown, nomes: Record<IdEstilo, string[]>): Record<IdEstilo, number> {
@@ -107,7 +109,7 @@ function lerMix(p: Partial<Preferencias>): Record<CanalBanda, MixCanal> {
 }
 
 function lerPreferencias(): Preferencias {
-  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, variacoesComp: { ...VARIACOES_PADRAO }, variacoesBaixo: { ...VARIACOES_PADRAO }, batidasPorTempo: 1, mix: structuredClone(MIX_PADRAO) };
+  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, variacoesComp: { ...VARIACOES_PADRAO }, variacoesBaixo: { ...VARIACOES_PADRAO }, batidasPorTempo: 1, mix: structuredClone(MIX_PADRAO), mudos: { comp: false, baixo: false, bateria: false } };
   try {
     const p = JSON.parse(localStorage.getItem(CHAVE) ?? "null") as Partial<Preferencias> | null;
     if (!p) return padraoPrefs;
@@ -134,6 +136,7 @@ function lerPreferencias(): Preferencias {
         bateria: somPorId("bateria", String(p.sons?.bateria ?? "")).id,
       },
       mix: lerMix(p),
+      mudos: { comp: p.mudos?.comp === true, baixo: p.mudos?.baixo === true, bateria: p.mudos?.bateria === true },
       batidasPorTempo: [1, 2, 4].includes(Number(p.batidasPorTempo)) ? (Number(p.batidasPorTempo) as 1 | 2 | 4) : 1,
       variacoesComp: lerVariacoes(p.variacoesComp, VARIACOES_COMP),
       variacoesBaixo: lerVariacoes(p.variacoesBaixo, VARIACOES_BAIXO),
@@ -166,6 +169,7 @@ export const improviso = $state({
   geral: inicial.geral as Geral,
   batidasPorTempo: inicial.batidasPorTempo as 1 | 2 | 4,
   mix: inicial.mix as Record<CanalBanda, MixCanal>,
+  mudos: inicial.mudos as Record<CanalBanda, boolean>,
   variacoesComp: inicial.variacoesComp as Record<IdEstilo, number>,
   variacoesBaixo: inicial.variacoesBaixo as Record<IdEstilo, number>,
   variacoes: inicial.variacoes as Record<IdEstilo, number>,
@@ -180,8 +184,8 @@ export const improviso = $state({
 });
 
 export function salvarImproviso() {
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos } = improviso;
+  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos }));
 }
 
 export function definirTomImproviso(t: number) {
@@ -211,7 +215,17 @@ export function definirMetricaImproviso(m: Metrica) {
 }
 export function definirVolumeImproviso(canal: keyof Volumes, v: number) {
   improviso.volumes[canal] = limitarVolume(v, 0);
-  if (canais) canais[canal].gain.value = improviso.volumes[canal] / 80;
+  aplicarVolumeCanal(canal);
+  salvarImproviso();
+}
+function aplicarVolumeCanal(canal: keyof Volumes) {
+  if (!canais) return;
+  const mudo = canal !== "metronomo" && improviso.mudos[canal];
+  canais[canal].gain.value = mudo ? 0 : improviso.volumes[canal] / 80;
+}
+export function alternarMudoImproviso(canal: CanalBanda) {
+  improviso.mudos[canal] = !improviso.mudos[canal];
+  aplicarVolumeCanal(canal);
   salvarImproviso();
 }
 /** Ajusta a mistura geral (volume e solto); vale na hora, mesmo tocando. */
@@ -412,7 +426,7 @@ function mixer(): Canais {
     metronomo: canal(null),
   };
   aplicarMixCanais();
-  for (const k of ["comp", "baixo", "bateria", "metronomo"] as const) canais[k].gain.value = improviso.volumes[k] / 80;
+  for (const k of ["comp", "baixo", "bateria", "metronomo"] as const) aplicarVolumeCanal(k);
   return canais;
 }
 
@@ -706,7 +720,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     // Sustain de pedal: a nota segura além do valor escrito, até perto do próximo acorde.
     // Ligado: segura até o fim do acorde e entra um passo no seguinte, para o som não morrer entre uma batida e outra.
     // Funk e samba são percussivos e ficam curtos.
-    const percussivo = improviso.levadas.comp === "funk" || improviso.levadas.comp === "samba";
+    const percussivo = ["funk", "jotaquest", "paralamas"].includes(improviso.levadas.comp);
     const sustentado = percussivo ? Math.min(dur * 1.8, Math.max(dur, fimAcorde - p + 0.5)) : Math.max(dur, fimAcorde - p + 1);
     const segundos = sustentado * duracaoPasso * (0.98 - Math.random() * 0.06 * hum());
     const base = momento("comp");

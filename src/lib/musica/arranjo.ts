@@ -83,7 +83,7 @@ function mesmoAcorde(a: Acorde, b: Acorde): boolean {
 function classesDoVoicing(a: Acorde, tom: number, estilo: IdEstilo): number[] {
   const raiz = mod12(tom + a.g);
   let iv = [...intervalosAcorde(a.q)];
-  const semRaiz = estilo === "swing" || estilo === "balada";
+  const semRaiz = estilo === "swing" || estilo === "balada" || estilo === "baladamod" || estilo === "baladalenta";
   if (semRaiz && temSetima(a.q)) {
     iv = iv.filter((i) => i !== 0); // sem a raiz: terça, quinta, sétima e nona
     if (!iv.includes(2) && (["7", "maj7", "m7", "maj9", "m9", "9", "13"] as Qualidade[]).includes(a.q)) iv.push(2);
@@ -125,7 +125,7 @@ function dispor(classes: number[], centro: number, anterior: number[] | null, mi
 function voicing(c: ContextoPasso): number[] {
   const chave = `${c.acorde.g}-${c.acorde.q}-${c.tom}-${c.estiloComp}`;
   if (c.mem.chaveVoz === chave && c.mem.voz) return c.mem.voz;
-  const centro = c.estiloComp === "poprock" || c.estiloComp === "samba" ? 58 : c.estiloComp === "worship" ? 60 : c.estiloComp === "funk" ? 62 : 63;
+  const centro = ["poprock", "paralamas", "pretonobranco"].includes(c.estiloComp) ? 58 : ["worship", "gabriela", "baladalenta"].includes(c.estiloComp) ? 60 : ["funk", "jotaquest"].includes(c.estiloComp) ? 62 : 63;
   const v = dispor(classesDoVoicing(c.acorde, c.tom, c.estiloComp), centro, c.mem.voz, 46, 78);
   c.mem.voz = v;
   c.mem.chaveVoz = chave;
@@ -149,7 +149,14 @@ interface HitComp {
 const arp = (passos: number[], vozes: number[], vel: number): HitComp[] =>
   passos.map((p, i) => ({ passo: p, dur: 6, vel: p === 0 ? vel + 0.1 : vel, voz: vozes[i % vozes.length] }));
 
+/** Estilos novos: a bateria é a mão do estilo e acordes/baixo a seguem (sem padrões próprios de condução). */
+const SEGUE_BATERIA: IdEstilo[] = ["baladamod", "baladalenta", "popmoderno", "jotaquest", "paralamas", "mj", "dembow", "asato", "pretonobranco", "gabriela"];
+/** Entre os que seguem a bateria, os que sustentam os acordes em vez de picotar. */
+const SEGUE_LONGO: IdEstilo[] = ["baladamod", "baladalenta", "gabriela"];
+const SEGUIR: { nome: string; peso: number; hits: HitComp[] }[] = [{ nome: "Segue a bateria", peso: 1, hits: [] }];
+
 const PADROES: Record<IdEstilo, { nome: string; peso: number; hits: HitComp[] }[]> = {
+  baladamod: SEGUIR, baladalenta: SEGUIR, popmoderno: SEGUIR, jotaquest: SEGUIR, paralamas: SEGUIR, mj: SEGUIR, dembow: SEGUIR, asato: SEGUIR, pretonobranco: SEGUIR, gabriela: SEGUIR,
   balada: [
     { nome: "Acordes", peso: 5, hits: [{ passo: 0, dur: 8, vel: 0.62 }, { passo: 8, dur: 6, vel: 0.5 }, { passo: 14, dur: 2, vel: 0.42 }] },
     { nome: "Arpejo", peso: 3, hits: arp([0, 2, 4, 6, 8, 10, 12, 14], [0, 2, 1, 2, 0, 2, 1, 2], 0.45) },
@@ -177,12 +184,6 @@ const PADROES: Record<IdEstilo, { nome: string; peso: number; hits: HitComp[] }[
     { nome: "Sincopado", peso: 3, hits: [{ passo: 3, dur: 1, vel: 0.62 }, { passo: 7, dur: 2, vel: 0.72 }, { passo: 11, dur: 1, vel: 0.66 }, { passo: 14, dur: 2, vel: 0.72 }] },
     { nome: "Semicolcheias (scratch)", peso: 2, hits: [2, 3, 6, 7, 10, 11, 14, 15].map((p) => ({ passo: p, dur: 0.7, vel: p % 4 === 2 ? 0.62 : 0.4 })) },
     { nome: "Longo na cabeça", peso: 2, hits: [{ passo: 0, dur: 6, vel: 0.7 }, { passo: 8, dur: 2, vel: 0.62 }, { passo: 11, dur: 1, vel: 0.6 }, { passo: 14, dur: 2, vel: 0.66 }] },
-  ],
-  samba: [
-    { nome: "Batida", peso: 5, hits: [0, 3, 6, 8, 11, 14].map((p) => ({ passo: p, dur: 2, vel: p === 3 || p === 11 ? 0.7 : 0.58, dir: (p % 2 ? "u" : "d") as "d" | "u" })) },
-    { nome: "Batida B", peso: 3, hits: [0, 3, 6, 10, 12, 14].map((p) => ({ passo: p, dur: 2, vel: p === 6 || p === 14 ? 0.7 : 0.56, dir: (p % 2 ? "u" : "d") as "d" | "u" })) },
-    { nome: "Marcação", peso: 2, hits: [0, 4, 8, 12].map((p) => ({ passo: p, dur: 3, vel: p % 8 === 0 ? 0.68 : 0.56, dir: "d" as const })) },
-    { nome: "Contratempo", peso: 2, hits: [0, 2, 6, 10, 14].map((p) => ({ passo: p, dur: 2, vel: p === 0 ? 0.68 : 0.56, dir: (p % 4 === 2 ? "u" : "d") as "d" | "u" })) },
   ],
   worship: [
     { nome: "Longo", peso: 5, hits: [{ passo: 0, dur: 16, vel: 0.6 }] },
@@ -305,7 +306,7 @@ function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | 
   const ref = c.mem.baixo ?? 33;
   const raiz = notaPerto(t.raiz, ref < 31 ? 33 : ref);
   const muda = !mesmoAcorde(c.acorde, c.proximo);
-  const curto = c.estiloBaixo === "funk" || c.estiloBaixo === "poprock"; // notas mais picadas
+  const curto = ["funk", "poprock", "jotaquest", "paralamas"].includes(c.estiloBaixo); // notas mais picadas
   const indice = Math.max(0, posicao);
   const ultima = proximoPasso >= c.passosCompasso;
   const oitava = raiz + 12 <= FAIXA_BAIXO[1] ? raiz + 12 : raiz;
@@ -360,9 +361,9 @@ function compVariado(c: ContextoPasso, d: number): HitComp | undefined {
   if (p % passoNota !== 0) return undefined;
   const estilo = c.estiloComp;
   const indice = Math.round(p / passoNota);
-  const picado = estilo === "funk" || estilo === "poprock" || estilo === "samba" || estilo === "swing";
+  const picado = ["funk", "poprock", "swing", "popmoderno", "jotaquest", "paralamas", "mj", "dembow", "asato", "pretonobranco"].includes(estilo);
   const compasso = (c.barra + c.volta * c.totalBarras) % 3; // alterna o desenho
-  const arpejar = estilo === "balada" || estilo === "worship";
+  const arpejar = ["balada", "worship", "baladamod", "baladalenta", "gabriela"].includes(estilo);
   const acento = indice === 0 ? 0.72 : indice % 2 === 0 ? 0.62 : 0.54;
 
   if (d === 1) return { passo: p, dur: Math.max(2, c.fimAcorde - p - 1), vel: 0.7, dir: "d" };
@@ -397,6 +398,22 @@ function compVariado(c: ContextoPasso, d: number): HitComp | undefined {
   };
 }
 
+/** Acordes que seguem a bateria: entram junto com o bumbo (e, nas levadas picadas, esboçam a caixa). */
+function compDaBateria(c: ContextoPasso): HitComp | undefined {
+  const longo = SEGUE_LONGO.includes(c.estiloComp);
+  const marcas = new Map<number, number>();
+  for (const h of c.baseBateria) {
+    if (h.passo >= c.passosCompasso) continue;
+    if (h.som === "kick") marcas.set(h.passo, Math.max(h.vel, marcas.get(h.passo) ?? 0));
+    else if (!longo && h.som === "snare" && h.vel > 0.5 && !marcas.has(h.passo)) marcas.set(h.passo, h.vel * 0.55);
+  }
+  const aqui = marcas.get(c.passo);
+  if (aqui === undefined) return undefined;
+  const seguinte = [...marcas.keys()].filter((x) => x > c.passo).sort((a, b) => a - b)[0] ?? c.passosCompasso;
+  const lugar = seguinte - c.passo;
+  return { passo: c.passo, dur: longo ? Math.max(2, lugar + (c.passo + lugar >= c.passosCompasso ? 0 : 0)) : Math.max(1, lugar * 0.8), vel: 0.4 + Math.min(1, aqui) * 0.32, dir: c.passo % 4 === 0 ? "d" : "u" };
+}
+
 /** Baixo "padrão": só a fundamental do acorde, tocando junto com cada batida do bumbo da bateria. */
 function baixoNoBumbo(c: ContextoPasso, intens: number): NotaBaixo | null {
   const p = c.passo;
@@ -408,7 +425,7 @@ function baixoNoBumbo(c: ContextoPasso, intens: number): NotaBaixo | null {
   const nota = Math.min(FAIXA_BAIXO[1], Math.max(FAIXA_BAIXO[0], notaPerto(t.raiz, ref < 31 ? 33 : ref)));
   c.mem.baixo = nota;
   const seguinte = kicks.map((h) => h.passo).filter((x) => x > p).sort((a, b) => a - b)[0] ?? c.passosCompasso;
-  const curto = c.estiloBaixo === "funk" || c.estiloBaixo === "poprock";
+  const curto = ["funk", "poprock", "jotaquest", "paralamas"].includes(c.estiloBaixo);
   const lugar = Math.min(seguinte, c.fimAcorde) - p;
   const vel = aqui ? 0.6 + Math.min(1, aqui.vel) * 0.32 : 0.8;
   return { nota, dur: Math.max(1, lugar * (curto ? 0.8 : 1)), vel: Math.min(1, vel * intens) };
@@ -499,30 +516,6 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
       dur = 2;
       vel = 0.55;
     }
-  } else if (c.estiloBaixo === "samba") {
-    if (c.passosCompasso === 16) {
-      if (p === 0 || c.eInicio) {
-        nota = raiz;
-        dur = 5;
-        vel = 0.85;
-      } else if (p === 6) {
-        nota = notaPerto(t.quinta, raiz);
-        dur = 2;
-        vel = 0.62;
-      } else if (p === 8) {
-        nota = raiz;
-        dur = 5;
-        vel = 0.75;
-      } else if (p === 14) {
-        nota = muda ? notaPerto(tonsBaixo(c.proximo, c.tom).raiz, ref) : notaPerto(t.quinta, raiz);
-        dur = 2;
-        vel = 0.62;
-      }
-    } else if (p === 0 || c.eInicio) {
-      nota = raiz;
-      dur = 4;
-      vel = 0.8;
-    }
   }
 
   // Início de acorde sempre toca a raiz, mesmo que o padrão do estilo não tenha nota ali.
@@ -612,6 +605,8 @@ export function arranjarPasso(c: ContextoPasso): SaidaPasso {
   let hit: HitComp | undefined;
   if (c.varComp > 0 && c.varComp <= DENSIDADES.length) {
     hit = compVariado(c, DENSIDADES[c.varComp - 1]);
+  } else if (c.metrica === "4/4" && SEGUE_BATERIA.includes(c.estiloComp)) {
+    hit = compDaBateria(c);
   } else if (c.metrica === "4/4") {
     hit = (PADROES[c.estiloComp][c.mem.compPadrao] ?? PADROES[c.estiloComp][0]).hits.find((h) => h.passo === c.passo);
   } else {
