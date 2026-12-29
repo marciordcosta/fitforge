@@ -70,6 +70,10 @@ const SUFIXOS: Record<string, Qualidade> = {
   aug: "aug", "+": "aug", "#5": "aug",
   add9: "add9",
   "13": "13",
+  // Notação brasileira com a extensão depois da barra ou entre parênteses: E7/9, E7(9), Dm7/9, C7M/9, G7/13, C6/9
+  "7/9": "9", "79": "9", "m7/9": "m9", "m79": "m9", "-7/9": "m9",
+  "7M/9": "maj9", "7M9": "maj9", "maj7/9": "maj9", "maj79": "maj9", "M7/9": "maj9",
+  "7/13": "13", "713": "13", "6/9": "6", "69": "6", "m6/9": "m6",
 };
 
 const PC_LETRA: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
