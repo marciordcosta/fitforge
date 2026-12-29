@@ -292,7 +292,7 @@ export function alternarMudoImproviso(canal: CanalBanda) {
   aplicarVolumeCanal(canal);
   salvarImproviso();
 }
-/** Ajusta a mistura geral (volume e solto); vale na hora, mesmo tocando. */
+/** Ajusta a mistura geral (volume e humanizar); vale na hora, mesmo tocando. */
 export function definirGeralImproviso(chave: keyof Geral, v: number) {
   const n = Math.round(v);
   improviso.geral[chave] = limitarVolume(n, GERAL_PADRAO[chave]);
