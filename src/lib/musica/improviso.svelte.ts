@@ -82,7 +82,7 @@ function lerPecasMix(v: unknown): Record<Peca, MixPeca> {
   }
   return r;
 }
-const GERAL_PADRAO: Geral = { volume: 80, humano: 60, compressor: 50 };
+const GERAL_PADRAO: Geral = { volume: 100, humano: 60, compressor: 50 };
 
 export interface Volumes {
   comp: number;
@@ -90,8 +90,8 @@ export interface Volumes {
   bateria: number;
   metronomo: number;
 }
-/** Volume de cada instrumento, 0–100 (80 = ganho padrão). O metrônomo começa mudo. */
-const VOLUMES_PADRAO: Volumes = { comp: 80, baixo: 80, bateria: 80, metronomo: 0 };
+/** Volume de cada instrumento, 0–100 (100 = o nível original: os volumes só atenuam, nunca somam ganho). O metrônomo começa mudo. */
+const VOLUMES_PADRAO: Volumes = { comp: 100, baixo: 100, bateria: 100, metronomo: 0 };
 
 /** Garante 4 caixas por compasso (formatos antigos tinham só os acordes preenchidos, em lista). */
 function normalizarCompasso(c: Compasso): Compasso {
@@ -177,6 +177,9 @@ function lerPreferencias(origem?: unknown): Preferencias {
   try {
     const p = (origem ?? JSON.parse(localStorage.getItem(CHAVE) ?? "null")) as Partial<Preferencias> | null;
     if (!p || typeof p !== "object") return padraoPrefs;
+    // Antes da versão 3, 80 era o nível original e acima disso somava ganho; agora 100 é o original.
+    const antigo = ((p as { versaoMix?: number }).versaoMix ?? 0) < 3;
+    const nivelLido = (v: unknown, padrao: number) => (v === undefined || v === null ? padrao : limitarVolume(antigo ? Number(v) * 1.25 : v, padrao));
     const legado = (p as { estilo?: string }).estilo; // formato antigo: um estilo só para a banda toda
     return {
       tom: Number.isInteger(p.tom) ? ((p.tom as number) % 12 + 12) % 12 : 0,
@@ -184,10 +187,10 @@ function lerPreferencias(origem?: unknown): Preferencias {
       metrica: METRICAS.some((m) => m.id === p.metrica) ? (p.metrica as Metrica) : "4/4",
       compassos: Array.isArray(p.compassos) && p.compassos.length > 0 ? p.compassos.map(normalizarCompasso) : basePadrao(),
       volumes: {
-        comp: limitarVolume(p.volumes?.comp, 80),
-        baixo: limitarVolume(p.volumes?.baixo, 80),
-        bateria: limitarVolume(p.volumes?.bateria, 80),
-        metronomo: limitarVolume(p.volumes?.metronomo, 0),
+        comp: nivelLido(p.volumes?.comp, 100),
+        baixo: nivelLido(p.volumes?.baixo, 100),
+        bateria: nivelLido(p.volumes?.bateria, 100),
+        metronomo: nivelLido(p.volumes?.metronomo, 0),
       },
       levadas: {
         comp: levadaValida(p.levadas?.comp ?? legado),
@@ -207,7 +210,7 @@ function lerPreferencias(origem?: unknown): Preferencias {
       pecasMix: lerPecasMix(p.pecasMix),
       batidasPorTempo: [1, 2, 4].includes(Number(p.batidasPorTempo)) ? (Number(p.batidasPorTempo) as 1 | 2 | 4) : 1,
       geral: {
-        volume: limitarVolume(p.geral?.volume, GERAL_PADRAO.volume),
+        volume: nivelLido(p.geral?.volume, GERAL_PADRAO.volume),
         humano: limitarVolume(p.geral?.humano, GERAL_PADRAO.humano),
         compressor: limitarVolume(p.geral?.compressor, GERAL_PADRAO.compressor),
       },
@@ -250,13 +253,13 @@ export const improviso = $state({
 
 export function salvarImproviso() {
   const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix }));
+  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix }));
 }
 
 /** Tudo o que a tela tem, para guardar numa base salva (o mesmo formato do salvamento no aparelho). */
 export function capturarBaseImproviso(): unknown {
   const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix } = improviso;
-  return JSON.parse(JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix }));
+  return JSON.parse(JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix }));
 }
 
 /** Abre uma base salva: troca acordes, levada, sons e mix de uma vez (tocando ou não). */
@@ -315,7 +318,7 @@ export function definirVolumeImproviso(canal: keyof Volumes, v: number) {
 function aplicarVolumeCanal(canal: keyof Volumes) {
   if (!canais) return;
   const mudo = canal !== "metronomo" && improviso.mudos[canal];
-  canais[canal].gain.value = mudo ? 0 : improviso.volumes[canal] / 80;
+  canais[canal].gain.value = mudo ? 0 : improviso.volumes[canal] / 100;
 }
 export function alternarMudoImproviso(canal: CanalBanda) {
   improviso.mudos[canal] = !improviso.mudos[canal];
@@ -438,7 +441,8 @@ function parametrosCompressor(canal: CanalBanda, valor: number) {
   const x = (valor - 50) / 50; // −1..1
   const limiar = b.limiar + (x < 0 ? -x * 18 : -x * 14);
   const razao = x < 0 ? 1 + (b.razao - 1) * (1 + x) : b.razao + x * 4;
-  const ganho = b.ganho * Math.pow(10, ((b.limiar - limiar) * (x > 0 ? 0.3 : 0.12)) / 20);
+  // O ganho compensado nunca passa do original: comprimir mais só atenua.
+  const ganho = Math.min(b.ganho, b.ganho * Math.pow(10, ((b.limiar - limiar) * (x > 0 ? 0.3 : 0.12)) / 20));
   return { limiar, razao, ganho };
 }
 let nosGerais: { saida: GainNode; compressor: DynamicsCompressorNode; makeup: GainNode } | null = null;
@@ -466,13 +470,13 @@ function aplicarMixCanais() {
 function aplicarGeral() {
   if (!nosGerais) return;
   const g = improviso.geral;
-  nosGerais.saida.gain.value = 0.9 * (g.volume / 80);
+  nosGerais.saida.gain.value = 0.9 * (g.volume / 100);
   // Compressor mestre: 0 quase não comprime, 50 é o ajuste original, 100 cola bem forte (com ganho compensado).
   const x = (g.compressor - 50) / 50;
   const limiar = -16 + (x < 0 ? -x * 14 : -x * 10);
   nosGerais.compressor.threshold.value = limiar;
   nosGerais.compressor.ratio.value = x < 0 ? 1 + 2 * (1 + x) : 3 + x * 3;
-  nosGerais.makeup.gain.value = Math.pow(10, ((-16 - limiar) * (x > 0 ? 0.3 : 0.12)) / 20);
+  nosGerais.makeup.gain.value = Math.min(1, Math.pow(10, ((-16 - limiar) * (x > 0 ? 0.3 : 0.12)) / 20));
 }
 
 function respostaSala(c: AudioContext, segundos: number, curva: number): AudioBuffer {
