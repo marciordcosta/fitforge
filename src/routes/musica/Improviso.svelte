@@ -388,13 +388,11 @@
           {/each}
         </select>
       </label>
-      {#if inst.chave === "bateria"}
-        <div class="canal">
+      <div class="canal">
           <span class="canal-nome">Volume</span>
-          <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.volumes[inst.chave]} style={`--p:${improviso.volumes[inst.chave]}%`} oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))} aria-label={`Volume: ${inst.nome}`} />
+          <input class="deslizante discreto" type="range" min="0" max="100" step="1" value={improviso.volumes[inst.chave]} style={`--p:${improviso.volumes[inst.chave]}%`} oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))} aria-label={`Volume: ${inst.nome}`} />
           <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
         </div>
-      {/if}
       {#if inst.chave === "bateria"}
         <div class="abas-linha">
           <div class="abas">
@@ -474,11 +472,6 @@
               }
             }}>{confirmaTudo ? "Limpar tudo mesmo?" : "Limpar tudo"}</button
           >
-        </div>
-      {/if}
-      {#if inst.chave !== "bateria"}
-        <div class="knobs">
-          <Knob rotulo="Volume" valor={improviso.volumes[inst.chave]} padrao={100} aoMudar={(v) => definirVolumeImproviso(inst.chave, v)} />
         </div>
       {/if}
       <div class="knobs">
@@ -794,6 +787,34 @@
     border: none;
     border-radius: 50%;
     background: var(--color-primary);
+  }
+  /* Volume dos instrumentos: linha fina e cinza, bolinha pequena, para não chamar atenção. */
+  .deslizante.discreto {
+    height: 20px;
+  }
+  .deslizante.discreto::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--surface-muted) var(--p), var(--surface-border) var(--p));
+  }
+  .deslizante.discreto::-webkit-slider-thumb {
+    width: 12px;
+    height: 12px;
+    margin-top: -4.5px;
+    background: var(--surface-muted);
+  }
+  .deslizante.discreto::-moz-range-track {
+    height: 3px;
+    background: var(--surface-border);
+  }
+  .deslizante.discreto::-moz-range-progress {
+    height: 3px;
+    background: var(--surface-muted);
+  }
+  .deslizante.discreto::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    background: var(--surface-muted);
   }
   .linha-compasso {
     flex-wrap: wrap;
