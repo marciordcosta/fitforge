@@ -3,7 +3,7 @@ import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmoni
 import { arranjarPasso, bateriaSemAcorde, novaMemoria, type SaidaPasso } from "./arranjo";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
-import { ESTILOS, ABA_OCULTA, PECAS, VARIACOES_POR_PECA, ABA_FINAL, variacaoVazia, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
+import { ESTILOS, PECAS, VARIACOES_POR_PECA, ABA_FINAL, variacaoVazia, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
  * O estado é um singleton: a base continua tocando ao trocar de aba. */
@@ -175,7 +175,7 @@ function lerPreferencias(origem?: unknown): Preferencias {
       mix: lerMix(p),
       mudos: { comp: p.mudos?.comp === true, baixo: p.mudos?.baixo === true, bateria: p.mudos?.bateria === true },
       grades: lerGrades(p.grades, levadaValida(p.levadas?.bateria ?? legado)),
-      abaBateria: Number.isInteger(p.abaBateria) && (p.abaBateria as number) >= 0 && (p.abaBateria as number) <= VARIACOES_POR_PECA && p.abaBateria !== ABA_OCULTA ? (p.abaBateria as number) : 0,
+      abaBateria: Number.isInteger(p.abaBateria) && (p.abaBateria as number) >= 0 && (p.abaBateria as number) <= VARIACOES_POR_PECA ? (p.abaBateria as number) : 0,
       bateriaAuto: p.bateriaAuto === true,
       batidasPorTempo: [1, 2, 4].includes(Number(p.batidasPorTempo)) ? (Number(p.batidasPorTempo) as 1 | 2 | 4) : 1,
       geral: {
@@ -691,7 +691,7 @@ function sortearBateria(marcaBarra: number) {
   const grades = improviso.grades[improviso.metrica];
   const ultimo = total >= 2 && marcaBarra % total === total - 1 && !variacaoVazia(grades, ABA_FINAL);
   const candidatas: number[] = [];
-  for (let e = 1; e < ABA_FINAL; e++) if (e !== ABA_OCULTA && !variacaoVazia(grades, e)) candidatas.push(e);
+  for (let e = 1; e < ABA_FINAL; e++) if (!variacaoVazia(grades, e)) candidatas.push(e);
   const v = !improviso.bateriaAuto
     ? improviso.abaBateria
     : ultimo

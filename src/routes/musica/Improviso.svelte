@@ -33,7 +33,7 @@
   import { onMount } from "svelte";
   import { listMusicaBasesImproviso, salvarMusicaBaseImproviso, excluirMusicaBaseImproviso, type MusicaBaseImproviso } from "../../lib/musica/musicaApi";
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
-  import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, ABA_OCULTA, nomeLongoAba, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
+  import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, nomeLongoAba, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import Knob from "./Knob.svelte";
 
@@ -386,9 +386,7 @@
         <div class="abas-linha">
           <div class="abas">
             {#each NOMES_ABAS as nomeAba, a (a)}
-              {#if a !== ABA_OCULTA}
-                <button class="aba" class:ativa={improviso.abaBateria === a} class:tocando={improviso.bateriaAuto && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{nomeAba}</button>
-              {/if}
+              <button class="aba" class:ativa={improviso.abaBateria === a} class:tocando={improviso.bateriaAuto && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{nomeAba}</button>
             {/each}
           </div>
           <button
