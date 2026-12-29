@@ -100,6 +100,13 @@
   /** Base salva aberta na lista (só uma por vez) e a lista inteira minimizada. */
   let baseAberta = $state<string | null>(null);
   let listaBasesAberta = $state(true);
+  /** Editor da base (compassos e acordes) aberto; fechado, só um marcador mostra onde a música está. */
+  let baseEditavel = $state(true);
+  const marcadorBase = $derived.by(() => {
+    if (!improviso.tocando || improviso.compassoAtual < 0) return "Parado";
+    const a = improviso.compassos[improviso.compassoAtual]?.acordes[improviso.acordeAtual];
+    return "Compasso " + (improviso.compassoAtual + 1) + " de " + improviso.compassos.length + (a ? " · " + cifra(a, improviso.tom) : "");
+  });
   /** Progressão de uma base salva, em cifras no tom em que foi salva (ex.: "C Am | F G"). */
   function resumoBase(dados: unknown): string {
     const d = dados as { tom?: number; compassos?: { acordes?: (Acorde | null)[] }[] } | null;
@@ -568,7 +575,20 @@
     {/if}
   </div>
 
-  <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
+  <button class="cabeca-base" aria-expanded={baseEditavel} onclick={() => (baseEditavel = !baseEditavel)}>
+    <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
+    <span class="seta" class:aberta={baseEditavel} aria-hidden="true">›</span>
+  </button>
+  {#if !baseEditavel}
+    <div class="marcador-base" aria-label="Posição da base que está tocando">
+      <div class="pontos">
+        {#each improviso.compassos as _, i (i)}
+          <span class="ponto" class:soando={improviso.tocando && improviso.compassoAtual === i}></span>
+        {/each}
+      </div>
+      <span class="marcador-texto">{marcadorBase}</span>
+    </div>
+  {:else}
   {#each improviso.compassos as c, i (i)}
     <div class="compasso" class:soando={improviso.tocando && improviso.compassoAtual === i}>
       <div class="topo-compasso">
@@ -613,6 +633,7 @@
     </div>
   {/each}
   <button class="novo" onclick={adicionarCompassoImproviso}>+ Compasso</button>
+  {/if}
 </div>
 
 <style>
@@ -918,6 +939,50 @@
   }
   .seta.aberta {
     transform: rotate(90deg);
+  }
+  .cabeca-base {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .marcador-base {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+  }
+  .pontos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .ponto {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--surface-border);
+  }
+  .ponto.soando {
+    background: var(--color-primary);
+  }
+  .marcador-texto {
+    flex: none;
+    font-weight: 700;
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
   }
   .base-resumo {
     margin: 0;
