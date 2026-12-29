@@ -320,15 +320,39 @@ function mixer(): Canais {
   seco.connect(geral);
   nosGerais = { saida: geral, seco, sala: salaSaida, graves, medios, agudos };
   aplicarGeral();
-  const canal = (comReverb: boolean) => {
+  // Piano e baixo passam por um compressor próprio: nivela as notas e alonga a cauda, como num bom sustain de estúdio.
+  const compressorCanal = (limiar: number, razao: number, ganhoFinal: number) => {
+    const k = c.createDynamicsCompressor();
+    k.threshold.value = limiar;
+    k.knee.value = 18;
+    k.ratio.value = razao;
+    k.attack.value = 0.006;
+    k.release.value = 0.35;
     const g = c.createGain();
+    g.gain.value = ganhoFinal;
+    k.connect(g);
+    return { entrada: k, saida: g };
+  };
+  const canal = (comReverb: boolean, compressao?: { limiar: number; razao: number; ganho: number }) => {
+    const g = c.createGain();
+    let saida: AudioNode = g;
+    if (compressao) {
+      const k = compressorCanal(compressao.limiar, compressao.razao, compressao.ganho);
+      g.connect(k.entrada);
+      saida = k.saida;
+    }
     if (comReverb) {
-      g.connect(seco);
-      g.connect(entradaSala);
-    } else g.connect(geral); // o metrônomo fica sempre seco
+      saida.connect(seco);
+      saida.connect(entradaSala);
+    } else saida.connect(geral); // o metrônomo fica sempre seco
     return g;
   };
-  canais = { comp: canal(true), baixo: canal(true), bateria: canal(true), metronomo: canal(false) };
+  canais = {
+    comp: canal(true, { limiar: -28, razao: 5, ganho: 1.5 }),
+    baixo: canal(true, { limiar: -24, razao: 6, ganho: 1.4 }),
+    bateria: canal(true),
+    metronomo: canal(false),
+  };
   for (const k of ["comp", "baixo", "bateria", "metronomo"] as const) canais[k].gain.value = improviso.volumes[k] / 80;
   return canais;
 }
@@ -360,7 +384,7 @@ function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda, afina?: P
     case "contrabaixo":
       return new Smolken(c, { instrument: "Pizzicato", storage: armazenamento, destination: destino, volume: 115 }) as unknown as Instrumento;
     case "gm":
-      return new InstrumentoSf2(c, destino, { banco: f.banco, programa: f.programa, notas, volume: faixa === "bateria" ? 120 : faixa === "baixo" ? 125 : 105, afinacao: afinacaoPorNota(afina) }) as unknown as Instrumento;
+      return new InstrumentoSf2(c, destino, { banco: f.banco, programa: f.programa, notas, volume: faixa === "bateria" ? 120 : faixa === "baixo" ? 125 : 105, afinacao: afinacaoPorNota(afina), releaseMin: faixa === "comp" ? 0.9 : faixa === "baixo" ? 0.3 : undefined }) as unknown as Instrumento;
     case "lm2":
       return new DrumMachine(c, { instrument: "LM-2", storage: armazenamento, destination: destino, volume: 105 }) as unknown as Instrumento;
     case "sf":
@@ -620,7 +644,9 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   if (saida.comp) {
     const { notas, dur, vel, dir } = saida.comp;
     const ordem = dir === "u" ? [...notas].reverse() : notas;
-    const segundos = dur * duracaoPasso * (0.97 - Math.random() * 0.14 * hum());
+    // Sustain de pedal: a nota segura além do valor escrito, até perto do próximo acorde.
+    const sustentado = Math.min(dur * 1.8, Math.max(dur, fimAcorde - p + 0.5));
+    const segundos = sustentado * duracaoPasso * (0.98 - Math.random() * 0.06 * hum());
     const base = momento("comp");
     ordem.forEach((nota, i) => {
       // A voz mais aguda soa um pouco mais forte (é a melodia do acorde) e o espaço entre as notas varia.
@@ -639,7 +665,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     baixo.start({
       note: saida.baixo.nota,
       time: t + momento("baixo"),
-      duration: saida.baixo.dur * duracaoPasso * (0.94 - Math.random() * 0.2 * hum()),
+      duration: saida.baixo.dur * duracaoPasso * (1.04 - Math.random() * 0.12 * hum()),
       velocity: forca(saida.baixo.vel, 110),
       detune: afinar(3),
     } as Parameters<typeof baixo.start>[0]);
