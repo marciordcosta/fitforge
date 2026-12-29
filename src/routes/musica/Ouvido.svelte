@@ -5,17 +5,21 @@
   import {
     ouvido,
     carregarAudiosOuvido,
-    importarAudiosOuvido,
+    definirAutomatico,
+    TRECHO_MAX_S,
     removerAudioOuvido,
     sortearOuvido,
     alternarOuvido,
     pararOuvido,
   } from "../../lib/musica/ouvido.svelte";
   import type { AudioOuvido } from "../../lib/musica/ouvidoArmazem";
+  import OuvidoRecorte from "./OuvidoRecorte.svelte";
 
   let revelado = $state(false);
   let excluir = $state<AudioOuvido | null>(null);
   let entrada: HTMLInputElement;
+  // Arquivos escolhidos aguardando o recorte, um de cada vez.
+  let fila = $state<File[]>([]);
 
   onMount(() => {
     void carregarAudiosOuvido();
@@ -31,7 +35,7 @@
 
   async function aoEscolher(e: Event) {
     const alvo = e.currentTarget as HTMLInputElement;
-    if (alvo.files?.length) await importarAudiosOuvido(alvo.files);
+    if (alvo.files?.length) fila = [...fila, ...Array.from(alvo.files)];
     alvo.value = "";
   }
 
@@ -55,13 +59,18 @@
   </div>
   <input bind:this={entrada} type="file" accept="audio/*" multiple hidden onchange={aoEscolher} />
 
+  {#if fila.length > 0}
+    {#key fila[0]}
+      <OuvidoRecorte arquivo={fila[0]} restantes={fila.length - 1} onConcluir={() => (fila = fila.slice(1))} />
+    {/key}
+  {:else}
   <div class="painel">
     {#if !ouvido.carregou}
       <p class="muted">Carregando…</p>
     {:else if ouvido.audios.length === 0}
-      <p class="muted">Importe músicas ou gravações (de preferência só a voz) com o botão +.</p>
+      <p class="muted">Importe músicas ou gravações (de preferência só a voz) com o botão +. Você escolhe um trecho de até {TRECHO_MAX_S} segundos de cada uma.</p>
     {:else if !ouvido.sorteio}
-      <p class="dica">Ache o tom no violão. O app sorteia um áudio e muda o tom em até {4} semitons para cima ou para baixo.</p>
+      <p class="dica">Ache o tom no violão. O app sorteia um áudio e muda o tom em até 4 semitons para cima ou para baixo.</p>
       <button class="principal" onclick={sortearOuvido}>Sortear</button>
     {:else}
       <div class="resposta">
@@ -96,6 +105,20 @@
     {#if ouvido.erro}<p class="erro">{ouvido.erro}</p>{/if}
   </div>
 
+  <button
+    class="auto"
+    class:ligado={ouvido.automatico}
+    role="switch"
+    aria-checked={ouvido.automatico}
+    onclick={() => definirAutomatico(!ouvido.automatico)}
+  >
+    <span class="auto-texto">
+      <b>Modo automático</b>
+      <span>{ouvido.automatico ? "Passa para o próximo ao fim do trecho" : "Repete o mesmo trecho até você redefinir"}</span>
+    </span>
+    <span class="chave"><span class="bolinha"></span></span>
+  </button>
+
   {#if ouvido.audios.length > 0}
     <h2>Áudios importados ({ouvido.audios.length})</h2>
     {#each ouvido.audios as a (a.id)}
@@ -107,6 +130,7 @@
         <button class="remover" aria-label="Excluir {a.nome}" onclick={() => (excluir = a)}>✕</button>
       </div>
     {/each}
+  {/if}
   {/if}
 </div>
 
@@ -262,6 +286,57 @@
   .secundario:disabled {
     opacity: 0.4;
     cursor: default;
+  }
+  .auto {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+    margin-top: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-card);
+    color: var(--surface-fg);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .auto.ligado {
+    border-color: var(--color-primary);
+  }
+  .auto-texto {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .auto-texto span {
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
+  }
+  .chave {
+    flex-shrink: 0;
+    width: 44px;
+    height: 26px;
+    padding: 3px;
+    border-radius: 13px;
+    background: var(--surface-border);
+    transition: background 0.15s;
+  }
+  .ligado .chave {
+    background: var(--color-primary);
+  }
+  .bolinha {
+    display: block;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s;
+  }
+  .ligado .bolinha {
+    transform: translateX(18px);
   }
   .erro {
     margin: 0;

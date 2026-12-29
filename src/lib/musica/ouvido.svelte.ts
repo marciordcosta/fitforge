@@ -1,6 +1,10 @@
 import { SoundTouch, WebAudioBufferSource, SimpleFilter } from "soundtouchjs";
 import { listarAudiosOuvido, lerAudioOuvido, salvarAudioOuvido, excluirAudioOuvido, type AudioOuvido } from "./ouvidoArmazem";
 
+/** Duração máxima do trecho guardado de cada áudio. */
+export const TRECHO_MAX_S = 30;
+const CHAVE_AUTO = "fitforge_musica_ouvido_auto";
+
 /** Treino de ouvido: sorteia um dos áudios importados e o desloca de −4 a +4 semitons
  * (0 = tom original) sem mudar a velocidade. O tom não é mostrado; o olho revela. */
 
@@ -19,10 +23,15 @@ export const ouvido = $state({
   preparando: false,
   tocando: false,
   erro: null as string | null,
+  /** Automático: ao fim do trecho sorteia o próximo. Comum: repete o mesmo trecho. */
+  automatico: localStorage.getItem(CHAVE_AUTO) === "1",
 });
 
 let ctx: AudioContext | null = null;
 let fonte: AudioBufferSourceNode | null = null;
+let inicioCtx = 0; // currentTime do contexto quando o trecho começou (o relógio para com o contexto pausado)
+let duracaoTrecho = 0;
+let vigia: ReturnType<typeof setInterval> | null = null;
 let geracao = 0; // invalida preparos antigos quando outro sorteio começa
 
 export async function carregarAudiosOuvido() {
@@ -30,15 +39,8 @@ export async function carregarAudiosOuvido() {
   ouvido.carregou = true;
 }
 
-export async function importarAudiosOuvido(arquivos: FileList | File[]) {
-  ouvido.erro = null;
-  for (const a of Array.from(arquivos)) {
-    try {
-      await salvarAudioOuvido(a);
-    } catch {
-      ouvido.erro = `Não deu para guardar "${a.name}".`;
-    }
-  }
+export async function guardarTrechoOuvido(wav: Blob, nome: string) {
+  await salvarAudioOuvido(wav, nome);
   await carregarAudiosOuvido();
 }
 
@@ -48,7 +50,7 @@ export async function removerAudioOuvido(id: string) {
   await carregarAudiosOuvido();
 }
 
-function contexto(): AudioContext {
+export function contexto(): AudioContext {
   if (!ctx) ctx = new AudioContext();
   return ctx;
 }
@@ -94,6 +96,7 @@ function sortearSemitons(): number {
 }
 
 function pararFonte() {
+  pararVigia();
   if (fonte) {
     try {
       fonte.stop();
@@ -135,11 +138,20 @@ export async function sortearOuvido() {
     if (minha !== geracao) return;
     const no = c.createBufferSource();
     no.buffer = pronto;
-    no.loop = true;
+    no.loop = !ouvido.automatico;
     no.connect(c.destination);
     no.start();
     fonte = no;
+    inicioCtx = c.currentTime;
+    duracaoTrecho = pronto.duration;
     ouvido.tocando = true;
+    // No automático, passa para o próximo ao terminar o trecho.
+    vigia = setInterval(() => {
+      if (ouvido.automatico && ctx && ctx.currentTime - inicioCtx >= duracaoTrecho - 0.05) {
+        pararVigia();
+        void sortearOuvido();
+      }
+    }, 200);
   } catch (e) {
     if (minha !== geracao) return;
     ouvido.sorteio = null;
@@ -158,4 +170,51 @@ export async function alternarOuvido() {
     await ctx.resume();
     ouvido.tocando = true;
   }
+}
+
+export function definirAutomatico(v: boolean) {
+  ouvido.automatico = v;
+  localStorage.setItem(CHAVE_AUTO, v ? "1" : "0");
+  if (fonte) fonte.loop = !v;
+}
+
+function pararVigia() {
+  if (vigia) clearInterval(vigia);
+  vigia = null;
+}
+
+export async function decodificarArquivo(arq: Blob): Promise<AudioBuffer> {
+  return contexto().decodeAudioData(await arq.arrayBuffer());
+}
+
+/** Recorta [inicio, inicio+duracao] do áudio e devolve como WAV 16 bits. */
+export function recortarParaWav(buf: AudioBuffer, inicio: number, duracao: number): Blob {
+  const sr = buf.sampleRate;
+  const ini = Math.floor(inicio * sr);
+  const n = Math.min(buf.length - ini, Math.floor(duracao * sr));
+  const canais = Math.min(2, buf.numberOfChannels);
+  const dados = new DataView(new ArrayBuffer(44 + n * canais * 2));
+  const txt = (o: number, t: string) => [...t].forEach((c, i) => dados.setUint8(o + i, c.charCodeAt(0)));
+  txt(0, "RIFF");
+  dados.setUint32(4, 36 + n * canais * 2, true);
+  txt(8, "WAVEfmt ");
+  dados.setUint32(16, 16, true);
+  dados.setUint16(20, 1, true);
+  dados.setUint16(22, canais, true);
+  dados.setUint32(24, sr, true);
+  dados.setUint32(28, sr * canais * 2, true);
+  dados.setUint16(32, canais * 2, true);
+  dados.setUint16(34, 16, true);
+  txt(36, "data");
+  dados.setUint32(40, n * canais * 2, true);
+  const dc = Array.from({ length: canais }, (_, c) => buf.getChannelData(c));
+  let o = 44;
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < canais; c++) {
+      const v = Math.max(-1, Math.min(1, dc[c][ini + i]));
+      dados.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+      o += 2;
+    }
+  }
+  return new Blob([dados], { type: "audio/wav" });
 }

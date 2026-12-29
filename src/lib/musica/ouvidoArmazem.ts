@@ -34,10 +34,10 @@ export async function listarAudiosOuvido(): Promise<AudioOuvido[]> {
   return todos.sort((a, b) => a.criadoEm - b.criadoEm);
 }
 
-export async function salvarAudioOuvido(arquivo: File): Promise<AudioOuvido> {
+export async function salvarAudioOuvido(arquivo: Blob, nomeAudio: string): Promise<AudioOuvido> {
   const meta: AudioOuvido = {
     id: crypto.randomUUID(),
-    nome: arquivo.name.replace(/\.[^.]+$/, "") || "Áudio",
+    nome: nomeAudio.trim() || "Áudio",
     tamanho: arquivo.size,
     criadoEm: Date.now(),
   };
