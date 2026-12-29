@@ -33,9 +33,7 @@ export const SONS: Record<CanalBanda, Som[]> = {
     { id: "baixo-synth2", nome: "Baixo synth 2", fonte: gm(0, 39), pesado: true },
   ],
   bateria: [
-    { id: "kit-standard", nome: "Kit pop (padrão)", fonte: gm(128, 0) },
     { id: "kit-room", nome: "Kit sala", fonte: gm(128, 8) },
-    { id: "kit-power", nome: "Kit rock (power)", fonte: gm(128, 16) },
     { id: "kit-jazz", nome: "Kit jazz", fonte: gm(128, 32) },
   ],
 };
@@ -44,7 +42,7 @@ export const SONS: Record<CanalBanda, Som[]> = {
 export const SOM_PADRAO: Record<CanalBanda, string> = {
   comp: "piano-splendid",
   baixo: "contrabaixo-gu",
-  bateria: "kit-standard",
+  bateria: "kit-room",
 };
 
 export function somPorId(canal: CanalBanda, id: string): Som {
