@@ -412,7 +412,9 @@ let armazenamento: InstanceType<typeof CacheSmplr> | null = null;
 const instrumentos = new Map<string, Instrumento>();
 
 function contexto(): AudioContext {
-  if (!ctx) ctx = new AudioContext();
+  // "playback": buffer de saída maior, mais folga para a CPU (reverbs e compressores) sem falhas de áudio. A latência
+  // não importa aqui porque tudo é agendado com antecedência.
+  if (!ctx) ctx = new AudioContext({ latencyHint: "playback" });
   return ctx;
 }
 
@@ -720,7 +722,7 @@ const afinar = (cents: number) => gauss() * cents * hum();
 // ---------------------------------------------------------------------------------------------
 // Agendador: usa o relógio do AudioContext com antecedência, como no metrônomo.
 
-const ANTECEDENCIA_S = 0.15;
+const ANTECEDENCIA_S = 0.25;
 const PASSO_TIMER_MS = 25;
 
 let timer: ReturnType<typeof setInterval> | null = null;
