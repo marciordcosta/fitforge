@@ -9,8 +9,7 @@
   import { filaSincronizacao } from "./lib/offline/queue.svelte";
   import { mostrarToast } from "./lib/toast.svelte";
   import BottomNav from "./components/BottomNav.svelte";
-  import TreinoMinimizado from "./components/TreinoMinimizado.svelte";
-  import TreinoTopoFixo from "./components/TreinoTopoFixo.svelte";
+    import TreinoTopoFixo from "./components/TreinoTopoFixo.svelte";
   import Toast from "./components/Toast.svelte";
   import Login from "./routes/login/Login.svelte";
   import RedefinirSenha from "./routes/login/RedefinirSenha.svelte";
@@ -58,7 +57,7 @@
 
   /** As telas fora da rotina ao vivo / comparação de fotos (essas duas já são cheias e cuidam do
    * próprio topo) — usado tanto pelo TreinoTopoFixo (antes das abas, ver template) quanto pelo
-   * TreinoMinimizado/BottomNav logo abaixo. */
+   * BottomNav logo abaixo. */
   const mostrarFlutuantes = $derived(
     !router.path.startsWith("/treino/log/") && !router.path.startsWith("/fotos/comparar/"),
   );
@@ -185,9 +184,6 @@
   <div hidden={abaAtiva !== "fotos"} class="aba-entrada aba-entrada-{direcaoTransicaoAba}"><Fotos /></div>
   <div hidden={abaAtiva !== "musica"} class="aba-entrada aba-entrada-{direcaoTransicaoAba}"><Musica /></div>
   {#if mostrarFlutuantes}
-    {#if treinoLogSessao.atual}
-      <TreinoMinimizado />
-    {/if}
     <div
       class="swipe-borda esquerda"
       role="presentation"
