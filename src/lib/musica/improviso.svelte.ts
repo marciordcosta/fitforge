@@ -3,7 +3,7 @@ import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmoni
 import { arranjarPasso, novaMemoria, VARIACOES_BAIXO, VARIACOES_COMP } from "./arranjo";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
-import { ESTILOS, VARIACOES_BATERIA, PECAS, VARIACOES_POR_PECA, ABA_FINAL, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
+import { ESTILOS, VARIACOES_BATERIA, PECAS, VARIACOES_POR_PECA, ABA_FINAL, variacaoVazia, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
  * O estado é um singleton: a base continua tocando ao trocar de aba. */
@@ -150,7 +150,7 @@ function lerGrades(v: unknown, levada: IdEstilo): Record<Metrica, Grades> {
       }
       // Grades antigas (3 variações): as variações novas começam como o padrão e a finalização vem do modelo.
       const variacoes = lidas as PadraoPeca[];
-      while (variacoes.length < VARIACOES_POR_PECA - 1) variacoes.push(base.map((c) => (c ? { ...c } : null)));
+      while (variacoes.length < VARIACOES_POR_PECA - 1) variacoes.push(base.map(() => null));
       if (variacoes.length < VARIACOES_POR_PECA) variacoes.push(modelo[m.id][peca.id].variacoes[VARIACOES_POR_PECA - 1]);
       lida[peca.id] = { base, variacoes };
     }
@@ -728,15 +728,19 @@ let escolhaDoCompasso: Record<Peca, number> = { chimbal: 0, caixa: 0, bumbo: 0 }
 function sortearBateria(marcaBarra: number) {
   // As três peças andam juntas na mesma variação. Manual: a aba escolhida. Automático: o último compasso da base toca a
   // finalização; nos demais, metade das vezes o padrão e no resto uma das variações (o primeiro compasso é sempre o padrão).
+  // Variações sem nenhuma nota (nem na finalização) são desconsideradas no automático.
   const total = improviso.compassos.length;
-  const ultimo = total >= 2 && marcaBarra % total === total - 1;
+  const grades = improviso.grades[improviso.metrica];
+  const ultimo = total >= 2 && marcaBarra % total === total - 1 && !variacaoVazia(grades, ABA_FINAL);
+  const candidatas: number[] = [];
+  for (let e = 1; e < ABA_FINAL; e++) if (!variacaoVazia(grades, e)) candidatas.push(e);
   const v = !improviso.bateriaAuto
     ? improviso.abaBateria
     : ultimo
       ? ABA_FINAL
-      : marcaBarra === 0 || Math.random() < 0.5
+      : marcaBarra === 0 || !candidatas.length || Math.random() < 0.5
         ? 0
-        : 1 + Math.floor(Math.random() * (VARIACOES_POR_PECA - 1));
+        : candidatas[Math.floor(Math.random() * candidatas.length)];
   const escolha: Record<Peca, number> = { chimbal: v, caixa: v, bumbo: v };
   escolhaDoCompasso = escolha;
   hitsDoCompasso = hitsDaGrade(improviso.grades[improviso.metrica], escolha);

@@ -469,7 +469,7 @@ const FINAIS: Record<FamiliaFinal, HitBateria[]> = {
 /** Finalização inicial de um modelo (só no 4/4; nos outros compassos começa igual ao padrão): o groove cede aos últimos tempos a um rufo. */
 function finalDoModelo(id: IdEstilo, base: HitBateria[], metrica: Metrica): HitBateria[] {
   const familia = FAMILIA_FINAL[id];
-  if (metrica !== "4/4" || !familia) return base;
+  if (metrica !== "4/4" || !familia) return []; // sem finalização pronta: a aba começa vazia e o modo automático a ignora
   const fill = FINAIS[familia];
   const inicio = Math.min(...fill.map((h) => h.passo));
   const mantidos = base.filter((h) => h.passo < inicio || (h.som === "kick" && h.passo < 12 && !fill.some((x) => x.passo === h.passo)));
@@ -496,7 +496,8 @@ export function gradesDoModelo(id: IdEstilo, metrica: Metrica): Grades {
         variacoes.push(p);
       }
     }
-    while (variacoes.length < VARIACOES_POR_PECA - 1) variacoes.push(b.map((c) => (c ? { ...c } : null)));
+    // Variações sem desenho começam vazias: o modo automático as ignora até você desenhar.
+    while (variacoes.length < VARIACOES_POR_PECA - 1) variacoes.push(Array.from({ length: n }, () => null));
     variacoes.push(hitsParaPadrao(final, peca.id, n));
     grades[peca.id] = { base: b, variacoes };
   }
@@ -505,6 +506,11 @@ export function gradesDoModelo(id: IdEstilo, metrica: Metrica): Grades {
 
 export function gradesDeTodasMetricas(id: IdEstilo): Record<Metrica, Grades> {
   return { "4/4": gradesDoModelo(id, "4/4"), "3/4": gradesDoModelo(id, "3/4"), "6/8": gradesDoModelo(id, "6/8") };
+}
+
+/** Variação (1 a 6) sem nenhuma nota nas três peças: o modo automático a desconsidera. */
+export function variacaoVazia(g: Grades, e: number): boolean {
+  return PECAS.every((p) => (g[p.id].variacoes[e - 1] ?? []).every((c) => c === null));
 }
 
 /** Bateria do compasso: de cada peça, o padrão (0) ou a variação escolhida (1 a 3). */
