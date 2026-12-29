@@ -57,8 +57,10 @@ export interface Geral {
   volume: number;
   /** Quanto a banda "toca solta": 0 = tudo certinho na grade, 100 = bem solta. */
   humano: number;
+  /** Compressor da mistura toda, 0–100 (50 = o ajuste original). */
+  compressor: number;
 }
-const GERAL_PADRAO: Geral = { volume: 80, humano: 60 };
+const GERAL_PADRAO: Geral = { volume: 80, humano: 60, compressor: 50 };
 
 export interface Volumes {
   comp: number;
@@ -184,6 +186,7 @@ function lerPreferencias(origem?: unknown): Preferencias {
       geral: {
         volume: limitarVolume(p.geral?.volume, GERAL_PADRAO.volume),
         humano: limitarVolume(p.geral?.humano, GERAL_PADRAO.humano),
+        compressor: limitarVolume(p.geral?.compressor, GERAL_PADRAO.compressor),
       },
     };
   } catch {
@@ -409,7 +412,7 @@ function parametrosCompressor(canal: CanalBanda, valor: number) {
   const ganho = b.ganho * Math.pow(10, ((b.limiar - limiar) * (x > 0 ? 0.3 : 0.12)) / 20);
   return { limiar, razao, ganho };
 }
-let nosGerais: { saida: GainNode } | null = null;
+let nosGerais: { saida: GainNode; compressor: DynamicsCompressorNode; makeup: GainNode } | null = null;
 const nosCanais: Partial<Record<CanalBanda, NosCanal>> = {};
 
 /** Reverb (mistura seco/molhado em potência igual) e cauda de pedal de cada instrumento. */
@@ -435,6 +438,12 @@ function aplicarGeral() {
   if (!nosGerais) return;
   const g = improviso.geral;
   nosGerais.saida.gain.value = 0.9 * (g.volume / 80);
+  // Compressor mestre: 0 quase não comprime, 50 é o ajuste original, 100 cola bem forte (com ganho compensado).
+  const x = (g.compressor - 50) / 50;
+  const limiar = -16 + (x < 0 ? -x * 14 : -x * 10);
+  nosGerais.compressor.threshold.value = limiar;
+  nosGerais.compressor.ratio.value = x < 0 ? 1 + 2 * (1 + x) : 3 + x * 3;
+  nosGerais.makeup.gain.value = Math.pow(10, ((-16 - limiar) * (x > 0 ? 0.3 : 0.12)) / 20);
 }
 
 function respostaSala(c: AudioContext, segundos: number, curva: number): AudioBuffer {
@@ -458,7 +467,8 @@ function mixer(): Canais {
   compressor.ratio.value = 3;
   compressor.attack.value = 0.01;
   compressor.release.value = 0.2;
-  geral.connect(compressor).connect(c.destination);
+  const mestre = c.createGain();
+  geral.connect(compressor).connect(mestre).connect(c.destination);
   const sala = c.createConvolver();
   sala.buffer = respostaSala(c, 2.3, 2.3);
   const salaSaida = c.createGain();
@@ -476,7 +486,7 @@ function mixer(): Canais {
   pedalFiltro.frequency.value = 3200;
   const pedalSaida = c.createGain();
   pedalFiltro.connect(pedalSala).connect(pedalSaida).connect(geral);
-  nosGerais = { saida: geral };
+  nosGerais = { saida: geral, compressor, makeup: mestre };
   aplicarGeral();
   // Piano, baixo e bateria passam por um compressor próprio: nivela as notas e alonga a cauda.
   const compressorCanal = (limiar: number, razao: number, ganhoFinal: number) => {
@@ -522,10 +532,10 @@ function mixer(): Canais {
       agudos.connect(pedalEnvio).connect(pedalFiltro);
       nosCanais[nome] = { graves, medios, agudos, seco, envio, pedalEnvio, compressor: k!.entrada, makeup: k!.saida };
     } else {
-      // O metrônomo fica seco e fora do volume geral: tem só o próprio volume.
+      // O metrônomo fica seco, fora do volume geral e do compressor mestre: tem só o próprio volume.
       const fixo = c.createGain();
       fixo.gain.value = 0.9;
-      saida.connect(fixo).connect(compressor);
+      saida.connect(fixo).connect(c.destination);
     }
     return g;
   };

@@ -356,6 +356,11 @@
       <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.volume} style={`--p:${improviso.geral.volume}%`} oninput={(e) => definirGeralImproviso("volume", Number(e.currentTarget.value))} aria-label="Volume geral" />
       <span class="canal-valor">{improviso.geral.volume}</span>
     </div>
+    <div class="canal">
+      <span class="canal-nome">Compressor</span>
+      <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.compressor} style={`--p:${improviso.geral.compressor}%`} oninput={(e) => definirGeralImproviso("compressor", Number(e.currentTarget.value))} aria-label="Compressor geral" />
+      <span class="canal-valor">{improviso.geral.compressor}</span>
+    </div>
   </div>
 
   {#each INSTRUMENTOS as inst (inst.chave)}
