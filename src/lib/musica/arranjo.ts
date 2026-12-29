@@ -397,7 +397,25 @@ function compVariado(c: ContextoPasso, d: number): HitComp | undefined {
   };
 }
 
+/** Baixo "padrão": só a fundamental do acorde, tocando junto com cada batida do bumbo da bateria. */
+function baixoNoBumbo(c: ContextoPasso, intens: number): NotaBaixo | null {
+  const p = c.passo;
+  const kicks = c.baseBateria.filter((h) => h.som === "kick" && h.passo < c.passosCompasso);
+  const aqui = kicks.find((h) => h.passo === p);
+  if (!aqui && !c.eInicio) return null;
+  const t = tonsBaixo(c.acorde, c.tom);
+  const ref = c.mem.baixo ?? 33;
+  const nota = Math.min(FAIXA_BAIXO[1], Math.max(FAIXA_BAIXO[0], notaPerto(t.raiz, ref < 31 ? 33 : ref)));
+  c.mem.baixo = nota;
+  const seguinte = kicks.map((h) => h.passo).filter((x) => x > p).sort((a, b) => a - b)[0] ?? c.passosCompasso;
+  const curto = c.estiloBaixo === "funk" || c.estiloBaixo === "poprock";
+  const lugar = Math.min(seguinte, c.fimAcorde) - p;
+  const vel = aqui ? 0.6 + Math.min(1, aqui.vel) * 0.32 : 0.8;
+  return { nota, dur: Math.max(1, lugar * (curto ? 0.62 : 0.95)), vel: Math.min(1, vel * intens) };
+}
+
 function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
+  if (c.varBaixo === 0 && c.estiloBaixo !== "swing") return baixoNoBumbo(c, intens);
   if (c.varBaixo > 0 && c.varBaixo < VARIACOES_BAIXO[c.estiloBaixo].length) return baixoVariado(c, intens, DENSIDADES[c.varBaixo - 1]);
   const t = tonsBaixo(c.acorde, c.tom);
   const ref = c.mem.baixo ?? 33;
