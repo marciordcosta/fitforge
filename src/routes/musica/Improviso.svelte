@@ -423,8 +423,8 @@
             </div>
             <div class="canal">
               <span class="canal-nome">Volume</span>
-              <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.pecasMix[peca.id].volume} style={`--p:${improviso.pecasMix[peca.id].volume}%`} oninput={(e) => definirPecaMixImproviso(peca.id, "volume", Number(e.currentTarget.value))} aria-label={`Volume: ${peca.nome}`} />
-              <span class="canal-valor">{improviso.pecasMix[peca.id].volume}</span>
+              <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.pecasMix[peca.id].nivel} style={`--p:${improviso.pecasMix[peca.id].nivel}%`} oninput={(e) => definirPecaMixImproviso(peca.id, "nivel", Number(e.currentTarget.value))} aria-label={`Volume: ${peca.nome}`} />
+              <span class="canal-valor">{improviso.pecasMix[peca.id].nivel}</span>
             </div>
             <div class="canal">
               <span class="canal-nome">Afinação</span>

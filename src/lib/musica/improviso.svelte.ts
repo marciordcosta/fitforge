@@ -61,22 +61,22 @@ export interface Geral {
   /** Compressor da mistura toda, 0–100 (50 = o ajuste original). */
   compressor: number;
 }
-/** Mix de cada peça da bateria: volume 0–100 (80 = original) e afinação em centésimos de semitom. */
+/** Mix de cada peça da bateria: nível 0–100 (100 = o som original do kit, só dá para diminuir) e afinação em centésimos de semitom. */
 export interface MixPeca {
-  volume: number;
+  nivel: number;
   afinacao: number;
 }
 export const AFINACAO_MAX = 700;
 const PECAS_MIX_PADRAO: Record<Peca, MixPeca> = {
-  chimbal: { volume: 80, afinacao: 0 },
-  caixa: { volume: 80, afinacao: 0 },
-  bumbo: { volume: 80, afinacao: 0 },
+  chimbal: { nivel: 100, afinacao: 0 },
+  caixa: { nivel: 100, afinacao: 0 },
+  bumbo: { nivel: 100, afinacao: 0 },
 };
 function lerPecasMix(v: unknown): Record<Peca, MixPeca> {
   const o = (v ?? {}) as Record<string, Partial<MixPeca> | undefined>;
   const r = structuredClone(PECAS_MIX_PADRAO);
   for (const k of ["chimbal", "caixa", "bumbo"] as const) {
-    r[k].volume = limitarVolume(o[k]?.volume, 80);
+    r[k].nivel = limitarVolume(o[k]?.nivel, 100);
     const a = Number(o[k]?.afinacao);
     r[k].afinacao = Number.isFinite(a) ? Math.min(AFINACAO_MAX, Math.max(-AFINACAO_MAX, Math.round(a))) : 0;
   }
@@ -369,9 +369,9 @@ export function definirAbaBateriaImproviso(aba: number) {
   improviso.abaBateria = Math.min(VARIACOES_POR_PECA, Math.max(0, Math.round(aba)));
   salvarImproviso();
 }
-/** Volume e afinação de uma peça da bateria; valem no próximo toque. */
+/** Nível e afinação de uma peça da bateria; valem no próximo toque. */
 export function definirPecaMixImproviso(peca: Peca, chave: keyof MixPeca, v: number) {
-  improviso.pecasMix[peca][chave] = chave === "volume" ? limitarVolume(v, 80) : Math.min(AFINACAO_MAX, Math.max(-AFINACAO_MAX, Math.round(v)));
+  improviso.pecasMix[peca][chave] = chave === "nivel" ? limitarVolume(v, 100) : Math.min(AFINACAO_MAX, Math.max(-AFINACAO_MAX, Math.round(v)));
   salvarImproviso();
 }
 export function alternarBateriaAutoImproviso() {
@@ -882,7 +882,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     bateria.start({
       note: NOTA_GM[h.som],
       time: t + Math.max(-0.01, momento("bateria") + atrasoPeca),
-      velocity: forca(h.vel * (improviso.pecasMix[pecaDoSom(h.som)].volume / 80), 110),
+      velocity: forca(h.vel * (improviso.pecasMix[pecaDoSom(h.som)].nivel / 100), 110),
       detune: improviso.pecasMix[pecaDoSom(h.som)].afinacao + afinar(h.som === "kick" ? 5 : 11),
     } as Parameters<typeof bateria.start>[0]);
   }
