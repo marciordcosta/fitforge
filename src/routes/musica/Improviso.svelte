@@ -33,7 +33,7 @@
   import { onMount } from "svelte";
   import { listMusicaBasesImproviso, salvarMusicaBaseImproviso, excluirMusicaBaseImproviso, type MusicaBaseImproviso } from "../../lib/musica/musicaApi";
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
-  import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
+  import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, ABA_OCULTA, nomeLongoAba, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import Knob from "./Knob.svelte";
 
@@ -224,7 +224,7 @@
 {#if menu}
   <div class="fundo-menu" role="presentation" onclick={() => (menu = null)}></div>
   <div class="menu-grade" role="dialog" aria-label="Preencher casa">
-    <div class="menu-titulo">{PECAS.find((p) => p.id === menu!.peca)?.nome} · passo {menu.i + 1} · {NOMES_ABAS[menu.aba]}</div>
+    <div class="menu-titulo">{PECAS.find((p) => p.id === menu!.peca)?.nome} · passo {menu.i + 1} · {menu.aba === 0 ? "variação 1 (padrão)" : nomeLongoAba(menu.aba)}</div>
     <div class="menu-opcoes">
       {#each PINCEIS[menu.peca] as pc, k (k)}
         <button class="menu-opcao" class:tom={pc.passo.som.startsWith("tom")} onclick={() => escolherNoMenu(pc.passo)}><b>{pc.simbolo}</b> {pc.nome}</button>
@@ -237,7 +237,7 @@
         onclick={() => {
           limparVariacaoGrade(menu!.aba);
           menu = null;
-        }}>Limpar {NOMES_ABAS[menu.aba].toLowerCase()}</button
+        }}>Limpar {nomeLongoAba(menu.aba)}</button
       >
       <button
         class="link perigo"
@@ -383,17 +383,27 @@
         </select>
       </label>
       {#if inst.chave === "bateria"}
-        <div class="abas">
-          {#each NOMES_ABAS as nomeAba, a (a)}
-            <button class="aba" class:ativa={improviso.abaBateria === a} class:tocando={improviso.bateriaAuto && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{nomeAba}</button>
-          {/each}
+        <div class="abas-linha">
+          <div class="abas">
+            {#each NOMES_ABAS as nomeAba, a (a)}
+              {#if a !== ABA_OCULTA}
+                <button class="aba" class:ativa={improviso.abaBateria === a} class:tocando={improviso.bateriaAuto && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{nomeAba}</button>
+              {/if}
+            {/each}
+          </div>
+          <button
+            class="auto-icone"
+            class:ativo={improviso.bateriaAuto}
+            aria-pressed={improviso.bateriaAuto}
+            aria-label={improviso.bateriaAuto ? "Alternar variações sozinho: ligado" : "Alternar variações sozinho: desligado"}
+            title="Alternar variações sozinho"
+            onclick={alternarBateriaAutoImproviso}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" />
+            </svg>
+          </button>
         </div>
-        <button class="chip auto" class:ativo={improviso.bateriaAuto} aria-pressed={improviso.bateriaAuto} onclick={alternarBateriaAutoImproviso}>
-          Alternar variações sozinho: {improviso.bateriaAuto ? "ligado" : "desligado"}
-        </button>
-        <p class="dica">
-          {improviso.bateriaAuto ? "A cada compasso toca o padrão ou uma variação; o último compasso da base toca o Final. A aba escolhida é a que você edita." : "Toca a aba escolhida. Toque numa casa para trocar de som (a legenda está embaixo da grade) até esvaziar. Tudo soa na hora."}
-        </p>
         {#each PECAS as peca (peca.id)}
           {@const gp = improviso.grades[improviso.metrica][peca.id]}
           {@const aba = improviso.abaBateria}
@@ -433,10 +443,10 @@
           </div>
         {/each}
         {#if improviso.abaBateria > 0}
-          <button class="link" onclick={() => copiarPadraoParaVariacao(improviso.abaBateria)}>Copiar o padrão para esta variação</button>
+          <button class="link" onclick={() => copiarPadraoParaVariacao(improviso.abaBateria)}>Copiar a variação 1 para esta</button>
         {/if}
         <div class="limpezas">
-          <button class="link perigo" onclick={() => limparVariacaoGrade(improviso.abaBateria)}>Limpar {NOMES_ABAS[improviso.abaBateria].toLowerCase()}</button>
+          <button class="link perigo" onclick={() => limparVariacaoGrade(improviso.abaBateria)}>Limpar {nomeLongoAba(improviso.abaBateria)}</button>
           <button
             class="link perigo"
             onclick={() => {
@@ -892,8 +902,30 @@
     flex-wrap: wrap;
     gap: 4px;
   }
-  .auto {
-    align-self: flex-start;
+  .abas-linha {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .auto-icone {
+    flex: none;
+    width: 36px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-bg);
+    color: var(--surface-fg);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .auto-icone.ativo {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #0b1c18;
   }
   .aba {
     height: 32px;

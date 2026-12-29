@@ -239,7 +239,10 @@ export const PECAS: { id: Peca; nome: string }[] = [
 /** Abas da grade: 0 = padrão, 1 a 5 = variações, 6 = finalização (toca no último compasso da base, no modo automático). */
 export const VARIACOES_POR_PECA = 6;
 export const ABA_FINAL = 6;
-export const NOMES_ABAS = ["Padrão", "Var 1", "Var 2", "Var 3", "Var 4", "Var 5", "Final"];
+/** Abas da grade: 1 (o padrão) a 5, mais o Final. A aba de índice 5 existe nos dados mas fica oculta (não aparece nem toca). */
+export const NOMES_ABAS = ["1", "2", "3", "4", "5", "", "Final"];
+export const ABA_OCULTA = 5;
+export const nomeLongoAba = (a: number) => (a === ABA_FINAL ? "final" : `variação ${a + 1}`);
 
 export interface PassoGrade {
   som: SomBateria;
