@@ -350,7 +350,7 @@ function mixer(): Canais {
   canais = {
     comp: canal(true, { limiar: -28, razao: 5, ganho: 0.8 }),
     baixo: canal(true, { limiar: -22, razao: 4, ganho: 0.75 }),
-    bateria: canal(true),
+    bateria: canal(true, { limiar: -20, razao: 3, ganho: 1.8 }),
     metronomo: canal(false),
   };
   for (const k of ["comp", "baixo", "bateria", "metronomo"] as const) canais[k].gain.value = improviso.volumes[k] / 80;
