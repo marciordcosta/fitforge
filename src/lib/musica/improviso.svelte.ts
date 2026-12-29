@@ -637,11 +637,24 @@ function acordeSeguinte(indice: number): Acorde | null {
   return null;
 }
 
+/** Variação de bateria sorteada pelo modo geral. */
+let variacaoGeralSorteada = 0;
+
 function agendarPasso(tempo: number, duracaoPasso: number) {
   const m = METRICAS.find((x) => x.id === improviso.metrica)!;
   const estComp = estiloPorId(improviso.levadas.comp);
   const estBateria = estiloPorId(improviso.levadas.bateria);
-  const pad = padrao(improviso.levadas.bateria, improviso.metrica, improviso.variacoes[improviso.levadas.bateria]);
+  const idBateria = improviso.levadas.bateria;
+  const nVariacoes = VARIACOES_BATERIA[idBateria].length;
+  let variacaoBateria = improviso.variacoes[idBateria];
+  if (variacaoBateria >= nVariacoes - 1) {
+    // Modo geral: a cada frase de 4 compassos (ou a cada volta, se a base for curta) sorteia uma das variações.
+    if (passoGlobal % m.passos === 0 && (Math.floor(passoGlobal / m.passos) % improviso.compassos.length) % 4 === 0) {
+      variacaoGeralSorteada = Math.floor(Math.random() * (nVariacoes - 1));
+    }
+    variacaoBateria = variacaoGeralSorteada % (nVariacoes - 1);
+  }
+  const pad = padrao(idBateria, improviso.metrica, variacaoBateria);
   const bateriaGm = somPorId("bateria", improviso.sons.bateria).fonte.tipo === "gm";
   const total = improviso.compassos.length;
   const indiceCompasso = Math.floor(passoGlobal / m.passos) % total;

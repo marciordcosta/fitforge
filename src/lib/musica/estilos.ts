@@ -256,7 +256,7 @@ function padraoBase(id: IdEstilo, metrica: Metrica): Padrao {
 }
 
 /** Variações de bateria de cada estilo (a 0 é a original). */
-export const VARIACOES_BATERIA: Record<IdEstilo, string[]> = {
+const VARIACOES_BASE: Record<IdEstilo, string[]> = {
   balada: ["Padrão", "Aro (cross-stick)", "Pulso", "Chimbal aberto", "Dois bumbos"],
   poprock: ["Padrão", "Quatro no chão", "Meio tempo", "Chimbal aberto", "Dois bumbos"],
   funk: ["Padrão", "Simples", "Pesado"],
@@ -275,6 +275,12 @@ export const VARIACOES_BATERIA: Record<IdEstilo, string[]> = {
   swing: ["Padrão", "Chimbal", "Shuffle"],
   worship: ["Padrão", "Tons e pratos", "Ride aberto"],
 };
+
+/** Última opção de cada estilo: troca de variação sozinha, sorteando a cada frase de 4 compassos. */
+export const NOME_VARIACAO_GERAL = "Geral (aleatório)";
+export const VARIACOES_BATERIA: Record<IdEstilo, string[]> = Object.fromEntries(
+  (Object.entries(VARIACOES_BASE) as [IdEstilo, string[]][]).map(([id, nomes]) => [id, [...nomes, NOME_VARIACAO_GERAL]]),
+) as Record<IdEstilo, string[]>;
 
 const hit = (passo: number, som: SomBateria, vel: number): HitBateria => ({ passo, som, vel });
 
