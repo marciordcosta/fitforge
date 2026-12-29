@@ -36,7 +36,7 @@
   import Knob from "./Knob.svelte";
 
   const INSTRUMENTOS = [
-    { chave: "comp", nome: "Acordes" },
+    { chave: "comp", nome: "Piano" },
     { chave: "baixo", nome: "Baixo" },
     { chave: "bateria", nome: "Bateria" },
   ] as const;
