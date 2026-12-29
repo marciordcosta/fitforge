@@ -45,7 +45,7 @@
   const colunas = $derived(metricaAtual.passos / 2);
   const passosPorTempo = $derived(improviso.metrica === "6/8" ? 6 : 4);
 
-  // Pincéis de cada peça (também servem de legenda): escolha um e toque nas casas. Tocar numa casa igual ao pincel apaga.
+  // Sons de cada peça, na ordem em que o toque na casa os percorre (depois do último, a casa esvazia). Também é a legenda.
   interface Pincel {
     simbolo: string;
     nome: string;
@@ -75,12 +75,17 @@
       { simbolo: "B", nome: "bumbo forte", passo: { som: "kick", vel: 1 } },
     ],
   };
-  let pincel = $state<Record<Peca, number>>({ chimbal: 0, caixa: 0, bumbo: 0 });
   const forca = (vel: number) => (vel >= 0.8 ? "a" : vel < 0.3 ? "f" : "n");
+  function indiceDoSom(peca: Peca, c: PassoGrade | null): number {
+    if (!c) return -1;
+    const lista = PINCEIS[peca];
+    const exato = lista.findIndex((x) => x.passo.som === c.som && forca(x.passo.vel) === forca(c.vel));
+    return exato >= 0 ? exato : lista.findIndex((x) => x.passo.som === c.som);
+  }
   function tocarCelula(peca: Peca, aba: number, i: number, c: PassoGrade | null) {
-    const p = PINCEIS[peca][pincel[peca]].passo;
-    const igual = c !== null && c.som === p.som && forca(c.vel) === forca(p.vel);
-    definirPassoGrade(peca, aba, i, igual ? null : { ...p });
+    const lista = PINCEIS[peca];
+    const proximo = c === null ? 0 : indiceDoSom(peca, c) + 1;
+    definirPassoGrade(peca, aba, i, proximo >= 1 && proximo < lista.length ? { ...lista[proximo].passo } : proximo === 0 ? { ...lista[0].passo } : null);
   }
   const SIMBOLOS: Record<string, string> = { kick: "B", snare: "S", clave: "a", stick: "k", woodblock: "w", tom: "T2", "tom-agudo": "T1", "tom-chao": "T3", "hihat-closed": "x", "hihat-open": "o", ride: "R", crash: "C" };
   function simbolo(c: PassoGrade | null): string {
@@ -317,7 +322,7 @@
           Alternar variações sozinho: {improviso.bateriaAuto ? "ligado" : "desligado"}
         </button>
         <p class="dica">
-          {improviso.bateriaAuto ? "A cada compasso toca o padrão ou uma variação; o último compasso da base toca o Final. A aba escolhida é a que você edita." : "Toca a aba escolhida. Escolha um pincel embaixo de cada grade e toque nas casas; tocar numa casa igual ao pincel apaga. Tudo soa na hora."}
+          {improviso.bateriaAuto ? "A cada compasso toca o padrão ou uma variação; o último compasso da base toca o Final. A aba escolhida é a que você edita." : "Toca a aba escolhida. Toque numa casa para trocar de som (a legenda está embaixo da grade) até esvaziar. Tudo soa na hora."}
         </p>
         {#each PECAS as peca (peca.id)}
           {@const gp = improviso.grades[improviso.metrica][peca.id]}
@@ -333,6 +338,7 @@
                   class="celula"
                   class:tempo={i % passosPorTempo === 0}
                   class:cheia={celula !== null}
+                  class:tom={celula !== null && celula.som.startsWith("tom")}
                   class:forte={celula !== null && celula.vel >= 0.8}
                   class:fraca={celula !== null && celula.vel < 0.3}
                   class:atual={improviso.tocando && improviso.passoAtual === i && improviso.variacaoTocando === aba}
@@ -341,9 +347,9 @@
                 >
               {/each}
             </div>
-            <div class="pinceis" role="group" aria-label={`Legenda e pincel: ${peca.nome}`}>
+            <div class="pinceis" aria-label={`Legenda: ${peca.nome}`}>
               {#each PINCEIS[peca.id] as pc, k (k)}
-                <button class="pincel" class:ativo={pincel[peca.id] === k} onclick={() => (pincel[peca.id] = k)}><b>{pc.simbolo}</b> {pc.nome}</button>
+                <span class="pincel"><b>{pc.simbolo}</b> {pc.nome}</span>
               {/each}
             </div>
           </div>
@@ -837,24 +843,19 @@
     gap: 2px var(--space-3);
   }
   .pincel {
-    padding: 4px 0;
-    border: none;
-    border-bottom: 2px solid transparent;
-    background: none;
     color: var(--surface-muted);
-    font-family: inherit;
     font-size: 0.78rem;
-    cursor: pointer;
   }
   .pincel b {
     color: var(--surface-muted);
   }
-  .pincel.ativo {
-    color: var(--color-primary);
-    border-bottom-color: var(--color-primary);
+  .celula.cheia.tom {
+    background: color-mix(in srgb, #f5a524 45%, transparent);
+    border-color: #f5a524;
   }
-  .pincel.ativo b {
-    color: var(--color-primary);
+  .celula.cheia.tom.forte {
+    background: #f5a524;
+    color: #1d1300;
   }
   .celula.atual {
     outline: 2px solid #fff;
