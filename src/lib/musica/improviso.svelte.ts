@@ -33,7 +33,7 @@ export interface Geral {
   graves: number;
   agudos: number;
 }
-const GERAL_PADRAO: Geral = { reverb: 30, volume: 80, graves: 0, agudos: 0 };
+const GERAL_PADRAO: Geral = { reverb: 18, volume: 80, graves: 0, agudos: 0 };
 
 export interface Volumes {
   comp: number;
@@ -106,7 +106,8 @@ function lerPreferencias(): Preferencias {
       variacoesComp: lerVariacoes(p.variacoesComp, VARIACOES_COMP),
       variacoesBaixo: lerVariacoes(p.variacoesBaixo, VARIACOES_BAIXO),
       geral: {
-        reverb: limitarVolume(p.geral?.reverb, GERAL_PADRAO.reverb),
+        // Até a versão 2 o reverb era um volume de envio; agora é mistura seco/molhado, então valores antigos são descartados.
+        reverb: (p as { versaoMix?: number }).versaoMix === 2 ? limitarVolume(p.geral?.reverb, GERAL_PADRAO.reverb) : GERAL_PADRAO.reverb,
         volume: limitarVolume(p.geral?.volume, GERAL_PADRAO.volume),
         graves: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.graves) || 0))),
         agudos: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.agudos) || 0))),
@@ -149,7 +150,7 @@ export const improviso = $state({
 
 export function salvarImproviso() {
   const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo }));
+  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo }));
 }
 
 export function definirTomImproviso(t: number) {
