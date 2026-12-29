@@ -834,26 +834,27 @@
   .pinceis {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 2px var(--space-3);
   }
   .pincel {
-    height: 30px;
-    padding: 0 var(--space-2);
-    border: 1px solid var(--surface-border);
-    border-radius: var(--radius-md);
-    background: var(--surface-bg);
+    padding: 4px 0;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
     color: var(--surface-muted);
     font-family: inherit;
-    font-size: var(--font-size-sm);
+    font-size: 0.78rem;
     cursor: pointer;
   }
   .pincel b {
-    color: var(--surface-fg);
+    color: var(--surface-muted);
   }
   .pincel.ativo {
-    border-color: var(--color-primary);
-    color: var(--surface-fg);
-    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+    color: var(--color-primary);
+    border-bottom-color: var(--color-primary);
+  }
+  .pincel.ativo b {
+    color: var(--color-primary);
   }
   .celula.atual {
     outline: 2px solid #fff;
