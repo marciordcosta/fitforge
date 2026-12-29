@@ -3,7 +3,7 @@ import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmoni
 import { arranjarPasso, bateriaSemAcorde, novaMemoria, type SaidaPasso } from "./arranjo";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
-import { ESTILOS, PECAS, VARIACOES_POR_PECA, ABA_FINAL, variacaoVazia, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
+import { ESTILOS, PECAS, VARIACOES_POR_PECA, ABA_FINAL, variacaoVazia, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, pecaDoSom, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
  * O estado é um singleton: a base continua tocando ao trocar de aba. */
@@ -33,6 +33,7 @@ interface Preferencias {
   abaBateria: number;
   /** Ligado: a bateria alterna as variações sozinha, compasso a compasso. Desligado: toca só a aba escolhida. */
   bateriaAuto: boolean;
+  pecasMix: Record<Peca, MixPeca>;
 }
 
 /** Reverb (mistura seco/molhado, 0 = só o som direto, 100 = só reverb) e sustain (release longo + cauda), 0–100. */
@@ -59,6 +60,27 @@ export interface Geral {
   humano: number;
   /** Compressor da mistura toda, 0–100 (50 = o ajuste original). */
   compressor: number;
+}
+/** Mix de cada peça da bateria: volume 0–100 (80 = original) e afinação em centésimos de semitom. */
+export interface MixPeca {
+  volume: number;
+  afinacao: number;
+}
+export const AFINACAO_MAX = 700;
+const PECAS_MIX_PADRAO: Record<Peca, MixPeca> = {
+  chimbal: { volume: 80, afinacao: 0 },
+  caixa: { volume: 80, afinacao: 0 },
+  bumbo: { volume: 80, afinacao: 0 },
+};
+function lerPecasMix(v: unknown): Record<Peca, MixPeca> {
+  const o = (v ?? {}) as Record<string, Partial<MixPeca> | undefined>;
+  const r = structuredClone(PECAS_MIX_PADRAO);
+  for (const k of ["chimbal", "caixa", "bumbo"] as const) {
+    r[k].volume = limitarVolume(o[k]?.volume, 80);
+    const a = Number(o[k]?.afinacao);
+    r[k].afinacao = Number.isFinite(a) ? Math.min(AFINACAO_MAX, Math.max(-AFINACAO_MAX, Math.round(a))) : 0;
+  }
+  return r;
 }
 const GERAL_PADRAO: Geral = { volume: 80, humano: 60, compressor: 50 };
 
@@ -151,7 +173,7 @@ function lerGrades(v: unknown, levada: IdEstilo): Record<Metrica, Grades> {
 }
 
 function lerPreferencias(origem?: unknown): Preferencias {
-  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, batidasPorTempo: 1, mix: structuredClone(MIX_PADRAO), mudos: { comp: false, baixo: false, bateria: false }, grades: gradesDeTodasMetricas("balada"), abaBateria: 0, bateriaAuto: false };
+  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, batidasPorTempo: 1, mix: structuredClone(MIX_PADRAO), mudos: { comp: false, baixo: false, bateria: false }, grades: gradesDeTodasMetricas("balada"), abaBateria: 0, bateriaAuto: false, pecasMix: structuredClone(PECAS_MIX_PADRAO) };
   try {
     const p = (origem ?? JSON.parse(localStorage.getItem(CHAVE) ?? "null")) as Partial<Preferencias> | null;
     if (!p || typeof p !== "object") return padraoPrefs;
@@ -182,6 +204,7 @@ function lerPreferencias(origem?: unknown): Preferencias {
       grades: lerGrades(p.grades, levadaValida(p.levadas?.bateria ?? legado)),
       abaBateria: Number.isInteger(p.abaBateria) && (p.abaBateria as number) >= 0 && (p.abaBateria as number) <= VARIACOES_POR_PECA ? (p.abaBateria as number) : 0,
       bateriaAuto: p.bateriaAuto === true,
+      pecasMix: lerPecasMix(p.pecasMix),
       batidasPorTempo: [1, 2, 4].includes(Number(p.batidasPorTempo)) ? (Number(p.batidasPorTempo) as 1 | 2 | 4) : 1,
       geral: {
         volume: limitarVolume(p.geral?.volume, GERAL_PADRAO.volume),
@@ -211,6 +234,7 @@ export const improviso = $state({
   grades: inicial.grades as Record<Metrica, Grades>,
   abaBateria: inicial.abaBateria,
   bateriaAuto: inicial.bateriaAuto,
+  pecasMix: inicial.pecasMix as Record<Peca, MixPeca>,
   tocando: false,
   carregando: false,
   erro: null as string | null,
@@ -225,14 +249,14 @@ export const improviso = $state({
 });
 
 export function salvarImproviso() {
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix } = improviso;
+  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix }));
 }
 
 /** Tudo o que a tela tem, para guardar numa base salva (o mesmo formato do salvamento no aparelho). */
 export function capturarBaseImproviso(): unknown {
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto } = improviso;
-  return JSON.parse(JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix } = improviso;
+  return JSON.parse(JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix }));
 }
 
 /** Abre uma base salva: troca acordes, levada, sons e mix de uma vez (tocando ou não). */
@@ -241,7 +265,7 @@ export async function aplicarBaseImproviso(dados: unknown) {
   Object.assign(improviso, {
     tom: p.tom, bpm: p.bpm, metrica: p.metrica, levadas: p.levadas, sons: p.sons, compassos: p.compassos, volumes: p.volumes,
     geral: p.geral, batidasPorTempo: p.batidasPorTempo, mix: p.mix, mudos: p.mudos,
-    grades: p.grades, abaBateria: p.abaBateria, bateriaAuto: p.bateriaAuto,
+    grades: p.grades, abaBateria: p.abaBateria, bateriaAuto: p.bateriaAuto, pecasMix: p.pecasMix,
   });
   improviso.compassoAtual = -1;
   improviso.acordeAtual = -1;
@@ -343,6 +367,11 @@ export function copiarPadraoParaVariacao(aba: number) {
 }
 export function definirAbaBateriaImproviso(aba: number) {
   improviso.abaBateria = Math.min(VARIACOES_POR_PECA, Math.max(0, Math.round(aba)));
+  salvarImproviso();
+}
+/** Volume e afinação de uma peça da bateria; valem no próximo toque. */
+export function definirPecaMixImproviso(peca: Peca, chave: keyof MixPeca, v: number) {
+  improviso.pecasMix[peca][chave] = chave === "volume" ? limitarVolume(v, 80) : Math.min(AFINACAO_MAX, Math.max(-AFINACAO_MAX, Math.round(v)));
   salvarImproviso();
 }
 export function alternarBateriaAutoImproviso() {
@@ -853,8 +882,8 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     bateria.start({
       note: NOTA_GM[h.som],
       time: t + Math.max(-0.01, momento("bateria") + atrasoPeca),
-      velocity: forca(h.vel, 110),
-      detune: afinar(h.som === "kick" ? 5 : 11),
+      velocity: forca(h.vel * (improviso.pecasMix[pecaDoSom(h.som)].volume / 80), 110),
+      detune: improviso.pecasMix[pecaDoSom(h.som)].afinacao + afinar(h.som === "kick" ? 5 : 11),
     } as Parameters<typeof bateria.start>[0]);
   }
 
