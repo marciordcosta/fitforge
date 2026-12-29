@@ -142,6 +142,8 @@ interface HitComp {
   dir?: "d" | "u";
   /** Em arpejos: toca só esta voz (índice; "topo" = a mais aguda). */
   voz?: number | "topo";
+  /** Toca só estas vozes do acorde (índices, da mais grave para a mais aguda). */
+  vozes?: number[];
 }
 
 const arp = (passos: number[], vozes: number[], vel: number): HitComp[] =>
@@ -251,9 +253,19 @@ function aproximacao(c: ContextoPasso, de: number): number {
 }
 
 // Variações por densidade (valem para baixo e acordes): 1, 2 ou 4 notas por compasso, igualmente espaçadas.
-// A levada decide o que tocar em cada posição.
+// A levada decide o que tocar em cada posição, e o desenho muda de compasso para compasso.
 
 const DENSIDADES = [1, 2, 4] as const;
+
+type Grau = "R" | "3" | "5" | "7" | "8" | "A";
+/** Desenhos de baixo para 2 e 4 notas por compasso. A é a nota de aproximação do acorde seguinte. */
+const DESENHOS_BAIXO: Record<number, Grau[][]> = {
+  2: [["R", "5"], ["R", "3"], ["R", "8"], ["R", "7"], ["R", "A"], ["R", "5"]],
+  4: [
+    ["R", "3", "5", "A"], ["R", "5", "8", "5"], ["R", "5", "3", "A"], ["R", "3", "5", "7"],
+    ["R", "8", "5", "3"], ["R", "R", "5", "A"], ["R", "5", "7", "8"], ["R", "3", "5", "3"],
+  ],
+};
 
 function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | null {
   const passoNota = c.passosCompasso / d;
@@ -263,42 +275,54 @@ function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | 
   const ref = c.mem.baixo ?? 33;
   const raiz = notaPerto(t.raiz, ref < 31 ? 33 : ref);
   const muda = !mesmoAcorde(c.acorde, c.proximo);
-  const estilo = c.estiloBaixo;
-  const curto = estilo === "funk" || estilo === "poprock"; // notas mais picadas
+  const curto = c.estiloBaixo === "funk" || c.estiloBaixo === "poprock"; // notas mais picadas
   const indice = Math.round(p / passoNota);
-  const ultima = p + passoNota >= c.passosCompasso; // última nota do compasso: prepara o próximo acorde
+  const ultima = p + passoNota >= c.passosCompasso;
   const oitava = raiz + 12 <= FAIXA_BAIXO[1] ? raiz + 12 : raiz;
   let nota: number;
-  let vel: number;
+  let vel = indice === 0 ? 0.9 : indice % 2 === 0 ? 0.72 : 0.62;
 
   if (c.eInicio || p === 0) {
     nota = raiz;
     vel = 0.9;
-  } else if (ultima && muda && d > 1) {
-    nota = aproximacao(c, ref);
-    vel = 0.64;
-  } else if (estilo === "swing") {
-    // Caminhando: tons do acorde em cada nota.
-    const tons = [t.terca, t.quinta, ...(t.setima !== null ? [t.setima] : []), t.raiz];
-    let n = notaPerto(escolher(tons), ref);
-    if (n === ref) n = notaPerto(escolher(tons), ref + 4);
-    nota = n;
-    vel = 0.68;
+  } else if (c.estiloBaixo === "swing" && d === 4) {
+    // Swing com quatro notas: caminhando pelos tons do acorde, aproximando o acorde seguinte na última.
+    if (ultima && muda) nota = aproximacao(c, ref);
+    else {
+      const tons = [t.terca, t.quinta, ...(t.setima !== null ? [t.setima] : []), t.raiz];
+      let n = notaPerto(escolher(tons), ref);
+      if (n === ref) n = notaPerto(escolher(tons), ref + 4);
+      nota = n;
+    }
   } else {
-    // Notas do meio do compasso: quinta, oitava ou a raiz repetida.
-    const r = rnd();
-    nota = indice * 2 === d ? (r < 0.5 ? notaPerto(t.quinta, raiz) : r < 0.8 ? raiz : oitava) : r < 0.55 ? raiz : notaPerto(t.quinta, raiz);
-    vel = indice % 2 === 0 ? 0.72 : 0.62;
+    // Um desenho de compasso (escolhido ao entrar nele) pelos tons do acorde, com notas de passagem.
+    const marca = c.barra + c.volta * c.totalBarras;
+    const lista = DESENHOS_BAIXO[d] ?? DESENHOS_BAIXO[2];
+    if (c.mem.fraseBarra !== marca) {
+      c.mem.fraseBarra = marca;
+      c.mem.frase = Math.floor(rnd() * lista.length);
+    }
+    const g = lista[c.mem.frase % lista.length][indice] ?? "R";
+    nota =
+      g === "R" ? raiz
+      : g === "3" ? notaPerto(t.terca, raiz)
+      : g === "5" ? notaPerto(t.quinta, raiz)
+      : g === "7" ? notaPerto(t.setima ?? t.quinta, raiz)
+      : g === "8" ? oitava
+      : muda ? aproximacao(c, ref) : notaPerto(t.quinta, raiz);
+    // Nas notas de aproximação e de passagem, a força cai um pouco.
+    if (g === "A") vel = 0.64;
   }
 
   nota = Math.min(FAIXA_BAIXO[1], Math.max(FAIXA_BAIXO[0], nota));
   c.mem.baixo = nota;
   // Uma nota por compasso fica segurada até o acorde acabar; com mais notas, cada uma dura quase o seu espaço.
-  const duracao = d === 1 ? Math.max(2, c.fimAcorde - p - 1) : passoNota * (curto ? 0.6 : 0.92);
+  const duracao = d === 1 ? Math.max(2, c.fimAcorde - p - 1) : passoNota * (curto ? 0.6 : 0.95);
   return { nota, dur: Math.max(0.5, Math.min(duracao, c.fimAcorde - p + (ultima ? 2 : 0))), vel: Math.min(1, vel * intens) };
 }
 
-/** Acordes com 1, 2 ou 4 batidas por compasso. Balada e worship arpejam quando são 4; o resto bate o acorde. */
+/** Acordes com 1, 2 ou 4 batidas por compasso, com desenhos diferentes a cada compasso:
+ * acorde inteiro, vozes de cima como resposta, arpejos subindo, descendo ou quebrados. */
 function compVariado(c: ContextoPasso, d: number): HitComp | undefined {
   const passoNota = c.passosCompasso / d;
   const p = c.passo;
@@ -306,13 +330,40 @@ function compVariado(c: ContextoPasso, d: number): HitComp | undefined {
   const estilo = c.estiloComp;
   const indice = Math.round(p / passoNota);
   const picado = estilo === "funk" || estilo === "poprock" || estilo === "samba" || estilo === "swing";
-  if (d === 4 && (estilo === "balada" || estilo === "worship")) {
-    const ordem = [0, 2, 1, 2];
-    return { passo: p, dur: passoNota * 2.4, vel: indice === 0 ? 0.5 : 0.4, voz: ordem[indice % ordem.length] };
+  const compasso = (c.barra + c.volta * c.totalBarras) % 3; // alterna o desenho
+  const arpejar = estilo === "balada" || estilo === "worship";
+  const acento = indice === 0 ? 0.72 : indice % 2 === 0 ? 0.62 : 0.54;
+
+  if (d === 1) return { passo: p, dur: Math.max(2, c.fimAcorde - p - 1), vel: 0.7, dir: "d" };
+
+  if (d === 2) {
+    // Cabeça com o acorde inteiro; na segunda, resposta com as vozes de cima (ou o acorde, alternando).
+    if (indice === 0) return { passo: p, dur: passoNota * (picado ? 0.8 : 0.98), vel: acento, dir: "d" };
+    return compasso === 1
+      ? { passo: p, dur: passoNota * 0.95, vel: 0.5, voz: "topo" }
+      : { passo: p, dur: passoNota * (picado ? 0.7 : 0.95), vel: 0.54, vozes: [1, 2, 3], dir: "u" };
   }
-  const vel = indice === 0 ? 0.72 : indice % 2 === 0 ? 0.62 : 0.54;
-  const dur = d === 1 ? Math.max(2, c.fimAcorde - p - 1) : passoNota * (picado ? 0.7 : 0.95);
-  return { passo: p, dur, vel, dir: indice % 2 === 0 ? "d" : "u" };
+
+  if (arpejar) {
+    // Arpejos de quatro notas: subindo, subindo e descendo ou quebrado.
+    const desenhos = [[0, 1, 2, 3], [0, 2, 3, 1], [0, 3, 1, 2]];
+    const v = desenhos[compasso][indice];
+    return { passo: p, dur: passoNota * 2.6, vel: indice === 0 ? 0.5 : 0.4, voz: v };
+  }
+  // Outras levadas: acorde, resposta nas vozes de cima, acorde e uma nota de cima fechando o compasso.
+  const desenhos: ({ vozes?: number[]; topo?: boolean } | null)[][] = [
+    [{}, { vozes: [1, 2, 3] }, {}, { topo: true }],
+    [{}, { topo: true }, { vozes: [1, 2, 3] }, { vozes: [2, 3] }],
+    [{}, { vozes: [2, 3] }, { vozes: [1, 2, 3] }, {}],
+  ];
+  const f = desenhos[compasso][indice] ?? {};
+  return {
+    passo: p,
+    dur: passoNota * (picado ? 0.7 : 0.95),
+    vel: indice === 0 ? 0.72 : f.topo ? 0.5 : acento,
+    dir: indice % 2 === 0 ? "d" : "u",
+    ...(f.topo ? { voz: "topo" as const } : f.vozes ? { vozes: f.vozes } : {}),
+  };
 }
 
 function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
@@ -522,6 +573,7 @@ export function arranjarPasso(c: ContextoPasso): SaidaPasso {
     const v = voicing(c);
     let notas = v;
     if (hit.voz !== undefined) notas = [hit.voz === "topo" ? v[v.length - 1] : v[Math.min(hit.voz, v.length - 1)]];
+    else if (hit.vozes) notas = [...new Set(hit.vozes.map((i) => v[Math.min(i, v.length - 1)]))];
     // Acento maior na cabeça do compasso; pequenas variações de força dão vida.
     const acento = c.passo === 0 ? 1.06 : 1;
     comp = {
