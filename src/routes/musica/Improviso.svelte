@@ -13,6 +13,8 @@
     carregarModeloImproviso,
     definirPassoGrade,
     copiarPadraoParaVariacao,
+    definirAbaBateriaImproviso,
+    alternarBateriaAutoImproviso,
     definirVolumeImproviso,
     alternarMudoImproviso,
     definirBatidasPorTempoImproviso,
@@ -38,8 +40,7 @@
     { chave: "baixo", nome: "Baixo" },
     { chave: "bateria", nome: "Bateria" },
   ] as const;
-  // Grade da bateria: aba escolhida de cada peça (0 = padrão, 1 a 3 = variações).
-  let abas = $state<Record<Peca, number>>({ chimbal: 0, caixa: 0, bumbo: 0 });
+  // Grade da bateria: a aba escolhida (0 = padrão, 1 a 3 = variações) vale para as três peças.
   const metricaAtual = $derived(METRICAS.find((m) => m.id === improviso.metrica)!);
   const colunas = $derived(metricaAtual.passos / 2);
   const passosPorTempo = $derived(improviso.metrica === "6/8" ? 6 : 4);
@@ -290,19 +291,24 @@
         </select>
       </label>
       {#if inst.chave === "bateria"}
-        <p class="dica">Toque nas casas para desenhar. A cada compasso, cada peça toca o padrão ou uma das 3 variações.</p>
+        <div class="abas">
+          {#each [0, 1, 2, 3] as a (a)}
+            <button class="aba" class:ativa={improviso.abaBateria === a} class:tocando={improviso.bateriaAuto && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{a === 0 ? "Padrão" : "Var " + a}</button>
+          {/each}
+        </div>
+        <button class="chip auto" class:ativo={improviso.bateriaAuto} aria-pressed={improviso.bateriaAuto} onclick={alternarBateriaAutoImproviso}>
+          Alternar variações sozinho: {improviso.bateriaAuto ? "ligado" : "desligado"}
+        </button>
+        <p class="dica">
+          {improviso.bateriaAuto ? "A cada compasso a bateria toca o padrão ou uma variação. A aba abaixo é a que você edita." : "Toca a aba escolhida. Desenhe: tudo o que você muda soa na hora."}
+        </p>
         {#each PECAS as peca (peca.id)}
           {@const gp = improviso.grades[improviso.metrica][peca.id]}
-          {@const aba = abas[peca.id]}
+          {@const aba = improviso.abaBateria}
           {@const pad = aba === 0 ? gp.base : gp.variacoes[aba - 1]}
           <div class="peca">
             <div class="peca-topo">
               <span class="peca-nome">{peca.nome}</span>
-              <div class="abas">
-                {#each [0, 1, 2, 3] as a (a)}
-                  <button class="aba" class:ativa={aba === a} class:tocando={improviso.tocando && improviso.escolhaTocando[peca.id] === a} onclick={() => (abas[peca.id] = a)}>{a === 0 ? "Padrão" : "Var " + a}</button>
-                {/each}
-              </div>
             </div>
             <div class="grade" style={`--cols:${colunas}`}>
               {#each pad as celula, i (i)}
@@ -312,17 +318,17 @@
                   class:cheia={celula !== null}
                   class:forte={celula !== null && celula.vel >= 0.8}
                   class:fraca={celula !== null && celula.vel < 0.3}
-                  class:atual={improviso.tocando && improviso.passoAtual === i}
+                  class:atual={improviso.tocando && improviso.passoAtual === i && improviso.variacaoTocando === aba}
                   aria-label={`${peca.nome}, passo ${i + 1}`}
                   onclick={() => tocarCelula(peca.id, aba, i, celula)}>{simbolo(celula)}</button
                 >
               {/each}
             </div>
-            {#if aba > 0}
-              <button class="link" onclick={() => copiarPadraoParaVariacao(peca.id, aba)}>Copiar do padrão</button>
-            {/if}
           </div>
         {/each}
+        {#if improviso.abaBateria > 0}
+          <button class="link" onclick={() => copiarPadraoParaVariacao(improviso.abaBateria)}>Copiar o padrão para esta variação</button>
+        {/if}
       {/if}
       <div class="knobs">
         <Knob rotulo="Volume" valor={improviso.volumes[inst.chave]} padrao={80} aoMudar={(v) => definirVolumeImproviso(inst.chave, v)} />
@@ -763,6 +769,9 @@
   .abas {
     display: flex;
     gap: 4px;
+  }
+  .auto {
+    align-self: flex-start;
   }
   .aba {
     height: 32px;
