@@ -495,7 +495,12 @@ function mixer(): Canais {
       agudos.connect(envio).connect(entradaSala);
       agudos.connect(pedalEnvio).connect(pedalFiltro);
       nosCanais[nome] = { graves, medios, agudos, seco, envio, pedalEnvio };
-    } else saida.connect(geral); // o metrônomo fica sempre seco
+    } else {
+      // O metrônomo fica seco e fora do volume geral: tem só o próprio volume.
+      const fixo = c.createGain();
+      fixo.gain.value = 0.9;
+      saida.connect(fixo).connect(compressor);
+    }
     return g;
   };
   canais = {
