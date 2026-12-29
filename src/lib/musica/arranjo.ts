@@ -267,17 +267,40 @@ const DESENHOS_BAIXO: Record<number, Grau[][]> = {
   ],
 };
 
+/** Passos em que o baixo toca: acompanha o bumbo da bateria. Com mais notas por compasso, entra nas batidas
+ * de bumbo mais fortes ("bum... bum bum, bum..."); se faltarem bumbos, completa com posições igualmente espaçadas. */
+function passosDoBaixo(c: ContextoPasso, d: number): number[] {
+  const kicks = new Map<number, number>();
+  for (const h of c.baseBateria) if (h.som === "kick" && h.passo < c.passosCompasso) kicks.set(h.passo, Math.max(h.vel, kicks.get(h.passo) ?? 0));
+  const escolhidos = new Set<number>([0]);
+  const porForca = [...kicks.entries()].filter(([passo]) => passo !== 0).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  for (const [passo] of porForca) {
+    if (escolhidos.size >= d) break;
+    escolhidos.add(passo);
+  }
+  for (let i = 1; escolhidos.size < d && i < d * 2; i++) {
+    const passo = Math.round((i * c.passosCompasso) / d) % c.passosCompasso;
+    if (![...escolhidos].some((e) => Math.abs(e - passo) < 2)) escolhidos.add(passo);
+  }
+  return [...escolhidos].sort((a, b) => a - b);
+}
+
 function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | null {
-  const passoNota = c.passosCompasso / d;
   const p = c.passo;
-  if (p % passoNota !== 0 && !c.eInicio) return null;
+  // O swing caminha em partes iguais; nas demais levadas o baixo segue o bumbo.
+  const seguirBumbo = c.estiloBaixo !== "swing";
+  const passos = seguirBumbo ? passosDoBaixo(c, d) : Array.from({ length: d }, (_, i) => (i * c.passosCompasso) / d);
+  if (!passos.includes(p) && !c.eInicio) return null;
+  const posicao = passos.indexOf(p);
+  const proximoPasso = passos.find((x) => x > p) ?? c.passosCompasso;
+  const passoNota = proximoPasso - p;
   const t = tonsBaixo(c.acorde, c.tom);
   const ref = c.mem.baixo ?? 33;
   const raiz = notaPerto(t.raiz, ref < 31 ? 33 : ref);
   const muda = !mesmoAcorde(c.acorde, c.proximo);
   const curto = c.estiloBaixo === "funk" || c.estiloBaixo === "poprock"; // notas mais picadas
-  const indice = Math.round(p / passoNota);
-  const ultima = p + passoNota >= c.passosCompasso;
+  const indice = Math.max(0, posicao);
+  const ultima = proximoPasso >= c.passosCompasso;
   const oitava = raiz + 12 <= FAIXA_BAIXO[1] ? raiz + 12 : raiz;
   let nota: number;
   let vel = indice === 0 ? 0.9 : indice % 2 === 0 ? 0.72 : 0.62;
