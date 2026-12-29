@@ -349,7 +349,7 @@ function mixer(): Canais {
   };
   canais = {
     comp: canal(true, { limiar: -28, razao: 5, ganho: 1.5 }),
-    baixo: canal(true, { limiar: -24, razao: 6, ganho: 1.4 }),
+    baixo: canal(true, { limiar: -22, razao: 4, ganho: 1.25 }),
     bateria: canal(true),
     metronomo: canal(false),
   };
@@ -384,7 +384,7 @@ function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda, afina?: P
     case "contrabaixo":
       return new Smolken(c, { instrument: "Pizzicato", storage: armazenamento, destination: destino, volume: 115 }) as unknown as Instrumento;
     case "gm":
-      return new InstrumentoSf2(c, destino, { banco: f.banco, programa: f.programa, notas, volume: faixa === "bateria" ? 120 : faixa === "baixo" ? 125 : 105, afinacao: afinacaoPorNota(afina), releaseMin: faixa === "comp" ? 0.9 : faixa === "baixo" ? 0.3 : undefined }) as unknown as Instrumento;
+      return new InstrumentoSf2(c, destino, { banco: f.banco, programa: f.programa, notas, volume: faixa === "bateria" ? 120 : faixa === "baixo" ? 125 : 105, afinacao: afinacaoPorNota(afina), releaseMin: faixa === "comp" ? 0.9 : faixa === "baixo" ? 0.12 : undefined }) as unknown as Instrumento;
     case "lm2":
       return new DrumMachine(c, { instrument: "LM-2", storage: armazenamento, destination: destino, volume: 105 }) as unknown as Instrumento;
     case "sf":
@@ -668,7 +668,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     baixo.start({
       note: saida.baixo.nota,
       time: t + momento("baixo"),
-      duration: saida.baixo.dur * duracaoPasso * (1.22 - Math.random() * 0.1 * hum()),
+      duration: saida.baixo.dur * duracaoPasso * (0.95 - Math.random() * 0.08 * hum()),
       velocity: forca(saida.baixo.vel, 110),
       detune: afinar(3),
     } as Parameters<typeof baixo.start>[0]);
