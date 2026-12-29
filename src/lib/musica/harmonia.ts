@@ -9,8 +9,8 @@ export type Qualidade =
 export interface Acorde {
   g: number;
   q: Qualidade;
-  /** Mudança "quebrada": o acorde entra uma colcheia antes do tempo da caixa. */
-  ant?: boolean;
+  /** Mudança "quebrada": o acorde entra antes do tempo da caixa. true = uma colcheia antes; "s" = uma semicolcheia antes. */
+  ant?: boolean | "s";
 }
 
 /** Um compasso tem uma caixa por tempo; caixa vazia (null) mantém o acorde anterior. */

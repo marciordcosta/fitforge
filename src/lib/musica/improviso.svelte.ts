@@ -746,6 +746,11 @@ function sortearBateria(marcaBarra: number) {
   hitsDoCompasso = hitsDaGrade(improviso.grades[improviso.metrica], escolha);
 }
 
+/** Quantos passos (semicolcheias) o acorde entra antes do tempo da caixa: colcheia = 2, semicolcheia = 1. */
+function passosAntes(a: Acorde): number {
+  return a.ant === "s" ? 1 : a.ant ? 2 : 0;
+}
+
 function agendarPasso(tempo: number, duracaoPasso: number) {
   const m = METRICAS.find((x) => x.id === improviso.metrica)!;
   const estComp = estiloPorId(improviso.levadas.comp);
@@ -785,10 +790,10 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     if (!a) return;
     const base = inicioCaixa(s, improviso.metrica);
     if (a.ant && s === 0) mudancas.push({ eff: 0, acorde: a, barra: indiceCompasso, slot: s, inicia: false });
-    else mudancas.push({ eff: Math.max(0, base - (a.ant ? 2 : 0)), acorde: a, barra: indiceCompasso, slot: s, inicia: true });
+    else mudancas.push({ eff: Math.max(0, base - passosAntes(a)), acorde: a, barra: indiceCompasso, slot: s, inicia: true });
   });
   const cabeca = proxCompasso.acordes[0];
-  if (cabeca?.ant) mudancas.push({ eff: m.passos - 2, acorde: cabeca, barra: (indiceCompasso + 1) % total, slot: 0, inicia: true });
+  if (cabeca?.ant) mudancas.push({ eff: m.passos - passosAntes(cabeca), acorde: cabeca, barra: (indiceCompasso + 1) % total, slot: 0, inicia: true });
   mudancas.sort((x, y) => x.eff - y.eff);
 
   let vigente: Mudanca | null = null;
@@ -979,13 +984,16 @@ export function definirAcordeImproviso(i: number, j: number, a: Acorde | null) {
   const c = improviso.compassos[i];
   if (!c) return;
   const antes = c.acordes[j];
-  c.acordes[j] = a ? { ...a, ...(antes?.ant ? { ant: true } : {}) } : null;
+  c.acordes[j] = a ? { ...a, ...(antes?.ant ? { ant: antes.ant } : {}) } : null;
   salvarImproviso();
 }
 export function alternarAnteciparImproviso(i: number, j: number) {
   const a = improviso.compassos[i]?.acordes[j];
   if (!a) return;
-  a.ant = !a.ant;
+  // Cada toque passa ao próximo: no tempo, uma colcheia antes, uma semicolcheia antes.
+  if (!a.ant) a.ant = true;
+  else if (a.ant === true) a.ant = "s";
+  else delete a.ant;
   salvarImproviso();
 }
 export function limparBaseImproviso() {

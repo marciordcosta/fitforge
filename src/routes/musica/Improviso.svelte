@@ -387,7 +387,7 @@
   <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
   <p class="dica">
     Digite o acorde em cada tempo (ex.: Dm7, F#maj7, Bb, Em7b5). Caixa vazia mantém o acorde anterior. O
-    <b>♪</b> faz o acorde entrar meio tempo antes (mudança quebrada).
+    <b>♪</b> faz o acorde entrar meio tempo antes (toque de novo para <b>♬</b>, um quarto de tempo antes, e outra vez para voltar ao tempo).
   </p>
   {#each improviso.compassos as c, i (i)}
     <div class="compasso" class:soando={improviso.tocando && improviso.compassoAtual === i}>
@@ -423,9 +423,9 @@
               class="ant"
               class:ligado={a?.ant}
               disabled={!a}
-              aria-label="Antecipar meio tempo"
+              aria-label={a?.ant === "s" ? "Acorde uma semicolcheia antes do tempo" : a?.ant ? "Acorde uma colcheia antes do tempo" : "Acorde no tempo"}
               aria-pressed={!!a?.ant}
-              onclick={() => alternarAnteciparImproviso(i, j)}>♪</button
+              onclick={() => alternarAnteciparImproviso(i, j)}>{a?.ant === "s" ? "♬" : "♪"}</button
             >
           </div>
         {/each}
