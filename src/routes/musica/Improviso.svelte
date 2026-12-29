@@ -23,7 +23,11 @@
     duplicarCompassoImproviso,
     definirAcordeImproviso,
     alternarAnteciparImproviso,
+    capturarBaseImproviso,
+    aplicarBaseImproviso,
   } from "../../lib/musica/improviso.svelte";
+  import { onMount } from "svelte";
+  import { listMusicaBasesImproviso, salvarMusicaBaseImproviso, excluirMusicaBaseImproviso, type MusicaBaseImproviso } from "../../lib/musica/musicaApi";
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
   import { ESTILOS, METRICAS, VARIACOES_BATERIA, type IdEstilo } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
@@ -38,6 +42,60 @@
   const nomeVariacao = $derived(VARIACOES_BATERIA[improviso.levadas.bateria][improviso.variacoes[improviso.levadas.bateria]]);
   const nomeVariacaoComp = $derived(VARIACOES_COMP[improviso.levadas.comp][improviso.variacoesComp[improviso.levadas.comp]]);
   const nomeVariacaoBaixo = $derived(VARIACOES_BAIXO[improviso.levadas.baixo][improviso.variacoesBaixo[improviso.levadas.baixo]]);
+
+  // Bases salvas (Supabase). Abrir, atualizar e excluir pedem um segundo toque para confirmar.
+  let bases = $state<MusicaBaseImproviso[]>([]);
+  let nomeBase = $state("");
+  let avisoBases = $state<string | null>(null);
+  let pendente = $state<string | null>(null);
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+
+  async function carregarBases() {
+    try {
+      bases = await listMusicaBasesImproviso();
+      avisoBases = null;
+    } catch {
+      avisoBases = "Não foi possível carregar as bases salvas.";
+    }
+  }
+  onMount(carregarBases);
+
+  async function salvarNovaBase() {
+    const nome = nomeBase.trim();
+    if (!nome) return;
+    try {
+      await salvarMusicaBaseImproviso(null, nome, capturarBaseImproviso());
+      nomeBase = "";
+      avisoBases = null;
+      await carregarBases();
+    } catch {
+      avisoBases = "Não foi possível salvar a base.";
+    }
+  }
+  /** Primeiro toque arma a ação (o botão pede confirmação); o segundo, em até 4 s, executa. */
+  function confirmarAcao(chave: string, acao: () => Promise<void>) {
+    if (pendente !== chave) {
+      pendente = chave;
+      clearTimeout(temporizador);
+      temporizador = setTimeout(() => (pendente = null), 4000);
+      return;
+    }
+    clearTimeout(temporizador);
+    pendente = null;
+    acao().catch(() => (avisoBases = "Não foi possível concluir a ação."));
+  }
+  async function abrirBase(b: MusicaBaseImproviso) {
+    await aplicarBaseImproviso(b.dados);
+    rascunhos = {};
+  }
+  async function atualizarBase(b: MusicaBaseImproviso) {
+    await salvarMusicaBaseImproviso(b.id, b.nome, capturarBaseImproviso());
+    await carregarBases();
+  }
+  async function excluirBase(b: MusicaBaseImproviso) {
+    await excluirMusicaBaseImproviso(b.id);
+    await carregarBases();
+  }
 
   // Texto em edição de cada caixa ("compasso-caixa"). Só some quando o acorde é aceito ou a caixa fica vazia.
   let rascunhos = $state<Record<string, string>>({});
@@ -219,6 +277,27 @@
       </div>
     </div>
   {/each}
+
+  <div class="painel">
+    <span class="rotulo">Bases salvas</span>
+    <div class="nova-base">
+      <input type="text" placeholder="Nome da base" maxlength="60" bind:value={nomeBase} onkeydown={(e) => e.key === "Enter" && salvarNovaBase()} aria-label="Nome da base" />
+      <button class="chip" disabled={!nomeBase.trim()} onclick={salvarNovaBase}>Salvar</button>
+    </div>
+    {#if avisoBases}<p class="dica">{avisoBases}</p>{/if}
+    {#each bases as b (b.id)}
+      <div class="base-salva">
+        <span class="base-nome">{b.nome}</span>
+        <div class="base-acoes">
+          <button class="chip" class:ativo={pendente === "abrir:" + b.id} onclick={() => confirmarAcao("abrir:" + b.id, () => abrirBase(b))}>{pendente === "abrir:" + b.id ? "Substituir?" : "Abrir"}</button>
+          <button class="chip" class:ativo={pendente === "atualizar:" + b.id} onclick={() => confirmarAcao("atualizar:" + b.id, () => atualizarBase(b))}>{pendente === "atualizar:" + b.id ? "Sobrescrever?" : "Atualizar"}</button>
+          <button class="chip" class:ativo={pendente === "excluir:" + b.id} onclick={() => confirmarAcao("excluir:" + b.id, () => excluirBase(b))}>{pendente === "excluir:" + b.id ? "Excluir?" : "Excluir"}</button>
+        </div>
+      </div>
+    {:else}
+      {#if !avisoBases}<p class="dica">Nenhuma base salva ainda. Salva tudo: acordes, levada, sons e mix.</p>{/if}
+    {/each}
+  </div>
 
   <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
   <p class="dica">
@@ -514,6 +593,37 @@
     justify-content: space-between;
     align-items: flex-start;
     gap: var(--space-4);
+  }
+  .nova-base {
+    display: flex;
+    gap: var(--space-3);
+  }
+  .nova-base input {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-bg);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-base);
+  }
+  .base-salva {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--surface-border);
+  }
+  .base-nome {
+    font-weight: 700;
+  }
+  .base-acoes {
+    display: flex;
+    gap: var(--space-2);
+    flex-wrap: wrap;
   }
   .bloco-direita {
     align-items: flex-end;

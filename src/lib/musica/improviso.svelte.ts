@@ -108,11 +108,11 @@ function lerMix(p: Partial<Preferencias>): Record<CanalBanda, MixCanal> {
   return r;
 }
 
-function lerPreferencias(): Preferencias {
+function lerPreferencias(origem?: unknown): Preferencias {
   const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, variacoesComp: { ...VARIACOES_PADRAO }, variacoesBaixo: { ...VARIACOES_PADRAO }, batidasPorTempo: 1, mix: structuredClone(MIX_PADRAO), mudos: { comp: false, baixo: false, bateria: false } };
   try {
-    const p = JSON.parse(localStorage.getItem(CHAVE) ?? "null") as Partial<Preferencias> | null;
-    if (!p) return padraoPrefs;
+    const p = (origem ?? JSON.parse(localStorage.getItem(CHAVE) ?? "null")) as Partial<Preferencias> | null;
+    if (!p || typeof p !== "object") return padraoPrefs;
     const legado = (p as { estilo?: string }).estilo; // formato antigo: um estilo só para a banda toda
     return {
       tom: Number.isInteger(p.tom) ? ((p.tom as number) % 12 + 12) % 12 : 0,
@@ -186,6 +186,35 @@ export const improviso = $state({
 export function salvarImproviso() {
   const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos } = improviso;
   localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos }));
+}
+
+/** Tudo o que a tela tem, para guardar numa base salva (o mesmo formato do salvamento no aparelho). */
+export function capturarBaseImproviso(): unknown {
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos } = improviso;
+  return JSON.parse(JSON.stringify({ versaoMix: 2, tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo, batidasPorTempo, mix, mudos }));
+}
+
+/** Abre uma base salva: troca acordes, levada, sons e mix de uma vez (tocando ou não). */
+export async function aplicarBaseImproviso(dados: unknown) {
+  const p = lerPreferencias(dados);
+  Object.assign(improviso, {
+    tom: p.tom, bpm: p.bpm, metrica: p.metrica, levadas: p.levadas, sons: p.sons, compassos: p.compassos, volumes: p.volumes,
+    geral: p.geral, batidasPorTempo: p.batidasPorTempo, mix: p.mix, mudos: p.mudos, variacoesComp: p.variacoesComp,
+    variacoesBaixo: p.variacoesBaixo, variacoes: p.variacoes,
+  });
+  improviso.compassoAtual = -1;
+  improviso.acordeAtual = -1;
+  for (const k of ["comp", "baixo", "bateria", "metronomo"] as const) aplicarVolumeCanal(k);
+  aplicarMixCanais();
+  aplicarGeral();
+  salvarImproviso();
+  if (improviso.tocando) {
+    try {
+      await prepararInstrumentos();
+    } catch {
+      /* o erro já aparece na tela */
+    }
+  }
 }
 
 export function definirTomImproviso(t: number) {

@@ -224,3 +224,37 @@ export async function excluirRegistrosSessaoMusica(rotinaId: string, data: strin
     .in("exercicio_id", exercicioIds);
   if (error) throw error;
 }
+
+/** Base do Improviso salva (migração 0080): o json guarda tudo o que a tela tem (acordes, levada, sons, mix...). */
+export interface MusicaBaseImproviso {
+  id: string;
+  nome: string;
+  dados: unknown;
+  updated_at: string;
+}
+
+export async function listMusicaBasesImproviso(): Promise<MusicaBaseImproviso[]> {
+  return comCache("musica:listBasesImproviso", async () => {
+    const { data, error } = await supabase.from("musica_improviso_bases").select("id, nome, dados, updated_at").order("updated_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as MusicaBaseImproviso[];
+  });
+}
+
+/** Cria (id nulo) ou sobrescreve uma base. */
+export async function salvarMusicaBaseImproviso(id: string | null, nome: string, dados: unknown): Promise<void> {
+  if (id) {
+    const { error } = await supabase.from("musica_improviso_bases").update({ nome: nome.trim(), dados, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.from("musica_improviso_bases").insert({ user_id: uid(), nome: nome.trim(), dados });
+    if (error) throw error;
+  }
+  await invalidarNamespace("musica");
+}
+
+export async function excluirMusicaBaseImproviso(id: string): Promise<void> {
+  const { error } = await supabase.from("musica_improviso_bases").delete().eq("id", id);
+  if (error) throw error;
+  await invalidarNamespace("musica");
+}
