@@ -1,6 +1,6 @@
 import { Soundfont, DrumMachine, ElectricPiano, Smolken, SplendidGrandPiano, CacheStorage as CacheSmplr } from "smplr";
 import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmonia";
-import { arranjarPasso, novaMemoria } from "./arranjo";
+import { arranjarPasso, novaMemoria, VARIACOES_BAIXO, VARIACOES_COMP } from "./arranjo";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
 import { VARIACOES_BATERIA, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
@@ -22,6 +22,8 @@ interface Preferencias {
   levadas: Record<CanalBanda, IdEstilo>;
   sons: Record<CanalBanda, string>;
   geral: Geral;
+  variacoesComp: Record<IdEstilo, number>;
+  variacoesBaixo: Record<IdEstilo, number>;
 }
 
 /** Ajustes que atuam sobre a mistura toda. Reverb e volume 0–100; graves e agudos em dB (−12 a +12). */
@@ -64,8 +66,18 @@ function levadaValida(v: unknown): IdEstilo {
   return ["balada", "poprock", "funk", "samba", "swing", "worship"].includes(v as string) ? (v as IdEstilo) : "balada";
 }
 
+function lerVariacoes(v: unknown, nomes: Record<IdEstilo, string[]>): Record<IdEstilo, number> {
+  const o = (v ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(
+    (Object.keys(VARIACOES_PADRAO) as IdEstilo[]).map((id) => {
+      const n = Number(o[id]);
+      return [id, Number.isInteger(n) && n >= 0 && n < nomes[id].length ? n : 0];
+    }),
+  ) as Record<IdEstilo, number>;
+}
+
 function lerPreferencias(): Preferencias {
-  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO } };
+  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, variacoesComp: { ...VARIACOES_PADRAO }, variacoesBaixo: { ...VARIACOES_PADRAO } };
   try {
     const p = JSON.parse(localStorage.getItem(CHAVE) ?? "null") as Partial<Preferencias> | null;
     if (!p) return padraoPrefs;
@@ -91,6 +103,8 @@ function lerPreferencias(): Preferencias {
         baixo: somPorId("baixo", String(p.sons?.baixo ?? "")).id,
         bateria: somPorId("bateria", String(p.sons?.bateria ?? "")).id,
       },
+      variacoesComp: lerVariacoes(p.variacoesComp, VARIACOES_COMP),
+      variacoesBaixo: lerVariacoes(p.variacoesBaixo, VARIACOES_BAIXO),
       geral: {
         reverb: limitarVolume(p.geral?.reverb, GERAL_PADRAO.reverb),
         volume: limitarVolume(p.geral?.volume, GERAL_PADRAO.volume),
@@ -120,6 +134,8 @@ export const improviso = $state({
   compassos: inicial.compassos as Compasso[],
   volumes: inicial.volumes as Volumes,
   geral: inicial.geral as Geral,
+  variacoesComp: inicial.variacoesComp as Record<IdEstilo, number>,
+  variacoesBaixo: inicial.variacoesBaixo as Record<IdEstilo, number>,
   variacoes: inicial.variacoes as Record<IdEstilo, number>,
   tocando: false,
   carregando: false,
@@ -132,8 +148,8 @@ export const improviso = $state({
 });
 
 export function salvarImproviso() {
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo } = improviso;
+  localStorage.setItem(CHAVE, JSON.stringify({ tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes, geral, variacoesComp, variacoesBaixo }));
 }
 
 export function definirTomImproviso(t: number) {
@@ -173,6 +189,14 @@ export function proximaVariacaoImproviso() {
   const id = improviso.levadas.bateria;
   const n = VARIACOES_BATERIA[id].length;
   improviso.variacoes[id] = (improviso.variacoes[id] + 1) % n;
+  salvarImproviso();
+}
+/** Próxima variação da condução dos acordes ou do baixo, na levada atual do instrumento. */
+export function proximaVariacaoInstrumentoImproviso(canal: "comp" | "baixo") {
+  const id = improviso.levadas[canal];
+  const lista = canal === "comp" ? improviso.variacoesComp : improviso.variacoesBaixo;
+  const n = (canal === "comp" ? VARIACOES_COMP : VARIACOES_BAIXO)[id].length;
+  lista[id] = (lista[id] + 1) % n;
   salvarImproviso();
 }
 export function definirLevadaImproviso(canal: CanalBanda, id: IdEstilo) {
@@ -508,6 +532,8 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     estiloComp: improviso.levadas.comp,
     estiloBaixo: improviso.levadas.baixo,
     estiloBateria: improviso.levadas.bateria,
+    varComp: improviso.variacoesComp[improviso.levadas.comp],
+    varBaixo: improviso.variacoesBaixo[improviso.levadas.baixo],
     metrica: improviso.metrica,
     tom: improviso.tom,
     passo: p,
