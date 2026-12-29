@@ -444,14 +444,14 @@
                 >
               {/each}
             </div>
-            <div class="knobs">
-              <Knob rotulo="Volume" valor={improviso.pecasMix[peca.id].nivel} min={0} max={100} padrao={100} aoMudar={(v) => definirPecaMixImproviso(peca.id, "nivel", v)} />
-              <Knob rotulo="Afinação" valor={improviso.pecasMix[peca.id].afinacao / 10} min={-70} max={70} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + (v / 10).toFixed(1).replace(".", ",")} aoMudar={(v) => definirPecaMixImproviso(peca.id, "afinacao", v * 10)} />
-            </div>
             <div class="pinceis" aria-label={`Legenda: ${peca.nome}`}>
               {#each PINCEIS[peca.id] as pc, k (k)}
                 <span class="pincel"><b>{pc.simbolo}</b> {pc.nome}</span>
               {/each}
+            </div>
+            <div class="knobs">
+              <Knob rotulo="Volume" valor={improviso.pecasMix[peca.id].nivel} min={0} max={100} padrao={100} aoMudar={(v) => definirPecaMixImproviso(peca.id, "nivel", v)} />
+              <Knob rotulo="Afinação" valor={improviso.pecasMix[peca.id].afinacao / 10} min={-70} max={70} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + (v / 10).toFixed(1).replace(".", ",")} aoMudar={(v) => definirPecaMixImproviso(peca.id, "afinacao", v * 10)} />
             </div>
           </div>
         {/each}
