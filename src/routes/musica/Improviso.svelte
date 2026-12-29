@@ -27,6 +27,7 @@
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
   import { ESTILOS, METRICAS, VARIACOES_BATERIA } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
+  import Knob from "./Knob.svelte";
   import { VARIACOES_BAIXO, VARIACOES_COMP } from "../../lib/musica/arranjo";
 
   const INSTRUMENTOS = [
@@ -169,56 +170,27 @@
           <span class="trocar">Variar ⟳</span>
         </button>
       {/if}
-      <div class="canal">
-        <span class="canal-nome">Volume</span>
-        <input
-          class="deslizante"
-          type="range"
-          min="0"
-          max="100"
-          step="1"
-          value={improviso.volumes[inst.chave]}
-          style={`--p:${improviso.volumes[inst.chave]}%`}
-          oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))}
-          aria-label={`Volume: ${inst.nome}`}
-        />
-        <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
-      </div>
-      <div class="canal">
-        <span class="canal-nome">Reverb</span>
-        <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.mix[inst.chave].reverb} style={`--p:${improviso.mix[inst.chave].reverb}%`} oninput={(e) => definirMixImproviso(inst.chave, "reverb", Number(e.currentTarget.value))} aria-label={`Reverb: ${inst.nome}`} />
-        <span class="canal-valor">{improviso.mix[inst.chave].reverb}</span>
-      </div>
-      <div class="canal">
-        <span class="canal-nome">Sustain</span>
-        <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.mix[inst.chave].sustain} style={`--p:${improviso.mix[inst.chave].sustain}%`} oninput={(e) => definirMixImproviso(inst.chave, "sustain", Number(e.currentTarget.value))} aria-label={`Sustain: ${inst.nome}`} />
-        <span class="canal-valor">{improviso.mix[inst.chave].sustain}</span>
+      <div class="knobs">
+        <Knob rotulo="Volume" valor={improviso.volumes[inst.chave]} padrao={80} aoMudar={(v) => definirVolumeImproviso(inst.chave, v)} />
+        <Knob rotulo="Sustain" valor={improviso.mix[inst.chave].sustain} aoMudar={(v) => definirMixImproviso(inst.chave, "sustain", v)} />
+        <Knob rotulo="Reverb" valor={improviso.mix[inst.chave].reverb} aoMudar={(v) => definirMixImproviso(inst.chave, "reverb", v)} />
+        <Knob rotulo="Agudo" valor={improviso.mix[inst.chave].agudos} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "agudos", v)} />
+        <Knob rotulo="Médio" valor={improviso.mix[inst.chave].medios} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "medios", v)} />
+        <Knob rotulo="Grave" valor={improviso.mix[inst.chave].graves} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "graves", v)} />
       </div>
     </div>
   {/each}
 
   <div class="painel">
-    <div class="canal">
-      <span class="canal-nome">Metrônomo</span>
-      <input
-        class="deslizante"
-        type="range"
-        min="0"
-        max="100"
-        step="1"
-        value={improviso.volumes.metronomo}
-        style={`--p:${improviso.volumes.metronomo}%`}
-        oninput={(e) => definirVolumeImproviso("metronomo", Number(e.currentTarget.value))}
-        aria-label="Volume: metrônomo"
-      />
-      <span class="canal-valor">{improviso.volumes.metronomo}</span>
-    </div>
-    <div class="bloco">
-      <span class="rotulo">Batidas por tempo</span>
-      <div class="chips">
-        {#each [1, 2, 4] as n (n)}
-          <button class="chip" class:ativo={improviso.batidasPorTempo === n} onclick={() => definirBatidasPorTempoImproviso(n as 1 | 2 | 4)}>{n}</button>
-        {/each}
+    <div class="linha-metro">
+      <Knob rotulo="Metrônomo" valor={improviso.volumes.metronomo} padrao={0} aoMudar={(v) => definirVolumeImproviso("metronomo", v)} />
+      <div class="bloco">
+        <span class="rotulo">Batidas por tempo</span>
+        <div class="chips">
+          {#each [1, 2, 4] as n (n)}
+            <button class="chip" class:ativo={improviso.batidasPorTempo === n} onclick={() => definirBatidasPorTempoImproviso(n as 1 | 2 | 4)}>{n}</button>
+          {/each}
+        </div>
       </div>
     </div>
   </div>
@@ -228,30 +200,9 @@
       <span class="instr-nome">Mix geral</span>
       <button class="link" onclick={redefinirGeralImproviso}>Redefinir</button>
     </div>
-    <div class="canal">
-      <span class="canal-nome">Solto</span>
-      <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.humano} style={`--p:${improviso.geral.humano}%`} oninput={(e) => definirGeralImproviso("humano", Number(e.currentTarget.value))} aria-label="Humanização: quão solta toca a banda" />
-      <span class="canal-valor">{improviso.geral.humano}</span>
-    </div>
-    <div class="canal">
-      <span class="canal-nome">Volume</span>
-      <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.volume} style={`--p:${improviso.geral.volume}%`} oninput={(e) => definirGeralImproviso("volume", Number(e.currentTarget.value))} aria-label="Volume geral" />
-      <span class="canal-valor">{improviso.geral.volume}</span>
-    </div>
-    <div class="canal">
-      <span class="canal-nome">Graves</span>
-      <input class="deslizante" type="range" min="-12" max="12" step="1" value={improviso.geral.graves} style={`--p:${((improviso.geral.graves + 12) / 24) * 100}%`} oninput={(e) => definirGeralImproviso("graves", Number(e.currentTarget.value))} aria-label="Graves geral" />
-      <span class="canal-valor">{improviso.geral.graves > 0 ? "+" : ""}{improviso.geral.graves}</span>
-    </div>
-    <div class="canal">
-      <span class="canal-nome">Médios</span>
-      <input class="deslizante" type="range" min="-12" max="12" step="1" value={improviso.geral.medios} style={`--p:${((improviso.geral.medios + 12) / 24) * 100}%`} oninput={(e) => definirGeralImproviso("medios", Number(e.currentTarget.value))} aria-label="Médios geral" />
-      <span class="canal-valor">{improviso.geral.medios > 0 ? "+" : ""}{improviso.geral.medios}</span>
-    </div>
-    <div class="canal">
-      <span class="canal-nome">Agudos</span>
-      <input class="deslizante" type="range" min="-12" max="12" step="1" value={improviso.geral.agudos} style={`--p:${((improviso.geral.agudos + 12) / 24) * 100}%`} oninput={(e) => definirGeralImproviso("agudos", Number(e.currentTarget.value))} aria-label="Agudos geral" />
-      <span class="canal-valor">{improviso.geral.agudos > 0 ? "+" : ""}{improviso.geral.agudos}</span>
+    <div class="knobs knobs-geral">
+      <Knob rotulo="Solto" valor={improviso.geral.humano} padrao={60} aoMudar={(v) => definirGeralImproviso("humano", v)} />
+      <Knob rotulo="Volume" valor={improviso.geral.volume} padrao={80} aoMudar={(v) => definirGeralImproviso("volume", v)} />
     </div>
   </div>
 
@@ -476,6 +427,23 @@
   .instrumento {
     gap: var(--space-3);
   }
+  .knobs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-2);
+    padding-top: var(--space-1);
+  }
+  .knobs-geral {
+    grid-template-columns: repeat(2, minmax(0, 56px));
+    justify-content: start;
+    gap: var(--space-4);
+  }
+  .linha-metro {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    align-items: center;
+    gap: var(--space-4);
+  }
   .topo-geral {
     display: flex;
     align-items: center;
@@ -502,67 +470,6 @@
     color: var(--surface-fg);
     font-family: inherit;
     font-size: var(--font-size-base);
-  }
-  .canal {
-    display: grid;
-    grid-template-columns: 84px 1fr 34px;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .canal-nome {
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-  }
-  .canal-valor {
-    font-size: var(--font-size-sm);
-    color: var(--surface-muted);
-    text-align: right;
-  }
-  /* Mesmo deslizante do metrônomo: trilha cinza sem contorno, parte percorrida na cor do app. */
-  .deslizante {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 100%;
-    height: 28px;
-    margin: 0;
-    background: transparent;
-    touch-action: pan-y;
-  }
-  .deslizante:focus {
-    outline: none;
-  }
-  .deslizante::-webkit-slider-runnable-track {
-    height: 6px;
-    border: none;
-    border-radius: 3px;
-    background: linear-gradient(to right, var(--color-primary) var(--p), var(--surface-bg) var(--p));
-  }
-  .deslizante::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 22px;
-    height: 22px;
-    margin-top: -8px;
-    border: none;
-    border-radius: 50%;
-    background: var(--color-primary);
-  }
-  .deslizante::-moz-range-track {
-    height: 6px;
-    border: none;
-    border-radius: 3px;
-    background: var(--surface-bg);
-  }
-  .deslizante::-moz-range-progress {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--color-primary);
-  }
-  .deslizante::-moz-range-thumb {
-    width: 22px;
-    height: 22px;
-    border: none;
-    border-radius: 50%;
-    background: var(--color-primary);
   }
   .variar {
     display: flex;

@@ -34,23 +34,24 @@ interface Preferencias {
 export interface MixCanal {
   reverb: number;
   sustain: number;
-}
-const MIX_PADRAO: Record<CanalBanda, MixCanal> = {
-  comp: { reverb: 20, sustain: 65 },
-  baixo: { reverb: 5, sustain: 30 },
-  bateria: { reverb: 15, sustain: 15 },
-};
-
-/** Ajustes que atuam sobre a mistura toda. Reverb e volume 0–100; graves e agudos em dB (−12 a +12). */
-export interface Geral {
-  volume: number;
+  /** Equalização do instrumento em dB, de −12 a +12. */
   graves: number;
   medios: number;
   agudos: number;
+}
+const MIX_PADRAO: Record<CanalBanda, MixCanal> = {
+  comp: { reverb: 20, sustain: 65, graves: 0, medios: 0, agudos: 0 },
+  baixo: { reverb: 5, sustain: 30, graves: 0, medios: 0, agudos: 0 },
+  bateria: { reverb: 15, sustain: 15, graves: 0, medios: 0, agudos: 0 },
+};
+
+/** Ajustes que atuam sobre a mistura toda: volume 0–100 e quanto a banda toca "solta". */
+export interface Geral {
+  volume: number;
   /** Quanto a banda "toca solta": 0 = tudo certinho na grade, 100 = bem solta. */
   humano: number;
 }
-const GERAL_PADRAO: Geral = { volume: 80, graves: 0, medios: 0, agudos: 0, humano: 60 };
+const GERAL_PADRAO: Geral = { volume: 80, humano: 60 };
 
 export interface Volumes {
   comp: number;
@@ -100,6 +101,7 @@ function lerMix(p: Partial<Preferencias>): Record<CanalBanda, MixCanal> {
   for (const k of ["comp", "baixo", "bateria"] as const) {
     r[k].reverb = limitarVolume(m?.[k]?.reverb, MIX_PADRAO[k].reverb);
     r[k].sustain = limitarVolume(m?.[k]?.sustain, k === "comp" && antigo !== undefined ? limitarVolume(antigo, 65) : MIX_PADRAO[k].sustain);
+    for (const e of ["graves", "medios", "agudos"] as const) r[k][e] = Math.min(12, Math.max(-12, Math.round(Number(m?.[k]?.[e]) || 0)));
   }
   return r;
 }
@@ -137,10 +139,7 @@ function lerPreferencias(): Preferencias {
       variacoesBaixo: lerVariacoes(p.variacoesBaixo, VARIACOES_BAIXO),
       geral: {
         volume: limitarVolume(p.geral?.volume, GERAL_PADRAO.volume),
-        graves: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.graves) || 0))),
         humano: limitarVolume(p.geral?.humano, GERAL_PADRAO.humano),
-        medios: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.medios) || 0))),
-        agudos: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.agudos) || 0))),
       },
       variacoes: Object.fromEntries(
         (Object.keys(VARIACOES_PADRAO) as IdEstilo[]).map((id) => {
@@ -198,7 +197,7 @@ export function definirBpmImproviso(b: number) {
 }
 /** Reverb ou sustain de um instrumento; vale na hora. */
 export function definirMixImproviso(canal: CanalBanda, chave: keyof MixCanal, v: number) {
-  improviso.mix[canal][chave] = limitarVolume(v, MIX_PADRAO[canal][chave]);
+  improviso.mix[canal][chave] = chave === "graves" || chave === "medios" || chave === "agudos" ? Math.min(12, Math.max(-12, Math.round(v))) : limitarVolume(v, MIX_PADRAO[canal][chave]);
   aplicarMixCanais();
   salvarImproviso();
 }
@@ -215,10 +214,10 @@ export function definirVolumeImproviso(canal: keyof Volumes, v: number) {
   if (canais) canais[canal].gain.value = improviso.volumes[canal] / 80;
   salvarImproviso();
 }
-/** Ajusta a mistura geral (volume, graves, médios, agudos, solto); vale na hora, mesmo tocando. */
+/** Ajusta a mistura geral (volume e solto); vale na hora, mesmo tocando. */
 export function definirGeralImproviso(chave: keyof Geral, v: number) {
   const n = Math.round(v);
-  improviso.geral[chave] = chave === "graves" || chave === "medios" || chave === "agudos" ? Math.min(12, Math.max(-12, n)) : limitarVolume(n, GERAL_PADRAO[chave]);
+  improviso.geral[chave] = limitarVolume(n, GERAL_PADRAO[chave]);
   aplicarGeral();
   salvarImproviso();
 }
@@ -290,11 +289,14 @@ interface Canais {
 }
 let canais: Canais | null = null;
 interface NosCanal {
+  graves: BiquadFilterNode;
+  medios: BiquadFilterNode;
+  agudos: BiquadFilterNode;
   seco: GainNode;
   envio: GainNode;
   pedalEnvio: GainNode;
 }
-let nosGerais: { saida: GainNode; graves: BiquadFilterNode; medios: BiquadFilterNode; agudos: BiquadFilterNode } | null = null;
+let nosGerais: { saida: GainNode } | null = null;
 const nosCanais: Partial<Record<CanalBanda, NosCanal>> = {};
 
 /** Reverb (mistura seco/molhado em potência igual) e cauda de pedal de cada instrumento. */
@@ -302,6 +304,9 @@ function aplicarMixCanais() {
   for (const k of ["comp", "baixo", "bateria"] as const) {
     const n = nosCanais[k];
     if (!n) continue;
+    n.graves.gain.value = improviso.mix[k].graves;
+    n.medios.gain.value = improviso.mix[k].medios;
+    n.agudos.gain.value = improviso.mix[k].agudos;
     const m = (improviso.mix[k].reverb / 100) * (Math.PI / 2);
     n.seco.gain.value = Math.cos(m);
     n.envio.gain.value = Math.sin(m) * 1.6;
@@ -313,9 +318,6 @@ function aplicarGeral() {
   if (!nosGerais) return;
   const g = improviso.geral;
   nosGerais.saida.gain.value = 0.9 * (g.volume / 80);
-  nosGerais.graves.gain.value = g.graves;
-  nosGerais.medios.gain.value = g.medios;
-  nosGerais.agudos.gain.value = g.agudos;
 }
 
 function respostaSala(c: AudioContext, segundos: number, curva: number): AudioBuffer {
@@ -339,17 +341,7 @@ function mixer(): Canais {
   compressor.ratio.value = 3;
   compressor.attack.value = 0.01;
   compressor.release.value = 0.2;
-  const graves = c.createBiquadFilter();
-  graves.type = "lowshelf";
-  graves.frequency.value = 120;
-  const medios = c.createBiquadFilter();
-  medios.type = "peaking";
-  medios.frequency.value = 1000;
-  medios.Q.value = 0.7;
-  const agudos = c.createBiquadFilter();
-  agudos.type = "highshelf";
-  agudos.frequency.value = 6000;
-  geral.connect(graves).connect(medios).connect(agudos).connect(compressor).connect(c.destination);
+  geral.connect(compressor).connect(c.destination);
   const sala = c.createConvolver();
   sala.buffer = respostaSala(c, 2.3, 2.3);
   const salaSaida = c.createGain();
@@ -367,7 +359,7 @@ function mixer(): Canais {
   pedalFiltro.frequency.value = 3200;
   const pedalSaida = c.createGain();
   pedalFiltro.connect(pedalSala).connect(pedalSaida).connect(geral);
-  nosGerais = { saida: geral, graves, medios, agudos };
+  nosGerais = { saida: geral };
   aplicarGeral();
   // Piano, baixo e bateria passam por um compressor próprio: nivela as notas e alonga a cauda.
   const compressorCanal = (limiar: number, razao: number, ganhoFinal: number) => {
@@ -391,13 +383,25 @@ function mixer(): Canais {
       saida = k.saida;
     }
     if (nome) {
+      // Equalização do instrumento (graves, médios, agudos) antes da mistura seco/molhado.
+      const graves = c.createBiquadFilter();
+      graves.type = "lowshelf";
+      graves.frequency.value = 120;
+      const medios = c.createBiquadFilter();
+      medios.type = "peaking";
+      medios.frequency.value = 1000;
+      medios.Q.value = 0.7;
+      const agudos = c.createBiquadFilter();
+      agudos.type = "highshelf";
+      agudos.frequency.value = 6000;
+      saida.connect(graves).connect(medios).connect(agudos);
       const seco = c.createGain();
       const envio = c.createGain();
       const pedalEnvio = c.createGain();
-      saida.connect(seco).connect(geral);
-      saida.connect(envio).connect(entradaSala);
-      saida.connect(pedalEnvio).connect(pedalFiltro);
-      nosCanais[nome] = { seco, envio, pedalEnvio };
+      agudos.connect(seco).connect(geral);
+      agudos.connect(envio).connect(entradaSala);
+      agudos.connect(pedalEnvio).connect(pedalFiltro);
+      nosCanais[nome] = { graves, medios, agudos, seco, envio, pedalEnvio };
     } else saida.connect(geral); // o metrônomo fica sempre seco
     return g;
   };
