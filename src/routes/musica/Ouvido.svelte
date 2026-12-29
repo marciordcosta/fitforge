@@ -282,6 +282,10 @@
     background: var(--surface-bg);
     color: var(--surface-fg);
   }
+  /* Sozinho na coluna do painel, não pode esticar: mantém os 56px do metrônomo. */
+  .painel > .principal {
+    flex: none;
+  }
   .principal:disabled,
   .secundario:disabled {
     opacity: 0.4;

@@ -299,7 +299,7 @@
   .principal,
   .secundario {
     flex: 1;
-    height: 52px;
+    height: 56px;
     border-radius: var(--radius-md);
     font-family: inherit;
     font-size: var(--font-size-base);
