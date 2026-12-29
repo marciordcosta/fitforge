@@ -251,7 +251,7 @@ let nosGerais: { saida: GainNode; sala: GainNode; graves: BiquadFilterNode; agud
 function aplicarGeral() {
   if (!nosGerais) return;
   const g = improviso.geral;
-  nosGerais.sala.gain.value = g.reverb / 50;
+  nosGerais.sala.gain.value = g.reverb / 30;
   nosGerais.saida.gain.value = 0.9 * (g.volume / 80);
   nosGerais.graves.gain.value = g.graves;
   nosGerais.agudos.gain.value = g.agudos;
@@ -286,7 +286,7 @@ function mixer(): Canais {
   agudos.frequency.value = 6000;
   geral.connect(graves).connect(agudos).connect(compressor).connect(c.destination);
   const sala = c.createConvolver();
-  sala.buffer = respostaSala(c, 1.5, 2.6);
+  sala.buffer = respostaSala(c, 2.3, 2.3);
   const salaSaida = c.createGain();
   sala.connect(salaSaida).connect(geral);
   nosGerais = { saida: geral, sala: salaSaida, graves, agudos };
@@ -299,7 +299,7 @@ function mixer(): Canais {
     g.connect(envio).connect(sala);
     return g;
   };
-  canais = { comp: canal(0.26), baixo: canal(0.04), bateria: canal(0.12), metronomo: canal(0) };
+  canais = { comp: canal(0.4), baixo: canal(0.06), bateria: canal(0.22), metronomo: canal(0) };
   for (const k of ["comp", "baixo", "bateria", "metronomo"] as const) canais[k].gain.value = improviso.volumes[k] / 80;
   return canais;
 }
