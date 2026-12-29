@@ -444,15 +444,9 @@
                 >
               {/each}
             </div>
-            <div class="canal">
-              <span class="canal-nome">Volume</span>
-              <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.pecasMix[peca.id].nivel} style={`--p:${improviso.pecasMix[peca.id].nivel}%`} oninput={(e) => definirPecaMixImproviso(peca.id, "nivel", Number(e.currentTarget.value))} aria-label={`Volume: ${peca.nome}`} />
-              <span class="canal-valor">{improviso.pecasMix[peca.id].nivel}</span>
-            </div>
-            <div class="canal">
-              <span class="canal-nome">Afinação</span>
-              <input class="deslizante" type="range" min="-700" max="700" step="10" value={improviso.pecasMix[peca.id].afinacao} style={`--p:${(improviso.pecasMix[peca.id].afinacao + 700) / 14}%`} oninput={(e) => definirPecaMixImproviso(peca.id, "afinacao", Number(e.currentTarget.value))} ondblclick={() => definirPecaMixImproviso(peca.id, "afinacao", 0)} aria-label={`Afinação: ${peca.nome}`} />
-              <span class="canal-valor">{(improviso.pecasMix[peca.id].afinacao / 100).toFixed(1).replace(".", ",")}</span>
+            <div class="knobs">
+              <Knob rotulo="Volume" valor={improviso.pecasMix[peca.id].nivel} min={0} max={100} padrao={100} aoMudar={(v) => definirPecaMixImproviso(peca.id, "nivel", v)} />
+              <Knob rotulo="Afinação" valor={improviso.pecasMix[peca.id].afinacao / 10} min={-70} max={70} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + (v / 10).toFixed(1).replace(".", ",")} aoMudar={(v) => definirPecaMixImproviso(peca.id, "afinacao", v * 10)} />
             </div>
             <div class="pinceis" aria-label={`Legenda: ${peca.nome}`}>
               {#each PINCEIS[peca.id] as pc, k (k)}
