@@ -403,7 +403,7 @@ function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda, afina?: P
     case "contrabaixo":
       return new Smolken(c, { instrument: "Pizzicato", storage: armazenamento, destination: destino, volume: 115 }) as unknown as Instrumento;
     case "gm":
-      return new InstrumentoSf2(c, destino, { banco: f.banco, programa: f.programa, notas, volume: faixa === "bateria" ? 120 : faixa === "baixo" ? 125 : 105, afinacao: afinacaoPorNota(afina), releaseMin: faixa === "comp" ? () => 0.35 + (improviso.sustainComp / 100) * 2.2 : faixa === "baixo" ? 0.12 : undefined }) as unknown as Instrumento;
+      return new InstrumentoSf2(c, destino, { banco: f.banco, programa: f.programa, notas, volume: faixa === "bateria" ? 120 : faixa === "baixo" ? 125 : 105, afinacao: afinacaoPorNota(afina), releaseMin: faixa === "comp" ? () => 0.35 + (improviso.sustainComp / 100) * 2.2 : faixa === "baixo" ? 0.22 : undefined }) as unknown as Instrumento;
     case "lm2":
       return new DrumMachine(c, { instrument: "LM-2", storage: armazenamento, destination: destino, volume: 105 }) as unknown as Instrumento;
     case "sf":

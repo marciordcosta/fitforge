@@ -348,7 +348,7 @@ function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | 
   nota = Math.min(FAIXA_BAIXO[1], Math.max(FAIXA_BAIXO[0], nota));
   c.mem.baixo = nota;
   // Uma nota por compasso fica segurada até o acorde acabar; com mais notas, cada uma dura quase o seu espaço.
-  const duracao = d === 1 ? Math.max(2, c.fimAcorde - p - 1) : passoNota * (curto ? 0.6 : 0.95);
+  const duracao = d === 1 ? Math.max(2, c.fimAcorde - p - 1) : passoNota * (curto ? 0.85 : 1);
   return { nota, dur: Math.max(0.5, Math.min(duracao, c.fimAcorde - p + (ultima ? 2 : 0))), vel: Math.min(1, vel * intens) };
 }
 
@@ -411,7 +411,7 @@ function baixoNoBumbo(c: ContextoPasso, intens: number): NotaBaixo | null {
   const curto = c.estiloBaixo === "funk" || c.estiloBaixo === "poprock";
   const lugar = Math.min(seguinte, c.fimAcorde) - p;
   const vel = aqui ? 0.6 + Math.min(1, aqui.vel) * 0.32 : 0.8;
-  return { nota, dur: Math.max(1, lugar * (curto ? 0.62 : 0.95)), vel: Math.min(1, vel * intens) };
+  return { nota, dur: Math.max(1, lugar * (curto ? 0.8 : 1)), vel: Math.min(1, vel * intens) };
 }
 
 function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
