@@ -143,10 +143,10 @@
         <button class="chip" onclick={() => definirBpmImproviso(improviso.bpm + 5)}>+5</button>
       </div>
     </div>
-    <div class="linha-metro">
-      <Knob rotulo="Metrônomo" valor={improviso.volumes.metronomo} padrao={0} aoMudar={(v) => definirVolumeImproviso("metronomo", v)} />
-      <Knob rotulo="Solto" valor={improviso.geral.humano} padrao={60} aoMudar={(v) => definirGeralImproviso("humano", v)} />
-      <Knob rotulo="Volume" valor={improviso.geral.volume} padrao={80} aoMudar={(v) => definirGeralImproviso("volume", v)} />
+    <div class="canal">
+      <span class="canal-nome">Metrônomo</span>
+      <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.volumes.metronomo} style={`--p:${improviso.volumes.metronomo}%`} oninput={(e) => definirVolumeImproviso("metronomo", Number(e.currentTarget.value))} aria-label="Volume: metrônomo" />
+      <span class="canal-valor">{improviso.volumes.metronomo}</span>
     </div>
   </div>
 
@@ -162,6 +162,16 @@
         <option value={e.id}>{e.nome}</option>
       {/each}
     </select>
+      <div class="canal">
+        <span class="canal-nome">Solto</span>
+        <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.humano} style={`--p:${improviso.geral.humano}%`} oninput={(e) => definirGeralImproviso("humano", Number(e.currentTarget.value))} aria-label="Solto: quão solta toca a banda" />
+        <span class="canal-valor">{improviso.geral.humano}</span>
+      </div>
+    <div class="canal">
+      <span class="canal-nome">Volume geral</span>
+      <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.volume} style={`--p:${improviso.geral.volume}%`} oninput={(e) => definirGeralImproviso("volume", Number(e.currentTarget.value))} aria-label="Volume geral" />
+      <span class="canal-valor">{improviso.geral.volume}</span>
+    </div>
   </div>
 
   {#each INSTRUMENTOS as inst (inst.chave)}
@@ -437,10 +447,66 @@
     gap: var(--space-2);
     padding-top: var(--space-1);
   }
-  .linha-metro {
-    display: flex;
-    justify-content: center;
-    gap: var(--space-6, 32px);
+  .canal {
+    display: grid;
+    grid-template-columns: 84px 1fr 34px;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .canal-nome {
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+  }
+  .canal-valor {
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
+    text-align: right;
+  }
+  /* Mesmo deslizante do metrônomo: trilha cinza sem contorno, parte percorrida na cor do app. */
+  .deslizante {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 28px;
+    margin: 0;
+    background: transparent;
+    touch-action: pan-y;
+  }
+  .deslizante:focus {
+    outline: none;
+  }
+  .deslizante::-webkit-slider-runnable-track {
+    height: 6px;
+    border: none;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--color-primary) var(--p), var(--surface-bg) var(--p));
+  }
+  .deslizante::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-primary);
+  }
+  .deslizante::-moz-range-track {
+    height: 6px;
+    border: none;
+    border-radius: 3px;
+    background: var(--surface-bg);
+  }
+  .deslizante::-moz-range-progress {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--color-primary);
+  }
+  .deslizante::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-primary);
   }
   .linha-compasso {
     flex-wrap: wrap;
