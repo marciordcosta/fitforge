@@ -7,6 +7,8 @@ export interface Som {
   id: string;
   nome: string;
   fonte: FonteSom;
+  /** Passa por um filtro de graves com leve saturação (baixo mais cheio e pesado). */
+  pesado?: boolean;
 }
 
 const gm = (banco: number, programa: number): FonteSom => ({ tipo: "gm", banco, programa });
@@ -39,6 +41,10 @@ export const SONS: Record<CanalBanda, Som[]> = {
     { id: "baixo-palheta-gu", nome: "Baixo palheta (GeneralUser)", fonte: gm(0, 34) },
     { id: "fretless", nome: "Baixo fretless", fonte: sf("fretless_bass") },
     { id: "fretless-gu", nome: "Fretless (GeneralUser)", fonte: gm(0, 35) },
+    { id: "baixo-pesado-palheta", nome: "Baixo pesado (palheta, saturado)", fonte: gm(0, 34), pesado: true },
+    { id: "baixo-pesado-dedo", nome: "Baixo pesado (dedos, saturado)", fonte: gm(0, 33), pesado: true },
+    { id: "baixo-synth", nome: "Baixo synth", fonte: gm(0, 38), pesado: true },
+    { id: "baixo-synth2", nome: "Baixo synth 2", fonte: gm(0, 39), pesado: true },
     { id: "slap", nome: "Baixo slap", fonte: sf("slap_bass_1") },
     { id: "slap-gu", nome: "Slap (GeneralUser)", fonte: gm(0, 36) },
   ],

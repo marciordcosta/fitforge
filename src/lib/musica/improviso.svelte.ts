@@ -266,18 +266,48 @@ function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda): Instrume
   }
 }
 
-function fonte(f: FonteSom, faixa: CanalBanda): Instrumento {
-  const chave = `${faixa}:${JSON.stringify(f)}`;
+let entradaPeso: GainNode | null = null;
+/** Cadeia do baixo "pesado": realce de graves + saturação suave, depois o canal normal do baixo. */
+function cadeiaPeso(): GainNode {
+  if (entradaPeso) return entradaPeso;
+  const c = contexto();
+  const entrada = c.createGain();
+  const grave = c.createBiquadFilter();
+  grave.type = "lowshelf";
+  grave.frequency.value = 120;
+  grave.gain.value = 7;
+  const forma = c.createWaveShaper();
+  const curva = new Float32Array(1024);
+  for (let i = 0; i < curva.length; i++) {
+    const x = (i / (curva.length - 1)) * 2 - 1;
+    curva[i] = Math.tanh(x * 2.2) / Math.tanh(2.2);
+  }
+  forma.curve = curva;
+  const corte = c.createBiquadFilter();
+  corte.type = "lowpass";
+  corte.frequency.value = 3500;
+  const saida = c.createGain();
+  saida.gain.value = 0.85;
+  entrada.connect(grave).connect(forma).connect(corte).connect(saida).connect(mixer().baixo);
+  entradaPeso = entrada;
+  return entrada;
+}
+
+function fonte(f: FonteSom, faixa: CanalBanda, pesado = false): Instrumento {
+  const chave = `${faixa}:${pesado ? "p:" : ""}${JSON.stringify(f)}`;
   let i = instrumentos.get(chave);
   if (!i) {
-    i = criarFonte(f, mixer()[faixa], faixa);
+    i = criarFonte(f, pesado ? cadeiaPeso() : mixer()[faixa], faixa);
     instrumentos.set(chave, i);
   }
   return i;
 }
 
 function trio() {
-  const f = (canal: CanalBanda) => fonte(somPorId(canal, improviso.sons[canal]).fonte, canal);
+  const f = (canal: CanalBanda) => {
+    const som = somPorId(canal, improviso.sons[canal]);
+    return fonte(som.fonte, canal, som.pesado);
+  };
   return { comp: f("comp"), baixo: f("baixo"), bateria: f("bateria") };
 }
 
