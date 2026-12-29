@@ -13,6 +13,8 @@
     carregarModeloImproviso,
     definirPassoGrade,
     copiarPadraoParaVariacao,
+    limparVariacaoGrade,
+    limparTudoGrade,
     definirAbaBateriaImproviso,
     alternarBateriaAutoImproviso,
     definirVolumeImproviso,
@@ -31,7 +33,7 @@
   import { onMount } from "svelte";
   import { listMusicaBasesImproviso, salvarMusicaBaseImproviso, excluirMusicaBaseImproviso, type MusicaBaseImproviso } from "../../lib/musica/musicaApi";
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
-  import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, VARIACOES_POR_PECA, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
+  import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import Knob from "./Knob.svelte";
 
@@ -40,7 +42,7 @@
     { chave: "baixo", nome: "Baixo" },
     { chave: "comp", nome: "Piano" },
   ] as const;
-  // Grade da bateria: a aba escolhida (0 = padrão, 1 a 3 = variações) vale para as três peças.
+  // Grade da bateria: a aba escolhida (0 = padrão, 1 a 5 = variações, 6 = final) vale para as três peças.
   const metricaAtual = $derived(METRICAS.find((m) => m.id === improviso.metrica)!);
   const colunas = $derived(metricaAtual.passos / 2);
   const passosPorTempo = $derived(improviso.metrica === "6/8" ? 6 : 4);
@@ -86,6 +88,39 @@
     const lista = PINCEIS[peca];
     const proximo = c === null ? 0 : indiceDoSom(peca, c) + 1;
     definirPassoGrade(peca, aba, i, proximo >= 1 && proximo < lista.length ? { ...lista[proximo].passo } : proximo === 0 ? { ...lista[0].passo } : null);
+  }
+  // Menu de preenchimento: botão direito (ou toque longo) numa casa da grade.
+  let menu = $state<{ peca: Peca; aba: number; i: number } | null>(null);
+  let confirmaTudo = $state(false);
+  let tempoLongo: ReturnType<typeof setTimeout> | undefined;
+  let longoAberto = false;
+  function abrirMenu(peca: Peca, aba: number, i: number) {
+    confirmaTudo = false;
+    menu = { peca, aba, i };
+  }
+  function iniciarToque(e: PointerEvent, peca: Peca, aba: number, i: number) {
+    if (e.pointerType === "mouse") return;
+    longoAberto = false;
+    clearTimeout(tempoLongo);
+    tempoLongo = setTimeout(() => {
+      longoAberto = true;
+      abrirMenu(peca, aba, i);
+    }, 450);
+  }
+  function cancelarToque() {
+    clearTimeout(tempoLongo);
+  }
+  function aoClicarCelula(peca: Peca, aba: number, i: number, c: PassoGrade | null) {
+    if (longoAberto) {
+      longoAberto = false;
+      return;
+    }
+    tocarCelula(peca, aba, i, c);
+  }
+  function escolherNoMenu(passo: PassoGrade | null) {
+    if (!menu) return;
+    definirPassoGrade(menu.peca, menu.aba, menu.i, passo ? { ...passo } : null);
+    menu = null;
   }
   const SIMBOLOS: Record<string, string> = { kick: "B", snare: "S", clave: "a", stick: "k", woodblock: "w", tom: "T2", "tom-agudo": "T1", "tom-chao": "T3", "hihat-closed": "x", "hihat-open": "o", ride: "R", crash: "C" };
   function simbolo(c: PassoGrade | null): string {
@@ -185,6 +220,41 @@
     alvo.value = String(improviso.bpm);
   }
 </script>
+
+{#if menu}
+  <div class="fundo-menu" role="presentation" onclick={() => (menu = null)}></div>
+  <div class="menu-grade" role="dialog" aria-label="Preencher casa">
+    <div class="menu-titulo">{PECAS.find((p) => p.id === menu!.peca)?.nome} · passo {menu.i + 1} · {NOMES_ABAS[menu.aba]}</div>
+    <div class="menu-opcoes">
+      {#each PINCEIS[menu.peca] as pc, k (k)}
+        <button class="menu-opcao" class:tom={pc.passo.som.startsWith("tom")} onclick={() => escolherNoMenu(pc.passo)}><b>{pc.simbolo}</b> {pc.nome}</button>
+      {/each}
+      <button class="menu-opcao" onclick={() => escolherNoMenu(null)}><b>∅</b> vazio</button>
+    </div>
+    <div class="limpezas">
+      <button
+        class="link perigo"
+        onclick={() => {
+          limparVariacaoGrade(menu!.aba);
+          menu = null;
+        }}>Limpar {NOMES_ABAS[menu.aba].toLowerCase()}</button
+      >
+      <button
+        class="link perigo"
+        onclick={() => {
+          if (confirmaTudo) {
+            limparTudoGrade();
+            confirmaTudo = false;
+            menu = null;
+          } else {
+            confirmaTudo = true;
+          }
+        }}>{confirmaTudo ? "Limpar tudo mesmo?" : "Limpar tudo"}</button
+      >
+    </div>
+    <button class="link" onclick={() => (menu = null)}>Fechar</button>
+  </div>
+{/if}
 
 <div class="container has-bottom-nav">
   <div class="header">
@@ -343,7 +413,15 @@
                   class:fraca={celula !== null && celula.vel < 0.3}
                   class:atual={improviso.tocando && improviso.passoAtual === i && improviso.variacaoTocando === aba}
                   aria-label={`${peca.nome}, passo ${i + 1}`}
-                  onclick={() => tocarCelula(peca.id, aba, i, celula)}>{simbolo(celula)}</button
+                  onpointerdown={(e) => iniciarToque(e, peca.id, aba, i)}
+                  onpointerup={cancelarToque}
+                  onpointerleave={cancelarToque}
+                  onpointercancel={cancelarToque}
+                  oncontextmenu={(e) => {
+                    e.preventDefault();
+                    abrirMenu(peca.id, aba, i);
+                  }}
+                  onclick={() => aoClicarCelula(peca.id, aba, i, celula)}>{simbolo(celula)}</button
                 >
               {/each}
             </div>
@@ -357,6 +435,21 @@
         {#if improviso.abaBateria > 0}
           <button class="link" onclick={() => copiarPadraoParaVariacao(improviso.abaBateria)}>Copiar o padrão para esta variação</button>
         {/if}
+        <div class="limpezas">
+          <button class="link perigo" onclick={() => limparVariacaoGrade(improviso.abaBateria)}>Limpar {NOMES_ABAS[improviso.abaBateria].toLowerCase()}</button>
+          <button
+            class="link perigo"
+            onclick={() => {
+              if (confirmaTudo) {
+                limparTudoGrade();
+                confirmaTudo = false;
+              } else {
+                confirmaTudo = true;
+                setTimeout(() => (confirmaTudo = false), 4000);
+              }
+            }}>{confirmaTudo ? "Limpar tudo mesmo?" : "Limpar tudo"}</button
+          >
+        </div>
       {/if}
       <div class="knobs">
         <Knob rotulo="Volume" valor={improviso.volumes[inst.chave]} padrao={80} aoMudar={(v) => definirVolumeImproviso(inst.chave, v)} />
@@ -386,7 +479,7 @@
         </div>
       </div>
     {:else}
-      {#if !avisoBases}<p class="dica">Nenhuma base salva ainda. Salva tudo: acordes, levada, sons e mix.</p>{/if}
+      {#if !avisoBases}<p class="dica">Nenhuma base salva ainda. Salva tudo: acordes, levada, grade da bateria, sons e mix.</p>{/if}
     {/each}
   </div>
 
@@ -911,6 +1004,61 @@
   .acoes-compasso {
     display: flex;
     gap: var(--space-3);
+  }
+  .fundo-menu {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 200;
+  }
+  .menu-grade {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(92vw, 360px);
+    background: var(--color-surface, #1c1c22);
+    border-radius: 14px;
+    padding: 14px;
+    z-index: 201;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .menu-titulo {
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    text-align: center;
+  }
+  .menu-opcoes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .menu-opcao {
+    border: 1px solid var(--color-border, #333);
+    background: none;
+    color: inherit;
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    padding: 10px 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: left;
+    touch-action: manipulation;
+  }
+  .menu-opcao.tom {
+    border-color: #d9a441;
+  }
+  .limpezas {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 6px;
+  }
+  .menu-grade .limpezas {
+    margin-top: 0;
   }
   .link {
     border: none;
