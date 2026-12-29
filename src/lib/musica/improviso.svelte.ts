@@ -33,7 +33,7 @@ export interface Geral {
   graves: number;
   agudos: number;
 }
-const GERAL_PADRAO: Geral = { reverb: 50, volume: 80, graves: 0, agudos: 0 };
+const GERAL_PADRAO: Geral = { reverb: 30, volume: 80, graves: 0, agudos: 0 };
 
 export interface Volumes {
   comp: number;
@@ -246,12 +246,15 @@ interface Canais {
   metronomo: GainNode;
 }
 let canais: Canais | null = null;
-let nosGerais: { saida: GainNode; sala: GainNode; graves: BiquadFilterNode; agudos: BiquadFilterNode } | null = null;
+let nosGerais: { saida: GainNode; seco: GainNode; sala: GainNode; graves: BiquadFilterNode; agudos: BiquadFilterNode } | null = null;
 
 function aplicarGeral() {
   if (!nosGerais) return;
   const g = improviso.geral;
-  nosGerais.sala.gain.value = g.reverb / 30;
+  // Mix seco/molhado em potência igual: 0 = só o som direto, 100 = só o reverb.
+  const m = (g.reverb / 100) * (Math.PI / 2);
+  nosGerais.seco.gain.value = Math.cos(m);
+  nosGerais.sala.gain.value = Math.sin(m) * 1.6;
   nosGerais.saida.gain.value = 0.9 * (g.volume / 80);
   nosGerais.graves.gain.value = g.graves;
   nosGerais.agudos.gain.value = g.agudos;
@@ -289,17 +292,24 @@ function mixer(): Canais {
   sala.buffer = respostaSala(c, 2.3, 2.3);
   const salaSaida = c.createGain();
   sala.connect(salaSaida).connect(geral);
-  nosGerais = { saida: geral, sala: salaSaida, graves, agudos };
+  // Só os médios e agudos vão para a sala (o grave não embola), e o som direto passa por um nível de mistura.
+  const entradaSala = c.createBiquadFilter();
+  entradaSala.type = "highpass";
+  entradaSala.frequency.value = 180;
+  entradaSala.connect(sala);
+  const seco = c.createGain();
+  seco.connect(geral);
+  nosGerais = { saida: geral, seco, sala: salaSaida, graves, agudos };
   aplicarGeral();
-  const canal = (envioSala: number) => {
+  const canal = (comReverb: boolean) => {
     const g = c.createGain();
-    g.connect(geral);
-    const envio = c.createGain();
-    envio.gain.value = envioSala;
-    g.connect(envio).connect(sala);
+    if (comReverb) {
+      g.connect(seco);
+      g.connect(entradaSala);
+    } else g.connect(geral); // o metrônomo fica sempre seco
     return g;
   };
-  canais = { comp: canal(0.4), baixo: canal(0.06), bateria: canal(0.22), metronomo: canal(0) };
+  canais = { comp: canal(true), baixo: canal(true), bateria: canal(true), metronomo: canal(false) };
   for (const k of ["comp", "baixo", "bateria", "metronomo"] as const) canais[k].gain.value = improviso.volumes[k] / 80;
   return canais;
 }
