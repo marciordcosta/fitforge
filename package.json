@@ -33,6 +33,7 @@
     "idb": "^8.0.3",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
+    "smplr": "^1.3.0",
     "soundtouchjs": "^0.3.0"
   }
 }

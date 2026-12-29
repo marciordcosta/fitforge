@@ -1,6 +1,7 @@
 <script lang="ts">
   import { router, navigate } from "../../lib/router.svelte";
   import { metronomo } from "../../lib/musica/metronomo.svelte";
+  import { improviso } from "../../lib/musica/improviso.svelte";
 
   // Fora de /musica (a aba fica montada escondida) não há sub-rota: evita ler segmentos de outras abas.
   const segmentos = $derived(
@@ -11,7 +12,7 @@
     { chave: "metronomo", titulo: "Metrônomo", texto: "Treino livre: BPM, compasso e clique", pronto: true },
     { chave: "rotinas", titulo: "Rotinas", texto: "Exercícios em sequência, com BPM e duração", pronto: true },
     { chave: "ouvido", titulo: "Ouvido", texto: "Ache o tom de uma música sorteada", pronto: true },
-    { chave: "improviso", titulo: "Improviso", texto: "Base por acordes com tom e tempo sorteados", pronto: false },
+    { chave: "improviso", titulo: "Improviso", texto: "Base por acordes em graus, com estilo e tom", pronto: true },
   ];
 </script>
 
@@ -30,6 +31,12 @@
     {@render carregando()}
   {:then { default: Ouvido }}
     <Ouvido />
+  {/await}
+{:else if segmentos[0] === "improviso"}
+  {#await import("./Improviso.svelte")}
+    {@render carregando()}
+  {:then { default: Improviso }}
+    <Improviso />
   {/await}
 {:else if segmentos[0] === "rotinas"}
   {#await import("./MusicaRotinas.svelte")}
@@ -73,7 +80,7 @@
         >
           <span class="titulo">
             {c.titulo}
-            {#if c.chave === "metronomo" && metronomo.tocando}<span class="ao-vivo" title="Tocando agora"></span>{/if}
+            {#if (c.chave === "metronomo" && metronomo.tocando) || (c.chave === "improviso" && improviso.tocando)}<span class="ao-vivo" title="Tocando agora"></span>{/if}
           </span>
           <span class="texto">{c.texto}</span>
           {#if !c.pronto}<span class="breve">Em breve</span>{/if}
