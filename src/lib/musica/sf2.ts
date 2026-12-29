@@ -120,6 +120,8 @@ export interface OpcoesSf2 {
   /** Notas que serão tocadas; só as amostras dessas notas são decodificadas (poupa memória). */
   notas: number[];
   volume: number; // 0..127, como nas outras fontes
+  /** Ajuste de afinação por nota MIDI, em semitons (kits: caixa e tons mais graves). */
+  afinacao?: Record<number, number>;
 }
 
 /** Instrumento de um preset do banco, com a mesma interface dos outros (start/stop/ready). */
@@ -153,7 +155,7 @@ export class InstrumentoSf2 {
     const c = this.ctx;
     const src = c.createBufferSource();
     src.buffer = bufferDe(c, z.amostra);
-    src.playbackRate.value = Math.pow(2, ((nota - z.raiz) * (z.escala / 100)) / 12 + z.afinacao / 1200);
+    src.playbackRate.value = Math.pow(2, ((nota - z.raiz) * (z.escala / 100)) / 12 + z.afinacao / 1200 + (this.opcoes.afinacao?.[nota] ?? 0) / 12);
     if (z.laco) {
       src.loop = true;
       src.loopStart = z.amostra.header.startLoop / z.amostra.header.sampleRate;

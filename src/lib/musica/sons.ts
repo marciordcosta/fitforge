@@ -1,4 +1,4 @@
-import type { FonteSom } from "./estilos";
+import type { FonteSom, SomBateria } from "./estilos";
 
 /** Catálogo de sons (bibliotecas) de cada instrumento da banda. */
 export type CanalBanda = "comp" | "baixo" | "bateria";
@@ -9,6 +9,8 @@ export interface Som {
   fonte: FonteSom;
   /** Passa por um filtro de graves com leve saturação (baixo mais cheio e pesado). */
   pesado?: boolean;
+  /** Kits: afinação (semitons) de cada peça em relação ao kit original. */
+  afina?: Partial<Record<SomBateria, number>>;
 }
 
 const gm = (banco: number, programa: number): FonteSom => ({ tipo: "gm", banco, programa });
@@ -35,6 +37,8 @@ export const SONS: Record<CanalBanda, Som[]> = {
   bateria: [
     { id: "kit-room", nome: "Kit sala", fonte: gm(128, 8) },
     { id: "kit-jazz", nome: "Kit jazz", fonte: gm(128, 32) },
+    { id: "kit-worship", nome: "Kit worship (caixa e tons graves)", fonte: gm(128, 8), afina: { kick: -2, snare: -4, clave: -3, tom: -5 } },
+    { id: "kit-groove", nome: "Kit groove (bumbo e caixa mais gordos)", fonte: gm(128, 8), afina: { kick: -2, snare: -2, tom: -2 } },
   ],
 };
 

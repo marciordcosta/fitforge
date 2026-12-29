@@ -119,7 +119,7 @@ function dispor(classes: number[], centro: number, anterior: number[] | null, mi
 function voicing(c: ContextoPasso): number[] {
   const chave = `${c.acorde.g}-${c.acorde.q}-${c.tom}-${c.estiloComp}`;
   if (c.mem.chaveVoz === chave && c.mem.voz) return c.mem.voz;
-  const centro = c.estiloComp === "poprock" || c.estiloComp === "samba" ? 58 : c.estiloComp === "funk" ? 62 : 63;
+  const centro = c.estiloComp === "poprock" || c.estiloComp === "samba" ? 58 : c.estiloComp === "worship" ? 60 : c.estiloComp === "funk" || c.estiloComp === "groove" ? 62 : 63;
   const v = dispor(classesDoVoicing(c.acorde, c.tom, c.estiloComp), centro, c.mem.voz, 46, 78);
   c.mem.voz = v;
   c.mem.chaveVoz = chave;
@@ -166,6 +166,16 @@ const PADROES: Record<IdEstilo, { peso: number; hits: HitComp[] }[]> = {
   samba: [
     { peso: 5, hits: [0, 3, 6, 8, 11, 14].map((p) => ({ passo: p, dur: 2, vel: p === 3 || p === 11 ? 0.7 : 0.58, dir: (p % 2 ? "u" : "d") as "d" | "u" })) },
     { peso: 3, hits: [0, 3, 6, 10, 12, 14].map((p) => ({ passo: p, dur: 2, vel: p === 6 || p === 14 ? 0.7 : 0.56, dir: (p % 2 ? "u" : "d") as "d" | "u" })) },
+  ],
+  worship: [
+    { peso: 5, hits: [{ passo: 0, dur: 16, vel: 0.6 }] },
+    { peso: 3, hits: [{ passo: 0, dur: 10, vel: 0.6 }, { passo: 10, dur: 6, vel: 0.5, voz: "topo" }] },
+    { peso: 2, hits: [{ passo: 0, dur: 8, vel: 0.6 }, { passo: 8, dur: 8, vel: 0.54 }] },
+  ],
+  groove: [
+    { peso: 4, hits: [{ passo: 3, dur: 2, vel: 0.62 }, { passo: 6, dur: 1, vel: 0.7 }, { passo: 10, dur: 2, vel: 0.66 }, { passo: 14, dur: 1, vel: 0.6 }] },
+    { peso: 3, hits: [{ passo: 0, dur: 3, vel: 0.66 }, { passo: 7, dur: 2, vel: 0.62 }, { passo: 10, dur: 2, vel: 0.66 }, { passo: 15, dur: 1, vel: 0.5 }] },
+    { peso: 2, hits: [{ passo: 2, dur: 1, vel: 0.6 }, { passo: 6, dur: 1, vel: 0.68 }, { passo: 11, dur: 2, vel: 0.64 }, { passo: 14, dur: 1, vel: 0.6 }] },
   ],
   swing: [
     { peso: 4, hits: [{ passo: 0, dur: 5, vel: 0.6 }, { passo: 6, dur: 3, vel: 0.5 }, { passo: 10, dur: 3, vel: 0.46 }] },
@@ -291,6 +301,34 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
       dur = 2;
       vel = 0.85;
     }
+  } else if (c.estiloBaixo === "worship") {
+    // Raiz sustentada; só uma oitava ou quinta no meio do compasso e uma aproximação suave antes da troca.
+    if (c.eInicio || p === 0) {
+      nota = raiz;
+      dur = Math.max(4, c.fimAcorde - p - 1);
+      vel = 0.8;
+    } else if (c.passosCompasso === 16 && p === 8 && !c.eInicio && rnd() < 0.35) {
+      nota = rnd() < 0.5 && raiz + 12 <= FAIXA_BAIXO[1] ? raiz + 12 : raiz;
+      dur = 6;
+      vel = 0.6;
+    } else if (c.passosCompasso === 16 && p === 14 && muda && rnd() < 0.4) {
+      nota = aproximacao(c, ref);
+      dur = 2;
+      vel = 0.55;
+    }
+  } else if (c.estiloBaixo === "groove") {
+    const grade = rnd() < 0.5 ? [0, 3, 7, 10, 14] : [0, 3, 6, 10, 13];
+    if (c.passosCompasso === 16 && grade.includes(p)) {
+      dur = p === 0 ? 3 : p === 10 ? 2 : 1;
+      vel = p === 0 ? 0.9 : p === 10 ? 0.8 : 0.62;
+      const r = rnd();
+      nota = p === 7 || p === 6 ? notaPerto(t.quinta, raiz) : p === 13 || p === 14 ? (r < 0.5 ? notaPerto(t.terca, raiz) : raiz) : raiz;
+      if ((p === 14 || p === 13) && muda) nota = aproximacao(c, ref);
+    } else if (c.passosCompasso !== 16 && (p === 0 || c.eInicio)) {
+      nota = raiz;
+      dur = 3;
+      vel = 0.85;
+    }
   } else if (c.estiloBaixo === "samba") {
     if (c.passosCompasso === 16) {
       if (p === 0 || c.eInicio) {
@@ -340,7 +378,7 @@ function viradaDoCompasso(c: ContextoPasso): HitBateria[] {
   if (!ultimaDaFrase) return [];
   if (c.mem.viradaBarra !== c.barra + c.volta * c.totalBarras) {
     c.mem.viradaBarra = c.barra + c.volta * c.totalBarras;
-    c.mem.virada = rnd() < 0.7 ? 1 + Math.floor(rnd() * 3) : 0;
+    c.mem.virada = c.estiloBateria === "worship" ? (rnd() < 0.65 ? (rnd() < 0.5 ? 2 : 4) : 0) : rnd() < 0.7 ? 1 + Math.floor(rnd() * 3) : 0;
   }
   switch (c.mem.virada) {
     case 1:
@@ -350,6 +388,8 @@ function viradaDoCompasso(c: ContextoPasso): HitBateria[] {
         { passo: 12, som: "snare", vel: 0.7 }, { passo: 13, som: "snare", vel: 0.5 },
         { passo: 14, som: TOM_VIRADA, vel: 0.8 }, { passo: 15, som: TOM_VIRADA, vel: 0.9 },
       ];
+    case 4:
+      return [10, 12, 13, 14, 15].map((p, i): HitBateria => ({ passo: p, som: TOM_VIRADA, vel: 0.5 + i * 0.1 }));
     case 3:
       return [{ passo: 10, som: "snare", vel: 0.5 }, { passo: 12, som: "snare", vel: 0.75 }, { passo: 14, som: "snare", vel: 0.85 }, { passo: 15, som: "snare", vel: 0.95 }];
     default:
@@ -367,12 +407,14 @@ function bateriaDoPasso(c: ContextoPasso, intens: number): HitBateria[] {
   }
   // Prato de ataque na volta do ciclo.
   if (c.passo === 0 && c.barra === 0 && c.volta > 0 && c.estiloBateria !== "swing") hits = [...hits, { passo: 0, som: "crash", vel: 0.6 }];
+  // Worship: prato macio na cabeça de cada frase de 4 compassos.
+  else if (c.passo === 0 && c.barra % 4 === 0 && c.barra > 0 && c.estiloBateria === "worship" && c.metrica === "4/4") hits = [...hits, { passo: 0, som: "crash", vel: 0.45 }];
   // Swing: caixa de apoio esporádica, como o baterista de jazz que provoca.
   if (c.estiloBateria === "swing" && c.metrica === "4/4" && (c.passo === 10 || c.passo === 14) && rnd() < 0.22) {
     hits = [...hits, { passo: c.passo, som: "snare", vel: 0.3 }];
   }
   // Notas fantasma na caixa (funk e samba).
-  if ((c.estiloBateria === "funk" || c.estiloBateria === "balada") && c.metrica === "4/4" && [7, 9, 15].includes(c.passo) && rnd() < 0.25) {
+  if ((c.estiloBateria === "funk" || c.estiloBateria === "balada" || c.estiloBateria === "groove") && c.metrica === "4/4" && [7, 9, 15].includes(c.passo) && rnd() < 0.25) {
     hits = [...hits, { passo: c.passo, som: "snare", vel: 0.2 }];
   }
   return hits.map((h) => ({ ...h, vel: Math.min(1, h.vel * intens) }));

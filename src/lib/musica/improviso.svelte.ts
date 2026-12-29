@@ -2,8 +2,8 @@ import { Soundfont, DrumMachine, ElectricPiano, Smolken, SplendidGrandPiano, Cac
 import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmonia";
 import { arranjarPasso, novaMemoria } from "./arranjo";
 import { InstrumentoSf2 } from "./sf2";
-import { SOM_PADRAO, SONS, somPorId, type CanalBanda } from "./sons";
-import { VARIACOES_BATERIA, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica } from "./estilos";
+import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
+import { VARIACOES_BATERIA, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
  * O estado é um singleton: a base continua tocando ao trocar de aba. */
@@ -31,7 +31,7 @@ export interface Volumes {
 }
 /** Volume de cada instrumento, 0–100 (80 = ganho padrão). O metrônomo começa mudo. */
 const VOLUMES_PADRAO: Volumes = { comp: 80, baixo: 80, bateria: 80, metronomo: 0 };
-const VARIACOES_PADRAO: Record<IdEstilo, number> = { balada: 0, poprock: 0, funk: 0, samba: 0, swing: 0 };
+const VARIACOES_PADRAO: Record<IdEstilo, number> = { balada: 0, poprock: 0, funk: 0, samba: 0, swing: 0, worship: 0, groove: 0 };
 
 /** Garante 4 caixas por compasso (formatos antigos tinham só os acordes preenchidos, em lista). */
 function normalizarCompasso(c: Compasso): Compasso {
@@ -51,7 +51,7 @@ function limitarVolume(v: unknown, padrao: number): number {
 }
 
 function levadaValida(v: unknown): IdEstilo {
-  return ["balada", "poprock", "funk", "samba", "swing"].includes(v as string) ? (v as IdEstilo) : "balada";
+  return ["balada", "poprock", "funk", "samba", "swing", "worship", "groove"].includes(v as string) ? (v as IdEstilo) : "balada";
 }
 
 function lerPreferencias(): Preferencias {
@@ -232,9 +232,17 @@ function mixer(): Canais {
   return canais;
 }
 
+/** Afinação por nota MIDI a partir do ajuste por peça de bateria do som escolhido. */
+function afinacaoPorNota(afina?: Partial<Record<SomBateria, number>>): Record<number, number> | undefined {
+  if (!afina) return undefined;
+  const r: Record<number, number> = {};
+  for (const [peca, st] of Object.entries(afina)) r[NOTA_GM[peca as SomBateria]] = st as number;
+  return r;
+}
+
 const intervalo = (de: number, ate: number) => Array.from({ length: ate - de + 1 }, (_, i) => de + i);
 
-function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda): Instrumento {
+function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda, afina?: Partial<Record<SomBateria, number>>): Instrumento {
   armazenamento ??= new CacheSmplr("fitforge-smplr");
   const c = contexto();
   const notas = faixa === "comp" ? intervalo(46, 78) : faixa === "baixo" ? intervalo(26, 50) : Object.values(NOTA_GM);
@@ -251,7 +259,7 @@ function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda): Instrume
     case "contrabaixo":
       return new Smolken(c, { instrument: "Pizzicato", storage: armazenamento, destination: destino, volume: 115 }) as unknown as Instrumento;
     case "gm":
-      return new InstrumentoSf2(c, destino, { banco: f.banco, programa: f.programa, notas, volume: faixa === "bateria" ? 120 : faixa === "baixo" ? 125 : 105 }) as unknown as Instrumento;
+      return new InstrumentoSf2(c, destino, { banco: f.banco, programa: f.programa, notas, volume: faixa === "bateria" ? 120 : faixa === "baixo" ? 125 : 105, afinacao: afinacaoPorNota(afina) }) as unknown as Instrumento;
     case "lm2":
       return new DrumMachine(c, { instrument: "LM-2", storage: armazenamento, destination: destino, volume: 105 }) as unknown as Instrumento;
     case "sf":
@@ -293,11 +301,11 @@ function cadeiaPeso(): GainNode {
   return entrada;
 }
 
-function fonte(f: FonteSom, faixa: CanalBanda, pesado = false): Instrumento {
-  const chave = `${faixa}:${pesado ? "p:" : ""}${JSON.stringify(f)}`;
+function fonte(som: Som, faixa: CanalBanda): Instrumento {
+  const chave = `${faixa}:${som.id}`;
   let i = instrumentos.get(chave);
   if (!i) {
-    i = criarFonte(f, pesado ? cadeiaPeso() : mixer()[faixa], faixa);
+    i = criarFonte(som.fonte, som.pesado ? cadeiaPeso() : mixer()[faixa], faixa, som.afina);
     instrumentos.set(chave, i);
   }
   return i;
@@ -306,7 +314,7 @@ function fonte(f: FonteSom, faixa: CanalBanda, pesado = false): Instrumento {
 function trio() {
   const f = (canal: CanalBanda) => {
     const som = somPorId(canal, improviso.sons[canal]);
-    return fonte(som.fonte, canal, som.pesado);
+    return fonte(som, canal);
   };
   return { comp: f("comp"), baixo: f("baixo"), bateria: f("bateria") };
 }
