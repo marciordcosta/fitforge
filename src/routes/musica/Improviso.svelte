@@ -271,12 +271,18 @@
 
   <div class="painel">
     <div class="tom-linha">
-      <button class="passo" onclick={() => ajustarTomImproviso(-1)} aria-label="Descer um semitom">−</button>
+      <div class="passos-grupo">
+        <button class="passo grau" onclick={() => ajustarTomImproviso(-5)} aria-label="Ir para o quinto grau da progressão (descer uma quarta)">V</button>
+        <button class="passo" onclick={() => ajustarTomImproviso(-1)} aria-label="Descer um semitom">−</button>
+      </div>
       <div class="tom-valor">
         <span class="rotulo">Tom</span>
         <span class="tom">{nomeGrau(improviso.tom)}</span>
       </div>
-      <button class="passo" onclick={() => ajustarTomImproviso(1)} aria-label="Subir um semitom">+</button>
+      <div class="passos-grupo">
+        <button class="passo" onclick={() => ajustarTomImproviso(1)} aria-label="Subir um semitom">+</button>
+        <button class="passo grau" onclick={() => ajustarTomImproviso(5)} aria-label="Ir para o quarto grau da progressão (subir uma quarta)">IV</button>
+      </div>
     </div>
     <div class="grade-tons">
       {#each NOMES_TOM as _, t (t)}
@@ -639,6 +645,15 @@
     font-family: inherit;
     font-size: 26px;
     cursor: pointer;
+  }
+  .passos-grupo {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .passo.grau {
+    width: 48px;
+    font-size: var(--font-size-sm);
+    font-weight: 800;
   }
   .grade-tons {
     display: grid;
