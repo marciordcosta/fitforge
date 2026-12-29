@@ -2,7 +2,7 @@
 
 export type IdEstilo =
   | "balada" | "baladamod" | "baladalenta" | "poprock" | "popmoderno" | "jotaquest" | "paralamas"
-  | "mj" | "dembow" | "asato" | "pretonobranco" | "gabriela" | "funk" | "swing" | "worship";
+  | "animado" | "soul" | "mj" | "dembow" | "asato" | "pretonobranco" | "gabriela" | "funk" | "swing" | "worship";
 export type Metrica = "4/4" | "3/4" | "6/8";
 
 export const METRICAS: { id: Metrica; num: number; den: number; passos: number; maxAcordes: number }[] = [
@@ -99,6 +99,8 @@ export const ESTILOS: Estilo[] = [
   { id: "popmoderno", nome: "Pop moderno", arpejo: 0.004, swing: false },
   { id: "jotaquest", nome: "Pop brasileiro dançante", arpejo: 0.004, swing: false },
   { id: "paralamas", nome: "Pop reggae", arpejo: 0, swing: false },
+  { id: "animado", nome: "Pop animado", arpejo: 0.01, swing: false },
+  { id: "soul", nome: "Soul / R&B", arpejo: 0.008, swing: false },
   { id: "mj", nome: "Pop dance", arpejo: 0.004, swing: false },
   { id: "dembow", nome: "Reggaeton", arpejo: 0, swing: false },
   { id: "asato", nome: "Groove pop", arpejo: 0.01, swing: false },
@@ -130,7 +132,47 @@ const passos = (de: number, ate: number, cada: number) => {
 const hats = (lista: number[], vel: number, acento = vel): HitBateria[] =>
   lista.map((p) => ({ passo: p, som: "hihat-closed", vel: p % 4 === 0 ? acento : vel }));
 
+/** Famílias suaves (baladas e worship) tocam mais leve em 3/4 e 6/8. */
+const SUAVES: IdEstilo[] = ["balada", "baladamod", "baladalenta", "worship", "gabriela", "asato"];
+
+/** Acordes e baixo seguindo o bumbo, para os compassos 3/4 e 6/8 (a bateria é a mão do estilo). */
+function seguindoBumbos(bateria: HitBateria[], total: number): Padrao {
+  const ks = [...new Set(bateria.filter((h) => h.som === "kick").map((h) => h.passo))].sort((x, y) => x - y);
+  return {
+    bateria,
+    comp: ks.map((p, i) => ({ passo: p, dur: (ks[i + 1] ?? total) - p, vel: i === 0 ? 0.68 : 0.54 })),
+    baixo: ks.map((p, i) => ({ passo: p, nota: "R" as NotaBaixo, dur: Math.max(2, (ks[i + 1] ?? total) - p - 1), vel: i === 0 ? 0.85 : 0.65 })),
+  };
+}
+
+/** 3/4 e 6/8 de cada família (o swing mantém o padrão genérico). */
+function padraoSimples(id: IdEstilo, metrica: Metrica): Padrao | null {
+  if (id === "swing") return null;
+  const suave = SUAVES.includes(id);
+  if (metrica === "3/4") {
+    return seguindoBumbos(
+      suave
+        ? [hit(0, "kick", 0.8), hit(6, "kick", 0.4), hit(4, "snare", 0.4), hit(8, "snare", 0.55), ...hats(passos(0, 12, 2), 0.24, 0.4)]
+        : [hit(0, "kick", 0.9), hit(6, "kick", 0.55), hit(4, "snare", 0.75), hit(8, "snare", 0.8), ...oito12(0.4, 0.55, [10])],
+      12,
+    );
+  }
+  return seguindoBumbos(
+    suave
+      ? [hit(0, "kick", 0.85), hit(8, "kick", 0.5), hit(6, "snare", 0.65), ...hats(passos(0, 12, 2), 0.24, 0.38)]
+      : [hit(0, "kick", 0.9), hit(8, "kick", 0.7), hit(6, "snare", 0.85), ...oito12(0.4, 0.6, [10])],
+    12,
+  );
+}
+
+const oito12 = (v: number, a: number, abertos: number[] = []): HitBateria[] =>
+  passos(0, 12, 2).map((p) => (abertos.includes(p) ? hit(p, "hihat-open", 0.45) : hit(p, "hihat-closed", p % 6 === 0 ? a : v)));
+
 function padraoBase(id: IdEstilo, metrica: Metrica): Padrao {
+  if (metrica !== "4/4") {
+    const s = padraoSimples(id, metrica);
+    if (s) return s;
+  }
   if (metrica === "3/4") {
     return {
       bateria: [{ passo: 0, som: "kick", vel: 0.85 }, { passo: 4, som: "snare", vel: 0.45 }, { passo: 8, som: "snare", vel: 0.45 }, ...hats(passos(0, 12, 2), 0.3, 0.45)],
@@ -225,6 +267,8 @@ export const VARIACOES_BATERIA: Record<IdEstilo, string[]> = {
   paralamas: ["Rock reggae", "One-drop", "Ska"],
   asato: ["Padrão", "Chimbal aberto", "Dois bumbos"],
   mj: ["Padrão", "Disco", "Groove"],
+  animado: ["Padrão", "Quatro no chão", "Chimbal aberto marcado"],
+  soul: ["Padrão", "Motown (pandeiro)", "Neo-soul"],
   dembow: ["Padrão", "Hat aberto", "Dois bumbos"],
   pretonobranco: ["Padrão", "Quatro no chão", "Dois bumbos"],
   gabriela: ["Padrão", "Meio tempo", "Toms marcados"],
@@ -270,6 +314,16 @@ const NOVOS: Partial<Record<IdEstilo, HitBateria[][]>> = {
     [...bumbos([0, 0.85], [8, 0.85]), hit(4, "snare", 0.8), hit(12, "snare", 0.85), ...contra.map((p) => hit(p, "hihat-closed", 0.5)), ...tempos.map((p) => hit(p, "hihat-closed", 0.28))],
     [hit(8, "kick", 0.85), hit(8, "clave", 0.75), ...oito(0.3, 0.45, [14])],
     [...tempos.map((p) => hit(p, "kick", 0.8)), hit(4, "snare", 0.8), hit(12, "snare", 0.85), ...contra.map((p) => hit(p, "hihat-open", 0.45)), ...tempos.map((p) => hit(p, "hihat-closed", 0.25))],
+  ],
+  animado: [
+    [...bumbos([0, 0.9], [6, 0.6], [8, 0.9], [10, 0.7]), hit(4, "snare", 0.95), hit(12, "snare", 0.98), ...oito(0.5, 0.7, [14])],
+    [...tempos.map((p) => hit(p, "kick", 0.9)), hit(4, "snare", 0.95), hit(12, "snare", 0.98), ...oito(0.5, 0.7)],
+    [...bumbos([0, 0.9], [8, 0.9], [10, 0.7]), hit(4, "snare", 0.95), hit(12, "snare", 0.98), ...oito(0.45, 0.65, [2, 6, 10, 14])],
+  ],
+  soul: [
+    [...bumbos([0, 0.8], [7, 0.45], [10, 0.7]), hit(4, "snare", 0.8), hit(12, "snare", 0.82), hit(9, "snare", 0.16), hit(15, "snare", 0.18), ...oito(0.26, 0.38), ...passos(1, 16, 2).map((p) => hit(p, "tambourine", 0.2))],
+    [...bumbos([0, 0.8], [6, 0.5], [8, 0.8], [10, 0.5]), hit(4, "snare", 0.85), hit(12, "snare", 0.88), ...passos(0, 16, 2).map((p) => hit(p, "tambourine", p % 4 === 0 ? 0.5 : 0.36)), ...tempos.map((p) => hit(p, "hihat-closed", 0.3))],
+    [...bumbos([0, 0.8], [3, 0.45], [7, 0.5], [10, 0.7]), hit(4, "snare", 0.75), hit(12, "snare", 0.78), hit(2, "snare", 0.14), hit(9, "snare", 0.16), hit(14, "snare", 0.16), ...dezesseis(0.16, 0.3, [14])],
   ],
   mj: [
     [...tempos.map((p) => hit(p, "kick", 0.85)), hit(4, "snare", 0.9), hit(12, "snare", 0.92), ...oito(0.33, 0.5, [14])],

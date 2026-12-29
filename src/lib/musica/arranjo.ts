@@ -150,13 +150,13 @@ const arp = (passos: number[], vozes: number[], vel: number): HitComp[] =>
   passos.map((p, i) => ({ passo: p, dur: 6, vel: p === 0 ? vel + 0.1 : vel, voz: vozes[i % vozes.length] }));
 
 /** Estilos novos: a bateria é a mão do estilo e acordes/baixo a seguem (sem padrões próprios de condução). */
-const SEGUE_BATERIA: IdEstilo[] = ["baladamod", "baladalenta", "popmoderno", "jotaquest", "paralamas", "mj", "dembow", "asato", "pretonobranco", "gabriela"];
+const SEGUE_BATERIA: IdEstilo[] = ["baladamod", "baladalenta", "popmoderno", "jotaquest", "paralamas", "mj", "dembow", "animado", "soul", "asato", "pretonobranco", "gabriela"];
 /** Entre os que seguem a bateria, os que sustentam os acordes em vez de picotar. */
 const SEGUE_LONGO: IdEstilo[] = ["baladamod", "baladalenta", "gabriela"];
 const SEGUIR: { nome: string; peso: number; hits: HitComp[] }[] = [{ nome: "Segue a bateria", peso: 1, hits: [] }];
 
 const PADROES: Record<IdEstilo, { nome: string; peso: number; hits: HitComp[] }[]> = {
-  baladamod: SEGUIR, baladalenta: SEGUIR, popmoderno: SEGUIR, jotaquest: SEGUIR, paralamas: SEGUIR, mj: SEGUIR, dembow: SEGUIR, asato: SEGUIR, pretonobranco: SEGUIR, gabriela: SEGUIR,
+  baladamod: SEGUIR, baladalenta: SEGUIR, popmoderno: SEGUIR, jotaquest: SEGUIR, paralamas: SEGUIR, mj: SEGUIR, dembow: SEGUIR, animado: SEGUIR, soul: SEGUIR, asato: SEGUIR, pretonobranco: SEGUIR, gabriela: SEGUIR,
   balada: [
     { nome: "Acordes", peso: 5, hits: [{ passo: 0, dur: 8, vel: 0.62 }, { passo: 8, dur: 6, vel: 0.5 }, { passo: 14, dur: 2, vel: 0.42 }] },
     { nome: "Arpejo", peso: 3, hits: arp([0, 2, 4, 6, 8, 10, 12, 14], [0, 2, 1, 2, 0, 2, 1, 2], 0.45) },
@@ -361,7 +361,7 @@ function compVariado(c: ContextoPasso, d: number): HitComp | undefined {
   if (p % passoNota !== 0) return undefined;
   const estilo = c.estiloComp;
   const indice = Math.round(p / passoNota);
-  const picado = ["funk", "poprock", "swing", "popmoderno", "jotaquest", "paralamas", "mj", "dembow", "asato", "pretonobranco"].includes(estilo);
+  const picado = ["funk", "poprock", "swing", "popmoderno", "jotaquest", "paralamas", "mj", "dembow", "animado", "soul", "asato", "pretonobranco"].includes(estilo);
   const compasso = (c.barra + c.volta * c.totalBarras) % 3; // alterna o desenho
   const arpejar = ["balada", "worship", "baladamod", "baladalenta", "gabriela"].includes(estilo);
   const acento = indice === 0 ? 0.72 : indice % 2 === 0 ? 0.62 : 0.54;
