@@ -221,7 +221,7 @@ function sortearPadrao(estilo: IdEstilo, anterior: number): number {
 // ---------------------------------------------------------------------------------------------
 // Baixo
 
-const FAIXA_BAIXO: [number, number] = [28, 45];
+const FAIXA_BAIXO: [number, number] = [23, 34];
 
 function notaPerto(classe: number, perto: number): number {
   let melhor = FAIXA_BAIXO[0] + mod12(classe - FAIXA_BAIXO[0]);
@@ -302,8 +302,8 @@ function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | 
   const proximoPasso = passos.find((x) => x > p) ?? c.passosCompasso;
   const passoNota = proximoPasso - p;
   const t = tonsBaixo(c.acorde, c.tom);
-  const ref = c.mem.baixo ?? 33;
-  const raiz = notaPerto(t.raiz, ref < 31 ? 33 : ref);
+  const ref = c.mem.baixo ?? 28;
+  const raiz = notaPerto(t.raiz, ref);
   const muda = !mesmoAcorde(c.acorde, c.proximo);
   const curto = c.estiloBaixo === "funk" || c.estiloBaixo === "poprock"; // notas mais picadas
   const indice = Math.max(0, posicao);
@@ -404,8 +404,8 @@ function baixoNoBumbo(c: ContextoPasso, intens: number): NotaBaixo | null {
   const aqui = kicks.find((h) => h.passo === p);
   if (!aqui && !c.eInicio) return null;
   const t = tonsBaixo(c.acorde, c.tom);
-  const ref = c.mem.baixo ?? 33;
-  const nota = Math.min(FAIXA_BAIXO[1], Math.max(FAIXA_BAIXO[0], notaPerto(t.raiz, ref < 31 ? 33 : ref)));
+  const ref = c.mem.baixo ?? 28;
+  const nota = Math.min(FAIXA_BAIXO[1], Math.max(FAIXA_BAIXO[0], notaPerto(t.raiz, ref)));
   c.mem.baixo = nota;
   const seguinte = kicks.map((h) => h.passo).filter((x) => x > p).sort((a, b) => a - b)[0] ?? c.passosCompasso;
   const curto = c.estiloBaixo === "funk" || c.estiloBaixo === "poprock";
@@ -418,8 +418,8 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
   if (c.varBaixo === 0 && c.estiloBaixo !== "swing") return baixoNoBumbo(c, intens);
   if (c.varBaixo > 0 && c.varBaixo < VARIACOES_BAIXO[c.estiloBaixo].length) return baixoVariado(c, intens, DENSIDADES[c.varBaixo - 1]);
   const t = tonsBaixo(c.acorde, c.tom);
-  const ref = c.mem.baixo ?? 33;
-  const raiz = notaPerto(t.raiz, ref < 31 ? 33 : ref);
+  const ref = c.mem.baixo ?? 28;
+  const raiz = notaPerto(t.raiz, ref);
   const p = c.passo;
   const muda = !mesmoAcorde(c.acorde, c.proximo);
   const compasso4 = c.metrica === "4/4";

@@ -685,11 +685,12 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
 
   if (saida.baixo) {
     baixo.start({
-      note: saida.baixo.nota,
+      // O baixo soa uma oitava abaixo da nota do arranjo: toca a amostra uma oitava acima e a afina 1200 centésimos para baixo.
+      note: saida.baixo.nota + 12,
       time: t + momento("baixo"),
       duration: saida.baixo.dur * duracaoPasso * (0.95 - Math.random() * 0.08 * hum()),
       velocity: forca(saida.baixo.vel, 110),
-      detune: afinar(3),
+      detune: -1200 + afinar(3),
     } as Parameters<typeof baixo.start>[0]);
   }
 }
