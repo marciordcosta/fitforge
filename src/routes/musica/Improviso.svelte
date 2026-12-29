@@ -209,6 +209,11 @@
       <button class="link" onclick={redefinirGeralImproviso}>Redefinir</button>
     </div>
     <div class="canal">
+      <span class="canal-nome">Solto</span>
+      <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.humano} style={`--p:${improviso.geral.humano}%`} oninput={(e) => definirGeralImproviso("humano", Number(e.currentTarget.value))} aria-label="Humanização: quão solta toca a banda" />
+      <span class="canal-valor">{improviso.geral.humano}</span>
+    </div>
+    <div class="canal">
       <span class="canal-nome">Reverb</span>
       <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.geral.reverb} style={`--p:${improviso.geral.reverb}%`} oninput={(e) => definirGeralImproviso("reverb", Number(e.currentTarget.value))} aria-label="Reverb geral" />
       <span class="canal-valor">{improviso.geral.reverb}</span>

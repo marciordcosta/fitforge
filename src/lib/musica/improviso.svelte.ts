@@ -33,8 +33,10 @@ export interface Geral {
   graves: number;
   medios: number;
   agudos: number;
+  /** Quanto a banda "toca solta": 0 = tudo certinho na grade, 100 = bem solta. */
+  humano: number;
 }
-const GERAL_PADRAO: Geral = { reverb: 18, volume: 80, graves: 0, medios: 0, agudos: 0 };
+const GERAL_PADRAO: Geral = { reverb: 18, volume: 80, graves: 0, medios: 0, agudos: 0, humano: 60 };
 
 export interface Volumes {
   comp: number;
@@ -111,6 +113,7 @@ function lerPreferencias(): Preferencias {
         reverb: (p as { versaoMix?: number }).versaoMix === 2 ? limitarVolume(p.geral?.reverb, GERAL_PADRAO.reverb) : GERAL_PADRAO.reverb,
         volume: limitarVolume(p.geral?.volume, GERAL_PADRAO.volume),
         graves: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.graves) || 0))),
+        humano: limitarVolume(p.geral?.humano, GERAL_PADRAO.humano),
         medios: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.medios) || 0))),
         agudos: Math.min(12, Math.max(-12, Math.round(Number(p.geral?.agudos) || 0))),
       },
@@ -436,9 +439,24 @@ function clique(tempo: number, acento: boolean) {
   osc.stop(tempo + 0.05);
 }
 
-/** Humanização: atraso e força levemente diferentes a cada nota, para não soar como máquina. */
-const atraso = (max: number) => Math.random() * max;
-const forca = (v: number, escala: number) => Math.min(127, Math.max(1, Math.round(v * escala * (0.88 + Math.random() * 0.24))));
+/** Humanização: o quanto a banda toca solta (0 a 1). Mexe em tempo de cada nota, força, duração, afinação e andamento. */
+const hum = () => improviso.geral.humano / 100;
+const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+/** Cada músico "puxa" ou "arrasta" um pouco, e isso muda devagar (passeio aleatório, em segundos). */
+const deriva = { comp: 0, baixo: 0, bateria: 0 };
+/** Posição típica em relação à bateria: baixo um pouco depois, acordes ainda mais atrás. */
+const FOLGA = { comp: 0.011, baixo: 0.006, bateria: 0 };
+function atualizarDeriva() {
+  for (const k of ["comp", "baixo", "bateria"] as const) deriva[k] = Math.max(-0.012, Math.min(0.014, deriva[k] * 0.82 + gauss() * 0.003 * hum()));
+}
+/** Momento de uma nota em relação à grade (s). */
+const momento = (canal: "comp" | "baixo" | "bateria") => gauss() * 0.0045 * hum() + deriva[canal] + FOLGA[canal] * hum();
+/** Força (1–127) com variação de nota para nota e uma energia que oscila devagar. */
+let energia = 1;
+const forca = (v: number, escala: number) =>
+  Math.min(127, Math.max(1, Math.round(v * escala * energia * (1 + (Math.random() - 0.5) * 0.5 * hum()))));
+/** Pequena variação de afinação (centésimos) para as notas repetidas não soarem idênticas. */
+const afinar = (cents: number) => gauss() * cents * hum();
 
 // ---------------------------------------------------------------------------------------------
 // Agendador: usa o relógio do AudioContext com antecedência, como no metrônomo.
@@ -527,6 +545,10 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   const proximo: Acorde = seguinte?.acorde ?? acordeSeguinte(indiceCompasso) ?? acorde;
   const ativo = vigente && vigente.barra === indiceCompasso ? vigente.slot : -1;
 
+  if (p % 4 === 0) {
+    atualizarDeriva();
+    energia = Math.max(0.88, Math.min(1.1, energia + gauss() * 0.03 * hum() + (1 - energia) * 0.2));
+  }
   const balanco = estBateria.swing && improviso.metrica === "4/4" && p % 4 === 2 ? duracaoPasso * 0.67 : 0;
   const t = tempo + balanco;
   const { comp, baixo, bateria } = trio();
@@ -569,26 +591,53 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   });
 
   for (const h of saida.bateria) {
-    bateria.start({ note: bateriaGm ? NOTA_GM[h.som] : AMOSTRA_BATERIA[h.som], time: t + atraso(0.01), velocity: forca(h.vel, 110) });
+    const chimbal = h.som === "hihat-closed" || h.som === "ride";
+    // Chimbal e ride não são todos iguais: o tempo forte aparece e a contramão é mais leve; de vez em quando uma batida some.
+    const contorno = chimbal ? (p % 4 === 0 ? 1 : p % 4 === 2 ? 0.9 : 0.76) : 1;
+    if (chimbal && p % 4 !== 0 && Math.random() < 0.035 * hum()) continue;
+    const atrasoPeca = h.som === "snare" ? 0.008 * hum() : h.som === "hihat-closed" && p % 4 === 2 ? -0.003 * hum() : 0;
+    bateria.start({
+      note: bateriaGm ? NOTA_GM[h.som] : AMOSTRA_BATERIA[h.som],
+      time: t + Math.max(-0.01, momento("bateria") + atrasoPeca),
+      velocity: forca(h.vel * (1 - (1 - contorno) * hum()), 110),
+      detune: afinar(h.som === "kick" ? 5 : 11),
+    } as Parameters<typeof bateria.start>[0]);
   }
 
   if (saida.comp) {
     const { notas, dur, vel, dir } = saida.comp;
     const ordem = dir === "u" ? [...notas].reverse() : notas;
-    const segundos = dur * duracaoPasso * 0.97;
+    const segundos = dur * duracaoPasso * (0.97 - Math.random() * 0.14 * hum());
+    const base = momento("comp");
     ordem.forEach((nota, i) => {
-      comp.start({ note: nota, time: t + atraso(0.01) + i * estComp.arpejo, duration: segundos, velocity: forca(vel, 125) });
+      // A voz mais aguda soa um pouco mais forte (é a melodia do acorde) e o espaço entre as notas varia.
+      const topo = i === ordem.length - 1 ? 1.06 : 0.96;
+      comp.start({
+        note: nota,
+        time: t + base + i * estComp.arpejo * (1 + gauss() * 0.25 * hum()),
+        duration: segundos,
+        velocity: forca(vel * topo, 125),
+        detune: afinar(4),
+      } as Parameters<typeof comp.start>[0]);
     });
   }
 
   if (saida.baixo) {
-    baixo.start({ note: saida.baixo.nota, time: t + atraso(0.006), duration: saida.baixo.dur * duracaoPasso * 0.92, velocity: forca(saida.baixo.vel, 110) });
+    baixo.start({
+      note: saida.baixo.nota,
+      time: t + momento("baixo"),
+      duration: saida.baixo.dur * duracaoPasso * (0.94 - Math.random() * 0.2 * hum()),
+      velocity: forca(saida.baixo.vel, 110),
+      detune: afinar(3),
+    } as Parameters<typeof baixo.start>[0]);
   }
 }
 
 function tique() {
   const c = contexto();
-  const duracaoPasso = 60 / improviso.bpm / 4; // semicolcheia; o BPM é de semínima
+  // O andamento "respira": oscila de leve ao longo da música, como quem toca junto e não como relógio.
+  const respiro = 1 + hum() * (0.008 * Math.sin(passoGlobal / 41) + 0.004 * Math.sin(passoGlobal / 17));
+  const duracaoPasso = (60 / improviso.bpm / 4) * respiro; // semicolcheia; o BPM é de semínima
   while (proximoTempo < c.currentTime + ANTECEDENCIA_S) {
     agendarPasso(proximoTempo, duracaoPasso);
     proximoTempo += duracaoPasso;

@@ -143,19 +143,19 @@ export class InstrumentoSf2 {
     });
   }
 
-  start(e: { note: string | number; velocity?: number; time?: number; duration?: number }) {
+  start(e: { note: string | number; velocity?: number; time?: number; duration?: number; detune?: number }) {
     const nota = Number(e.note);
     const vel = Math.max(1, Math.min(127, Math.round(e.velocity ?? 90)));
     const t = Math.max(e.time ?? 0, this.ctx.currentTime);
     const escolhidas = this.zonas.filter((z) => nota >= z.lo && nota <= z.hi && vel >= z.velLo && vel <= z.velHi);
-    for (const z of escolhidas) this.tocar(z, nota, vel, t, e.duration);
+    for (const z of escolhidas) this.tocar(z, nota, vel, t, e.duration, e.detune ?? 0);
   }
 
-  private tocar(z: Zona, nota: number, vel: number, t: number, duracao?: number) {
+  private tocar(z: Zona, nota: number, vel: number, t: number, duracao?: number, detune = 0) {
     const c = this.ctx;
     const src = c.createBufferSource();
     src.buffer = bufferDe(c, z.amostra);
-    src.playbackRate.value = Math.pow(2, ((nota - z.raiz) * (z.escala / 100)) / 12 + z.afinacao / 1200 + (this.opcoes.afinacao?.[nota] ?? 0) / 12);
+    src.playbackRate.value = Math.pow(2, ((nota - z.raiz) * (z.escala / 100)) / 12 + z.afinacao / 1200 + (this.opcoes.afinacao?.[nota] ?? 0) / 12 + detune / 1200);
     if (z.laco) {
       src.loop = true;
       src.loopStart = z.amostra.header.startLoop / z.amostra.header.sampleRate;
