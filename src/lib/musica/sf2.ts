@@ -147,7 +147,7 @@ export class InstrumentoSf2 {
     });
   }
 
-  start(e: { note: string | number; velocity?: number; time?: number; duration?: number; detune?: number }) {
+  start(e: { note: string | number; velocity?: number; time?: number; duration?: number; detune?: number; destino?: AudioNode }) {
     const nota = Number(e.note);
     const vel = Math.max(1, Math.min(127, Math.round(e.velocity ?? 90)));
     const t = Math.max(e.time ?? 0, this.ctx.currentTime);
@@ -159,10 +159,10 @@ export class InstrumentoSf2 {
         anterior.gain.setTargetAtTime(0, t, 0.06);
       }
     }
-    for (const z of escolhidas) this.tocar(z, nota, vel, t, e.duration, e.detune ?? 0);
+    for (const z of escolhidas) this.tocar(z, nota, vel, t, e.duration, e.detune ?? 0, e.destino);
   }
 
-  private tocar(z: Zona, nota: number, vel: number, t: number, duracao?: number, detune = 0) {
+  private tocar(z: Zona, nota: number, vel: number, t: number, duracao?: number, detune = 0, destino?: AudioNode) {
     const c = this.ctx;
     const src = c.createBufferSource();
     src.buffer = bufferDe(c, z.amostra);
@@ -198,7 +198,7 @@ export class InstrumentoSf2 {
     const pan = c.createStereoPanner();
     pan.pan.value = z.pan;
     if (this.opcoes.banco !== 128) this.porNota.set(nota, g);
-    src.connect(g).connect(pan).connect(this.destino);
+    src.connect(g).connect(pan).connect(destino ?? this.destino);
     src.start(t);
     if (fim !== undefined) src.stop(fim);
     this.ativos.add(src);

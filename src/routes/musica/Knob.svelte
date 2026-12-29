@@ -9,8 +9,10 @@
     /** Texto do valor no centro (ex.: "+3"). */
     formato?: (v: number) => string;
     aoMudar: (v: number) => void;
+    /** Travado: não responde a toque nem teclado e deixa a tela rolar por cima (evita mexer sem querer). */
+    travado?: boolean;
   }
-  let { valor, rotulo, min = 0, max = 100, padrao = min, formato = (v: number) => String(v), aoMudar }: Props = $props();
+  let { valor, rotulo, min = 0, max = 100, padrao = min, formato = (v: number) => String(v), aoMudar, travado = false }: Props = $props();
 
   const INICIO = -135; // graus a partir do alto, no sentido horário
   const FIM = 135;
@@ -38,6 +40,7 @@
   const limitar = (v: number) => Math.min(max, Math.max(min, Math.round(v)));
 
   function aoPressionar(e: PointerEvent) {
+    if (travado) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     arrastando = true;
     y0 = e.clientY;
@@ -51,6 +54,7 @@
     arrastando = false;
   }
   function aoTeclar(e: KeyboardEvent) {
+    if (travado) return;
     const passo = Math.max(1, Math.round((max - min) / 20));
     if (e.key === "ArrowUp" || e.key === "ArrowRight") aoMudar(limitar(valor + passo));
     else if (e.key === "ArrowDown" || e.key === "ArrowLeft") aoMudar(limitar(valor - passo));
@@ -59,7 +63,7 @@
   }
 </script>
 
-<div class="knob" class:ativo={arrastando}>
+<div class="knob" class:ativo={arrastando} class:travado>
   <div
     class="botao"
     role="slider"
@@ -68,11 +72,12 @@
     aria-valuemin={min}
     aria-valuemax={max}
     aria-valuenow={valor}
+    aria-disabled={travado}
     onpointerdown={aoPressionar}
     onpointermove={aoMover}
     onpointerup={aoSoltar}
     onpointercancel={aoSoltar}
-    ondblclick={() => aoMudar(padrao)}
+    ondblclick={() => !travado && aoMudar(padrao)}
     onkeydown={aoTeclar}
   >
     <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -103,6 +108,13 @@
     -webkit-user-select: none;
     border-radius: 50%;
     outline: none;
+  }
+  .travado .botao {
+    touch-action: auto;
+    cursor: default;
+  }
+  .travado {
+    opacity: 0.5;
   }
   .botao:focus-visible {
     box-shadow: 0 0 0 2px var(--color-primary);

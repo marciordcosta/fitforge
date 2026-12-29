@@ -33,7 +33,7 @@
   } from "../../lib/musica/improviso.svelte";
   import { onMount } from "svelte";
   import { listMusicaBasesImproviso, salvarMusicaBaseImproviso, excluirMusicaBaseImproviso, type MusicaBaseImproviso } from "../../lib/musica/musicaApi";
-  import { NOMES_TOM, cifra, lerCifra, nomeGrau } from "../../lib/musica/harmonia";
+  import { NOMES_TOM, cifra, lerCifra, nomeGrau, type Acorde } from "../../lib/musica/harmonia";
   import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, nomeLongoAba, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import Knob from "./Knob.svelte";
@@ -95,6 +95,25 @@
   let confirmaTudo = $state(false);
   /** Grade da bateria recolhida por padrão: fechada não tem botões nem acompanha a música (menos DOM e menos trabalho). */
   let editandoBateria = $state(false);
+  /** Knobs travados por padrão (a tela rola por cima sem mexer neles); o cadeado do bloco libera a edição. */
+  let knobsLiberados = $state<Record<"comp" | "baixo" | "bateria", boolean>>({ comp: false, baixo: false, bateria: false });
+  /** Base salva aberta na lista (só uma por vez) e a lista inteira minimizada. */
+  let baseAberta = $state<string | null>(null);
+  let listaBasesAberta = $state(true);
+  /** Progressão de uma base salva, em cifras no tom em que foi salva (ex.: "C Am | F G"). */
+  function resumoBase(dados: unknown): string {
+    const d = dados as { tom?: number; compassos?: { acordes?: (Acorde | null)[] }[] } | null;
+    if (!d || !Array.isArray(d.compassos)) return "";
+    const tom = typeof d.tom === "number" ? d.tom : 0;
+    return d.compassos
+      .map((c) =>
+        (c.acordes ?? [])
+          .filter((a): a is Acorde => !!a)
+          .map((a) => cifra(a, tom))
+          .join(" "),
+      )
+      .join(" | ");
+  }
   let tempoLongo: ReturnType<typeof setTimeout> | undefined;
   let longoAberto = false;
   function abrirMenu(peca: Peca, aba: number, i: number) {
@@ -378,6 +397,23 @@
     <div class="painel instrumento">
       <div class="topo-geral">
         <span class="instr-nome">{inst.nome}</span>
+        <div class="acoes-topo">
+        <button
+          class="mudo cadeado"
+          class:ativo={knobsLiberados[inst.chave]}
+          aria-pressed={knobsLiberados[inst.chave]}
+          aria-label={knobsLiberados[inst.chave] ? "Travar os knobs: " + inst.nome : "Liberar os knobs para editar: " + inst.nome}
+          onclick={() => (knobsLiberados[inst.chave] = !knobsLiberados[inst.chave])}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+            {#if knobsLiberados[inst.chave]}
+              <path d="M8 11V8a4 4 0 0 1 7.5-2" />
+            {:else}
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            {/if}
+          </svg>
+        </button>
         <button class="mudo" class:ativo={improviso.mudos[inst.chave]} aria-pressed={improviso.mudos[inst.chave]} aria-label={improviso.mudos[inst.chave] ? "Ativar " + inst.nome : "Silenciar " + inst.nome} onclick={() => alternarMudoImproviso(inst.chave)}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none" />
@@ -389,6 +425,7 @@
             {/if}
           </svg>
         </button>
+        </div>
       </div>
       <label class="seletor">
         <span>Som</span>
@@ -462,8 +499,11 @@
               {/each}
             </div>
             <div class="knobs">
-              <Knob rotulo="Volume" valor={improviso.pecasMix[peca.id].nivel} min={0} max={100} padrao={100} aoMudar={(v) => definirPecaMixImproviso(peca.id, "nivel", v)} />
-              <Knob rotulo="Afinação" valor={improviso.pecasMix[peca.id].afinacao / 10} min={-70} max={70} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + (v / 10).toFixed(1).replace(".", ",")} aoMudar={(v) => definirPecaMixImproviso(peca.id, "afinacao", v * 10)} />
+              <Knob travado={!knobsLiberados.bateria} rotulo="Volume" valor={improviso.pecasMix[peca.id].nivel} min={0} max={100} padrao={100} aoMudar={(v) => definirPecaMixImproviso(peca.id, "nivel", v)} />
+              <Knob travado={!knobsLiberados.bateria} rotulo="Afinação" valor={improviso.pecasMix[peca.id].afinacao / 10} min={-70} max={70} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + (v / 10).toFixed(1).replace(".", ",")} aoMudar={(v) => definirPecaMixImproviso(peca.id, "afinacao", v * 10)} />
+              <Knob travado={!knobsLiberados.bateria} rotulo="Reverb" valor={improviso.pecasMix[peca.id].reverb} aoMudar={(v) => definirPecaMixImproviso(peca.id, "reverb", v)} />
+              <Knob travado={!knobsLiberados.bateria} rotulo="Agudo" valor={improviso.pecasMix[peca.id].agudos} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirPecaMixImproviso(peca.id, "agudos", v)} />
+              <Knob travado={!knobsLiberados.bateria} rotulo="Grave" valor={improviso.pecasMix[peca.id].graves} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirPecaMixImproviso(peca.id, "graves", v)} />
             </div>
           </div>
         {/each}
@@ -488,33 +528,44 @@
         {/if}
       {/if}
       <div class="knobs">
-        <Knob rotulo="Sustain" valor={improviso.mix[inst.chave].sustain} aoMudar={(v) => definirMixImproviso(inst.chave, "sustain", v)} />
-        <Knob rotulo="Reverb" valor={improviso.mix[inst.chave].reverb} aoMudar={(v) => definirMixImproviso(inst.chave, "reverb", v)} />
-        <Knob rotulo="Comp" valor={improviso.mix[inst.chave].compressor} padrao={50} aoMudar={(v) => definirMixImproviso(inst.chave, "compressor", v)} />
-        <Knob rotulo="Agudo" valor={improviso.mix[inst.chave].agudos} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "agudos", v)} />
-        <Knob rotulo="Médio" valor={improviso.mix[inst.chave].medios} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "medios", v)} />
-        <Knob rotulo="Grave" valor={improviso.mix[inst.chave].graves} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "graves", v)} />
+        <Knob travado={!knobsLiberados[inst.chave]} rotulo="Sustain" valor={improviso.mix[inst.chave].sustain} aoMudar={(v) => definirMixImproviso(inst.chave, "sustain", v)} />
+        <Knob travado={!knobsLiberados[inst.chave]} rotulo="Reverb" valor={improviso.mix[inst.chave].reverb} aoMudar={(v) => definirMixImproviso(inst.chave, "reverb", v)} />
+        <Knob travado={!knobsLiberados[inst.chave]} rotulo="Comp" valor={improviso.mix[inst.chave].compressor} padrao={50} aoMudar={(v) => definirMixImproviso(inst.chave, "compressor", v)} />
+        <Knob travado={!knobsLiberados[inst.chave]} rotulo="Agudo" valor={improviso.mix[inst.chave].agudos} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "agudos", v)} />
+        <Knob travado={!knobsLiberados[inst.chave]} rotulo="Médio" valor={improviso.mix[inst.chave].medios} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "medios", v)} />
+        <Knob travado={!knobsLiberados[inst.chave]} rotulo="Grave" valor={improviso.mix[inst.chave].graves} min={-12} max={12} padrao={0} formato={(v: number) => (v > 0 ? "+" : "") + v} aoMudar={(v) => definirMixImproviso(inst.chave, "graves", v)} />
       </div>
     </div>
   {/each}
 
   <div class="painel">
-    <span class="rotulo">Bases salvas</span>
+    <button class="cabeca-lista" aria-expanded={listaBasesAberta} onclick={() => (listaBasesAberta = !listaBasesAberta)}>
+      <span class="rotulo">Bases salvas{bases.length ? " (" + bases.length + ")" : ""}</span>
+      <span class="seta" class:aberta={listaBasesAberta} aria-hidden="true">›</span>
+    </button>
     <div class="nova-base">
       <input type="text" placeholder="Nome da base" maxlength="60" bind:value={nomeBase} onkeydown={(e) => e.key === "Enter" && salvarNovaBase()} aria-label="Nome da base" />
       <button class="chip" disabled={!nomeBase.trim()} onclick={salvarNovaBase}>Salvar</button>
     </div>
     {#if avisoBases}<p class="dica">{avisoBases}</p>{/if}
+    {#if listaBasesAberta}
     {#each bases as b (b.id)}
       <div class="base-salva">
-        <span class="base-nome">{b.nome}</span>
+        <button class="base-cabeca" aria-expanded={baseAberta === b.id} onclick={() => (baseAberta = baseAberta === b.id ? null : b.id)}>
+          <span class="base-nome">{b.nome}</span>
+          <span class="seta" class:aberta={baseAberta === b.id} aria-hidden="true">›</span>
+        </button>
+        {#if baseAberta === b.id}
+        {#if resumoBase(b.dados)}<p class="base-resumo">{resumoBase(b.dados)}</p>{/if}
         <div class="base-acoes">
           <button class="chip" class:ativo={pendente === "abrir:" + b.id} onclick={() => confirmarAcao("abrir:" + b.id, () => abrirBase(b))}>{pendente === "abrir:" + b.id ? "Substituir?" : "Abrir"}</button>
           <button class="chip" class:ativo={pendente === "atualizar:" + b.id} onclick={() => confirmarAcao("atualizar:" + b.id, () => atualizarBase(b))}>{pendente === "atualizar:" + b.id ? "Sobrescrever?" : "Atualizar"}</button>
           <button class="chip" class:ativo={pendente === "excluir:" + b.id} onclick={() => confirmarAcao("excluir:" + b.id, () => excluirBase(b))}>{pendente === "excluir:" + b.id ? "Excluir?" : "Excluir"}</button>
         </div>
+        {/if}
       </div>
     {/each}
+    {/if}
   </div>
 
   <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
@@ -844,6 +895,36 @@
   .base-nome {
     font-weight: 700;
   }
+  .cabeca-lista,
+  .base-cabeca {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    min-height: 36px;
+  }
+  .seta {
+    font-size: 1.4rem;
+    line-height: 1;
+    color: var(--surface-muted);
+    transition: transform 0.15s;
+  }
+  .seta.aberta {
+    transform: rotate(90deg);
+  }
+  .base-resumo {
+    margin: 0;
+    color: var(--surface-muted);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+  }
   .base-acoes {
     display: flex;
     gap: var(--space-2);
@@ -874,6 +955,15 @@
     padding: 0;
     color: inherit;
     cursor: pointer;
+  }
+  .acoes-topo {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .mudo.cadeado.ativo {
+    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+    border-color: var(--color-primary);
+    color: var(--color-primary);
   }
   .mudo.ativo {
     background: rgba(255, 80, 80, 0.2);

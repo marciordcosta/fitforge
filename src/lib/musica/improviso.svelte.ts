@@ -65,20 +65,32 @@ export interface Geral {
 export interface MixPeca {
   nivel: number;
   afinacao: number;
+  /** Quanto da peça vai para a sala (0–100; 0 = seca). */
+  reverb: number;
+  /** Equalização da peça, em dB (−12 a 12). */
+  graves: number;
+  agudos: number;
 }
 export const AFINACAO_MAX = 700;
+const PECA_MIX_PADRAO: MixPeca = { nivel: 100, afinacao: 0, reverb: 0, graves: 0, agudos: 0 };
 const PECAS_MIX_PADRAO: Record<Peca, MixPeca> = {
-  chimbal: { nivel: 100, afinacao: 0 },
-  caixa: { nivel: 100, afinacao: 0 },
-  bumbo: { nivel: 100, afinacao: 0 },
+  chimbal: { ...PECA_MIX_PADRAO },
+  caixa: { ...PECA_MIX_PADRAO },
+  bumbo: { ...PECA_MIX_PADRAO },
+};
+const limitarNumero = (v: unknown, min: number, max: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : 0;
 };
 function lerPecasMix(v: unknown): Record<Peca, MixPeca> {
   const o = (v ?? {}) as Record<string, Partial<MixPeca> | undefined>;
   const r = structuredClone(PECAS_MIX_PADRAO);
   for (const k of ["chimbal", "caixa", "bumbo"] as const) {
     r[k].nivel = limitarVolume(o[k]?.nivel, 100);
-    const a = Number(o[k]?.afinacao);
-    r[k].afinacao = Number.isFinite(a) ? Math.min(AFINACAO_MAX, Math.max(-AFINACAO_MAX, Math.round(a))) : 0;
+    r[k].afinacao = limitarNumero(o[k]?.afinacao, -AFINACAO_MAX, AFINACAO_MAX);
+    r[k].reverb = limitarNumero(o[k]?.reverb, 0, 100);
+    r[k].graves = limitarNumero(o[k]?.graves, -12, 12);
+    r[k].agudos = limitarNumero(o[k]?.agudos, -12, 12);
   }
   return r;
 }
@@ -379,7 +391,9 @@ export function definirAbaBateriaImproviso(aba: number) {
 }
 /** Nível e afinação de uma peça da bateria; valem no próximo toque. */
 export function definirPecaMixImproviso(peca: Peca, chave: keyof MixPeca, v: number) {
-  improviso.pecasMix[peca][chave] = chave === "nivel" ? limitarVolume(v, 100) : Math.min(AFINACAO_MAX, Math.max(-AFINACAO_MAX, Math.round(v)));
+  improviso.pecasMix[peca][chave] =
+    chave === "nivel" ? limitarVolume(v, 100) : chave === "afinacao" ? limitarNumero(v, -AFINACAO_MAX, AFINACAO_MAX) : chave === "reverb" ? limitarNumero(v, 0, 100) : limitarNumero(v, -12, 12);
+  aplicarMixPecas();
   salvarImproviso();
 }
 export function alternarBateriaAutoImproviso() {
@@ -471,6 +485,30 @@ function aplicarMixCanais() {
     n.compressor.threshold.value = pc.limiar;
     n.compressor.ratio.value = pc.razao;
     n.makeup.gain.value = pc.ganho;
+  }
+  aplicarMixPecas();
+}
+
+interface NosPeca {
+  entrada: GainNode;
+  graves: BiquadFilterNode;
+  agudos: BiquadFilterNode;
+  seco: GainNode;
+  envio: GainNode;
+}
+const nosPecas: Partial<Record<Peca, NosPeca>> = {};
+
+/** Graves, agudos e reverb de cada peça da bateria (mesma mistura seco/molhado em potência igual dos instrumentos). */
+function aplicarMixPecas() {
+  for (const peca of PECAS) {
+    const n = nosPecas[peca.id];
+    if (!n) continue;
+    const m = improviso.pecasMix[peca.id];
+    n.graves.gain.value = m.graves;
+    n.agudos.gain.value = m.agudos;
+    const a = (m.reverb / 100) * (Math.PI / 2);
+    n.seco.gain.value = Math.cos(a);
+    n.envio.gain.value = Math.sin(a) * 1.6;
   }
 }
 
@@ -585,6 +623,22 @@ function mixer(): Canais {
     bateria: canal("bateria"),
     metronomo: canal(null),
   };
+  // Cada peça da bateria tem uma mesinha própria (graves, agudos e envio de reverb) antes de entrar no canal da bateria.
+  for (const peca of PECAS) {
+    const entrada = c.createGain();
+    const graves = c.createBiquadFilter();
+    graves.type = "lowshelf";
+    graves.frequency.value = 120;
+    const agudos = c.createBiquadFilter();
+    agudos.type = "highshelf";
+    agudos.frequency.value = 6000;
+    const seco = c.createGain();
+    const envio = c.createGain();
+    entrada.connect(graves).connect(agudos);
+    agudos.connect(seco).connect(canais.bateria);
+    agudos.connect(envio).connect(entradaSala);
+    nosPecas[peca.id] = { entrada, graves, agudos, seco, envio };
+  }
   aplicarMixCanais();
   for (const k of ["comp", "baixo", "bateria", "metronomo"] as const) aplicarVolumeCanal(k);
   return canais;
@@ -895,6 +949,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
       time: t + Math.max(-0.01, momento("bateria") + atrasoPeca),
       velocity: forca(h.vel * (improviso.pecasMix[pecaDoSom(h.som)].nivel / 100), 110),
       detune: improviso.pecasMix[pecaDoSom(h.som)].afinacao + afinar(h.som === "kick" ? 5 : 11),
+      destino: nosPecas[pecaDoSom(h.som)]?.entrada,
     } as Parameters<typeof bateria.start>[0]);
   }
 
