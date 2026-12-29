@@ -2,6 +2,8 @@
   import { onMount, onDestroy, untrack } from "svelte";
   import {
     TRECHO_MAX_S,
+    FADE_SAIDA_S,
+    FADE_ENTRADA_S,
     contexto,
     decodificarArquivo,
     recortarParaWav,
@@ -78,7 +80,15 @@
     if (c.state === "suspended") await c.resume();
     const no = c.createBufferSource();
     no.buffer = buf;
-    no.connect(c.destination);
+    // Prévia com o mesmo fade que será gravado no trecho.
+    const g = c.createGain();
+    const t0 = c.currentTime;
+    const fo = Math.min(FADE_SAIDA_S, duracao / 2);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(1, t0 + Math.min(FADE_ENTRADA_S, duracao / 4));
+    g.gain.setValueAtTime(1, t0 + duracao - fo);
+    g.gain.linearRampToValueAtTime(0, t0 + duracao);
+    no.connect(g).connect(c.destination);
     no.onended = () => {
       if (fonte === no) parar();
     };

@@ -3,6 +3,9 @@ import { listarAudiosOuvido, lerAudioOuvido, salvarAudioOuvido, excluirAudioOuvi
 
 /** Duração máxima do trecho guardado de cada áudio. */
 export const TRECHO_MAX_S = 30;
+/** Descida no fim do trecho (e subida curta no início) para não haver corte seco. */
+export const FADE_SAIDA_S = 2;
+export const FADE_ENTRADA_S = 0.15;
 const CHAVE_AUTO = "fitforge_musica_ouvido_auto";
 
 /** Treino de ouvido: sorteia um dos áudios importados e o desloca de −4 a +4 semitons
@@ -193,6 +196,8 @@ export function recortarParaWav(buf: AudioBuffer, inicio: number, duracao: numbe
   const ini = Math.floor(inicio * sr);
   const n = Math.min(buf.length - ini, Math.floor(duracao * sr));
   const canais = Math.min(2, buf.numberOfChannels);
+  const fadeOut = Math.max(1, Math.min(FADE_SAIDA_S * sr, n / 2));
+  const fadeIn = Math.max(1, Math.min(FADE_ENTRADA_S * sr, n / 4));
   const dados = new DataView(new ArrayBuffer(44 + n * canais * 2));
   const txt = (o: number, t: string) => [...t].forEach((c, i) => dados.setUint8(o + i, c.charCodeAt(0)));
   txt(0, "RIFF");
@@ -211,7 +216,8 @@ export function recortarParaWav(buf: AudioBuffer, inicio: number, duracao: numbe
   let o = 44;
   for (let i = 0; i < n; i++) {
     for (let c = 0; c < canais; c++) {
-      const v = Math.max(-1, Math.min(1, dc[c][ini + i]));
+      const ganho = Math.min(1, i / fadeIn, (n - 1 - i) / fadeOut);
+      const v = Math.max(-1, Math.min(1, dc[c][ini + i] * ganho));
       dados.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true);
       o += 2;
     }
