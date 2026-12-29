@@ -2,7 +2,7 @@
 
 export type Qualidade =
   | "maj" | "m" | "7" | "maj7" | "m7" | "m7b5" | "dim" | "sus4"
-  | "6" | "m6" | "9" | "m9" | "maj9" | "aug" | "dim7" | "sus2" | "7sus4" | "add9" | "13";
+  | "mmaj7" | "6" | "m6" | "9" | "m9" | "maj9" | "aug" | "dim7" | "sus2" | "7sus4" | "add9" | "13";
 
 /** Um acorde da base: `g` = semitons acima da tônica (0 = I, 7 = V…). */
 export interface Acorde {
@@ -31,6 +31,7 @@ const INTERVALOS: Record<Qualidade, number[]> = {
   m7b5: [0, 3, 6, 10],
   dim: [0, 3, 6],
   sus4: [0, 5, 7],
+  mmaj7: [0, 3, 7, 11],
   "6": [0, 4, 7, 9],
   m6: [0, 3, 7, 9],
   "9": [0, 4, 7, 10, 2],
@@ -46,7 +47,7 @@ const INTERVALOS: Record<Qualidade, number[]> = {
 
 const SUFIXO_CIFRA: Record<Qualidade, string> = {
   maj: "", m: "m", "7": "7", maj7: "maj7", m7: "m7", m7b5: "m7♭5", dim: "dim", sus4: "sus4",
-  "6": "6", m6: "m6", "9": "9", m9: "m9", maj9: "maj9", aug: "aug", dim7: "dim7", sus2: "sus2", "7sus4": "7sus4", add9: "add9", "13": "13",
+  mmaj7: "m(maj7)", "6": "6", m6: "m6", "9": "9", m9: "m9", maj9: "maj9", aug: "aug", dim7: "dim7", sus2: "sus2", "7sus4": "7sus4", add9: "add9", "13": "13",
 };
 
 /** Sufixos aceitos na digitação (sem espaços), e a qualidade que cada um representa. */
@@ -54,17 +55,18 @@ const SUFIXOS: Record<string, Qualidade> = {
   "": "maj", maj: "maj", M: "maj",
   m: "m", min: "m", "-": "m",
   "7": "7", dom7: "7",
-  maj7: "maj7", M7: "maj7", ma7: "maj7", "Δ": "maj7", "Δ7": "maj7", "△": "maj7", "△7": "maj7",
+  maj7: "maj7", M7: "maj7", ma7: "maj7", "7M": "maj7", "7+": "maj7",
+  mmaj7: "mmaj7", m7M: "mmaj7", "m7+": "mmaj7", mM7: "mmaj7", "Δ": "maj7", "Δ7": "maj7", "△": "maj7", "△7": "maj7",
   m7: "m7", min7: "m7", "-7": "m7",
   m7b5: "m7b5", min7b5: "m7b5", "-7b5": "m7b5", "ø": "m7b5", "ø7": "m7b5",
   dim: "dim", o: "dim", "°": "dim",
   dim7: "dim7", o7: "dim7", "°7": "dim7",
-  sus4: "sus4", sus: "sus4", sus2: "sus2",
+  sus4: "sus4", sus: "sus4", sus2: "sus2", "4": "sus4", "7/4": "7sus4",
   "7sus4": "7sus4", "7sus": "7sus4",
   "6": "6", maj6: "6", M6: "6",
   m6: "m6", min6: "m6", "-6": "m6",
   "9": "9", m9: "m9", min9: "m9", "-9": "m9",
-  maj9: "maj9", M9: "maj9", "Δ9": "maj9",
+  maj9: "maj9", M9: "maj9", "Δ9": "maj9", "7M9": "maj9", "9M": "maj9",
   aug: "aug", "+": "aug", "#5": "aug",
   add9: "add9",
   "13": "13",
@@ -132,7 +134,7 @@ export function quintaBaixo(a: Acorde, tom: number): number {
 /** Terça do acorde (para linhas de baixo caminhando). */
 export function tercaBaixo(a: Acorde, tom: number): number {
   const r = raizBaixo(a, tom);
-  const menor: Qualidade[] = ["m", "m7", "m7b5", "dim", "dim7", "m6", "m9"];
+  const menor: Qualidade[] = ["m", "m7", "m7b5", "dim", "dim7", "m6", "m9", "mmaj7"];
   const t = a.q === "sus4" || a.q === "7sus4" ? 5 : a.q === "sus2" ? 2 : menor.includes(a.q) ? 3 : 4;
   return r + t;
 }
