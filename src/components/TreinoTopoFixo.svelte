@@ -92,7 +92,10 @@
       </span>
       <span class="slot-descanso">
         {#if descanso}
-          <span class="descanso" class:atrasado={descanso.atrasado} aria-label="Descanso">{descanso.tempo}</span>
+          <span class="stat">
+            <span class="stat-label">Descanso</span>
+            <span class="stat-valor descanso" class:atrasado={descanso.atrasado}>{descanso.tempo}</span>
+          </span>
         {:else}
           <span class="ponto" aria-hidden="true"></span>
         {/if}
@@ -168,11 +171,9 @@
     width: 64px;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: center;
   }
   .descanso {
-    font-size: 17px;
-    font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--color-primary);
   }
