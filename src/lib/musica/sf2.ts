@@ -132,6 +132,8 @@ export class InstrumentoSf2 {
   private zonas: Zona[] = [];
   private ativos = new Set<AudioBufferSourceNode>();
   private porClasse = new Map<number, GainNode>();
+  /** Última voz de cada nota (melódicos): quando a mesma nota volta, a anterior é abafada para não acumular. */
+  private porNota = new Map<number, GainNode>();
 
   constructor(
     private ctx: AudioContext,
@@ -150,6 +152,13 @@ export class InstrumentoSf2 {
     const vel = Math.max(1, Math.min(127, Math.round(e.velocity ?? 90)));
     const t = Math.max(e.time ?? 0, this.ctx.currentTime);
     const escolhidas = this.zonas.filter((z) => nota >= z.lo && nota <= z.hi && vel >= z.velLo && vel <= z.velHi);
+    if (this.opcoes.banco !== 128) {
+      const anterior = this.porNota.get(nota);
+      if (anterior) {
+        anterior.gain.cancelScheduledValues(t);
+        anterior.gain.setTargetAtTime(0, t, 0.06);
+      }
+    }
     for (const z of escolhidas) this.tocar(z, nota, vel, t, e.duration, e.detune ?? 0);
   }
 
@@ -187,6 +196,7 @@ export class InstrumentoSf2 {
     }
     const pan = c.createStereoPanner();
     pan.pan.value = z.pan;
+    if (this.opcoes.banco !== 128) this.porNota.set(nota, g);
     src.connect(g).connect(pan).connect(this.destino);
     src.start(t);
     if (fim !== undefined) src.stop(fim);

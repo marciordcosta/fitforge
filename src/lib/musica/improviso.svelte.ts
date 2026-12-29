@@ -645,7 +645,10 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     const { notas, dur, vel, dir } = saida.comp;
     const ordem = dir === "u" ? [...notas].reverse() : notas;
     // Sustain de pedal: a nota segura além do valor escrito, até perto do próximo acorde.
-    const sustentado = Math.min(dur * 1.8, Math.max(dur, fimAcorde - p + 0.5));
+    // Ligado: segura até o fim do acorde e entra um passo no seguinte, para o som não morrer entre uma batida e outra.
+    // Funk e samba são percussivos e ficam curtos.
+    const percussivo = improviso.levadas.comp === "funk" || improviso.levadas.comp === "samba";
+    const sustentado = percussivo ? Math.min(dur * 1.8, Math.max(dur, fimAcorde - p + 0.5)) : Math.max(dur, fimAcorde - p + 1);
     const segundos = sustentado * duracaoPasso * (0.98 - Math.random() * 0.06 * hum());
     const base = momento("comp");
     ordem.forEach((nota, i) => {
@@ -665,7 +668,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     baixo.start({
       note: saida.baixo.nota,
       time: t + momento("baixo"),
-      duration: saida.baixo.dur * duracaoPasso * (1.04 - Math.random() * 0.12 * hum()),
+      duration: saida.baixo.dur * duracaoPasso * (1.22 - Math.random() * 0.1 * hum()),
       velocity: forca(saida.baixo.vel, 110),
       detune: afinar(3),
     } as Parameters<typeof baixo.start>[0]);
