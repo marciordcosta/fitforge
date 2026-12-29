@@ -388,11 +388,13 @@
           {/each}
         </select>
       </label>
-      <div class="canal">
-        <span class="canal-nome">Volume</span>
-        <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.volumes[inst.chave]} style={`--p:${improviso.volumes[inst.chave]}%`} oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))} aria-label={`Volume: ${inst.nome}`} />
-        <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
-      </div>
+      {#if inst.chave === "bateria"}
+        <div class="canal">
+          <span class="canal-nome">Volume</span>
+          <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.volumes[inst.chave]} style={`--p:${improviso.volumes[inst.chave]}%`} oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))} aria-label={`Volume: ${inst.nome}`} />
+          <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
+        </div>
+      {/if}
       {#if inst.chave === "bateria"}
         <div class="abas-linha">
           <div class="abas">
@@ -472,6 +474,11 @@
               }
             }}>{confirmaTudo ? "Limpar tudo mesmo?" : "Limpar tudo"}</button
           >
+        </div>
+      {/if}
+      {#if inst.chave !== "bateria"}
+        <div class="knobs">
+          <Knob rotulo="Volume" valor={improviso.volumes[inst.chave]} padrao={100} aoMudar={(v) => definirVolumeImproviso(inst.chave, v)} />
         </div>
       {/if}
       <div class="knobs">
