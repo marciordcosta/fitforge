@@ -1,14 +1,6 @@
 import { Soundfont, DrumMachine, ElectricPiano, Smolken, SplendidGrandPiano, CacheStorage as CacheSmplr } from "smplr";
-import {
-  type Acorde,
-  type Compasso,
-  basePadrao,
-  compassoVazio,
-  notasAcorde,
-  raizBaixo,
-  quintaBaixo,
-  tercaBaixo,
-} from "./harmonia";
+import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmonia";
+import { arranjarPasso, novaMemoria } from "./arranjo";
 import { VARIACOES_BATERIA, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
@@ -211,7 +203,7 @@ const intervalo = (de: number, ate: number) => Array.from({ length: ate - de + 1
 function criarFonte(f: FonteSom, destino: GainNode, faixa: "comp" | "baixo"): Instrumento {
   armazenamento ??= new CacheSmplr("fitforge-smplr");
   const c = contexto();
-  const notas = faixa === "comp" ? intervalo(53, 70) : intervalo(33, 52);
+  const notas = faixa === "comp" ? intervalo(46, 78) : intervalo(33, 55);
   switch (f.tipo) {
     case "piano":
       return new SplendidGrandPiano(c, {
@@ -300,6 +292,7 @@ const PASSO_TIMER_MS = 25;
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let passoGlobal = 0;
+let memoria = novaMemoria();
 let proximoTempo = 0;
 let travaTela: WakeLockSentinel | null = null;
 const avisos = new Set<ReturnType<typeof setTimeout>>();
@@ -395,41 +388,39 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   const pulsos = improviso.metrica === "6/8" ? [0, 6] : improviso.metrica === "3/4" ? [0, 4, 8] : [0, 4, 8, 12];
   if (improviso.volumes.metronomo > 0 && pulsos.includes(p)) clique(tempo, p === 0);
 
-  for (const h of pad.bateria) {
-    if (h.passo === p) bateria.start({ note: AMOSTRA_BATERIA[h.som], time: t + atraso(0.01), velocity: forca(h.vel, 110) });
+  const saida = arranjarPasso({
+    estilo: improviso.estilo,
+    metrica: improviso.metrica,
+    tom: improviso.tom,
+    passo: p,
+    passosCompasso: m.passos,
+    barra: indiceCompasso,
+    totalBarras: total,
+    volta: Math.floor(passoGlobal / (m.passos * total)),
+    acorde,
+    proximo,
+    eInicio,
+    fimAcorde,
+    baseComp: pad.comp,
+    baseBateria: pad.bateria,
+    mem: memoria,
+  });
+
+  for (const h of saida.bateria) {
+    bateria.start({ note: AMOSTRA_BATERIA[h.som], time: t + atraso(0.01), velocity: forca(h.vel, 110) });
   }
 
-  let hitComp = pad.comp.find((h) => h.passo === p);
-  if (!hitComp && eInicio) hitComp = { passo: p, dur: fimAcorde - p, vel: 0.6 };
-  if (hitComp) {
-    const dur = Math.max(1, Math.min(hitComp.dur, fimAcorde - p)) * duracaoPasso * 0.95;
-    notasAcorde(acorde, improviso.tom).forEach((nota, i) => {
-      comp.start({ note: nota, time: t + atraso(0.012) + i * est.arpejo, duration: dur, velocity: forca(hitComp.vel, 100) });
+  if (saida.comp) {
+    const { notas, dur, vel, dir } = saida.comp;
+    const ordem = dir === "u" ? [...notas].reverse() : notas;
+    const segundos = dur * duracaoPasso * 0.97;
+    ordem.forEach((nota, i) => {
+      comp.start({ note: nota, time: t + atraso(0.01) + i * est.arpejo, duration: segundos, velocity: forca(vel, 125) });
     });
   }
 
-  let hitBaixo = pad.baixo.find((h) => h.passo === p);
-  if (eInicio) hitBaixo = { passo: p, nota: "R", dur: hitBaixo?.dur ?? fimAcorde - p, vel: hitBaixo?.vel ?? 0.8 };
-  if (hitBaixo) {
-    let nota: number;
-    switch (hitBaixo.nota) {
-      case "5":
-        nota = quintaBaixo(acorde, improviso.tom);
-        break;
-      case "3":
-        nota = tercaBaixo(acorde, improviso.tom);
-        break;
-      case "8":
-        nota = raizBaixo(acorde, improviso.tom) + 12;
-        break;
-      case "A":
-        nota = raizBaixo(proximo, improviso.tom) - 1;
-        break;
-      default:
-        nota = raizBaixo(acorde, improviso.tom);
-    }
-    const dur = Math.max(1, Math.min(hitBaixo.dur, fimAcorde - p)) * duracaoPasso * 0.92;
-    baixo.start({ note: nota, time: t + atraso(0.006), duration: dur, velocity: forca(hitBaixo.vel, 110) });
+  if (saida.baixo) {
+    baixo.start({ note: saida.baixo.nota, time: t + atraso(0.006), duration: saida.baixo.dur * duracaoPasso * 0.92, velocity: forca(saida.baixo.vel, 110) });
   }
 }
 
@@ -461,6 +452,7 @@ export async function iniciarImproviso() {
     return;
   }
   passoGlobal = 0;
+  memoria = novaMemoria();
   improviso.volta = 0;
   improviso.compassoAtual = -1;
   improviso.acordeAtual = -1;

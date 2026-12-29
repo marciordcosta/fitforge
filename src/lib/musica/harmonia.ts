@@ -112,6 +112,16 @@ export function cifra(a: Acorde, tom: number): string {
   return (nomes[(t + a.g) % 12] + SUFIXO_CIFRA[a.q]).replace("b", "♭").replace("#", "♯");
 }
 
+export function intervalosAcorde(q: Qualidade): number[] {
+  return INTERVALOS[q];
+}
+
+/** Acordes com sétima (ou extensão que a inclui). */
+const COM_SETIMA: Qualidade[] = ["7", "maj7", "m7", "m7b5", "dim7", "mmaj7", "9", "m9", "maj9", "7sus4", "13"];
+export function temSetima(q: Qualidade): boolean {
+  return COM_SETIMA.includes(q);
+}
+
 /** Notas MIDI do acorde para a mão que acompanha, sempre na faixa 55–66 (voicing estável entre acordes). */
 export function notasAcorde(a: Acorde, tom: number): number[] {
   const raiz = (tom + a.g) % 12;

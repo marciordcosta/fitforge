@@ -11,7 +11,7 @@ export const METRICAS: { id: Metrica; num: number; den: number; passos: number; 
 
 export type SomBateria =
   | "kick" | "snare" | "hihat-closed" | "hihat-open" | "ride" | "clave" | "cowbell" | "crash"
-  | "cabasa" | "tambourine" | "conga";
+  | "cabasa" | "tambourine" | "conga" | "tom";
 
 /** Nome da amostra no kit de bateria (LM-2, gravações de bateria e percussão). */
 export const AMOSTRA_BATERIA: Record<SomBateria, string> = {
@@ -26,6 +26,7 @@ export const AMOSTRA_BATERIA: Record<SomBateria, string> = {
   cabasa: "cabasa",
   tambourine: "tambourine",
   conga: "conga-m",
+  tom: "tom-m",
 };
 
 /** De onde vem o som de um instrumento da banda (todos são amostras gravadas). */
