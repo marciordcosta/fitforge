@@ -3,12 +3,13 @@ import {
   type Acorde,
   type Compasso,
   basePadrao,
+  compassoVazio,
   notasAcorde,
   raizBaixo,
   quintaBaixo,
   tercaBaixo,
 } from "./harmonia";
-import { METRICAS, estiloPorId, iniciosAcordes, padrao, type IdEstilo, type Metrica } from "./estilos";
+import { CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type IdEstilo, type Metrica } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
  * O estado é um singleton: a base continua tocando ao trocar de aba. */
@@ -25,6 +26,18 @@ interface Preferencias {
   compassos: Compasso[];
 }
 
+/** Garante 4 caixas por compasso (formatos antigos tinham só os acordes preenchidos, em lista). */
+function normalizarCompasso(c: Compasso): Compasso {
+  const v = compassoVazio(CAIXAS_POR_COMPASSO);
+  const lista = Array.isArray(c?.acordes) ? c.acordes : [];
+  const antigo = lista.every((a) => a !== null) && lista.length < CAIXAS_POR_COMPASSO;
+  const posicoes = antigo ? ([[0], [0, 2], [0, 2, 3]][lista.length - 1] ?? [0]) : lista.map((_, i) => i);
+  lista.slice(0, CAIXAS_POR_COMPASSO).forEach((a, i) => {
+    if (a && typeof a.g === "number") v.acordes[posicoes[i] ?? i] = a;
+  });
+  return v;
+}
+
 function lerPreferencias(): Preferencias {
   const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", estilo: "balada", compassos: basePadrao() };
   try {
@@ -35,7 +48,7 @@ function lerPreferencias(): Preferencias {
       bpm: Math.min(BPM_MAX_IMPROVISO, Math.max(BPM_MIN_IMPROVISO, Number(p.bpm) || 100)),
       metrica: METRICAS.some((m) => m.id === p.metrica) ? (p.metrica as Metrica) : "4/4",
       estilo: ["balada", "poprock", "funk", "samba", "swing"].includes(p.estilo as string) ? (p.estilo as IdEstilo) : "balada",
-      compassos: Array.isArray(p.compassos) && p.compassos.length > 0 ? p.compassos : basePadrao(),
+      compassos: Array.isArray(p.compassos) && p.compassos.length > 0 ? p.compassos.map(normalizarCompasso) : basePadrao(),
     };
   } catch {
     return padraoPrefs;
@@ -78,9 +91,6 @@ export function definirBpmImproviso(b: number) {
 }
 export function definirMetricaImproviso(m: Metrica) {
   improviso.metrica = m;
-  // Compassos com acordes demais para a nova métrica ficam só com os que cabem.
-  const max = METRICAS.find((x) => x.id === m)!.maxAcordes;
-  for (const c of improviso.compassos) if (c.acordes.length > max) c.acordes = c.acordes.slice(0, max);
   salvarImproviso();
 }
 export async function definirEstiloImproviso(e: IdEstilo) {
@@ -173,6 +183,26 @@ function agendarEm(tempo: number, fn: () => void) {
   avisos.add(t);
 }
 
+/** Último acorde preenchido antes deste compasso (circular). */
+function acordeAnterior(indice: number): Acorde | null {
+  const n = improviso.compassos.length;
+  for (let k = 1; k <= n; k++) {
+    const c = improviso.compassos[(((indice - k) % n) + n) % n];
+    for (let s = CAIXAS_POR_COMPASSO - 1; s >= 0; s--) if (c.acordes[s]) return c.acordes[s];
+  }
+  return null;
+}
+
+/** Primeiro acorde preenchido nos compassos seguintes (circular). */
+function acordeSeguinte(indice: number): Acorde | null {
+  const n = improviso.compassos.length;
+  for (let k = 1; k <= n; k++) {
+    const c = improviso.compassos[(indice + k) % n];
+    for (let s = 0; s < CAIXAS_POR_COMPASSO; s++) if (c.acordes[s]) return c.acordes[s];
+  }
+  return null;
+}
+
 function agendarPasso(tempo: number, duracaoPasso: number) {
   const m = METRICAS.find((x) => x.id === improviso.metrica)!;
   const est = estiloPorId(improviso.estilo);
@@ -181,28 +211,49 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   const indiceCompasso = Math.floor(passoGlobal / m.passos) % total;
   const p = passoGlobal % m.passos;
   const compasso = improviso.compassos[indiceCompasso];
-  const acordes = compasso.acordes.slice(0, m.maxAcordes);
-  if (acordes.length === 0) return;
+  const proxCompasso = improviso.compassos[(indiceCompasso + 1) % total];
 
-  const inicios = iniciosAcordes(acordes.length, improviso.metrica);
-  let ativo = 0;
-  for (let i = 0; i < inicios.length; i++) if (inicios[i] <= p) ativo = i;
-  const acorde: Acorde = acordes[ativo];
-  const eInicio = inicios.includes(p);
-  const fimAcorde = inicios[ativo + 1] ?? m.passos;
+  // Mudanças de acorde que valem neste compasso, ordenadas pelo passo em que realmente entram.
+  // Acorde antecipado entra 2 passos (uma colcheia) antes; na caixa 1 isso cai no fim do compasso anterior.
+  interface Mudanca {
+    eff: number;
+    acorde: Acorde;
+    barra: number;
+    slot: number;
+    inicia: boolean;
+  }
+  const mudancas: Mudanca[] = [];
+  compasso.acordes.forEach((a, s) => {
+    if (!a) return;
+    const base = inicioCaixa(s, improviso.metrica);
+    if (a.ant && s === 0) mudancas.push({ eff: 0, acorde: a, barra: indiceCompasso, slot: s, inicia: false });
+    else mudancas.push({ eff: Math.max(0, base - (a.ant ? 2 : 0)), acorde: a, barra: indiceCompasso, slot: s, inicia: true });
+  });
+  const cabeca = proxCompasso.acordes[0];
+  if (cabeca?.ant) mudancas.push({ eff: m.passos - 2, acorde: cabeca, barra: (indiceCompasso + 1) % total, slot: 0, inicia: true });
+  mudancas.sort((x, y) => x.eff - y.eff);
 
-  // Próximo acorde (para a nota de aproximação do baixo).
-  const proximo: Acorde = acordes[ativo + 1] ?? improviso.compassos[(indiceCompasso + 1) % total].acordes[0] ?? acorde;
+  let vigente: Mudanca | null = null;
+  for (const x of mudancas) if (x.eff <= p) vigente = x;
+  const acorde: Acorde | null = vigente?.acorde ?? acordeAnterior(indiceCompasso);
+  if (!acorde) return;
+  const eInicio = !!vigente && vigente.inicia && vigente.eff === p;
+  const seguinte = mudancas.find((x) => x.eff > p);
+  const fimAcorde = seguinte ? seguinte.eff : m.passos;
+  const proximo: Acorde = seguinte?.acorde ?? acordeSeguinte(indiceCompasso) ?? acorde;
+  const ativo = vigente && vigente.barra === indiceCompasso ? vigente.slot : -1;
 
   const balanco = est.swing && improviso.metrica === "4/4" && p % 4 === 2 ? duracaoPasso * 0.67 : 0;
   const t = tempo + balanco;
   const { comp, baixo, bateria } = trio();
 
-  if (eInicio) {
+  if (eInicio || p === 0) {
     const volta = Math.floor(passoGlobal / (m.passos * total));
+    const barraAtual = eInicio && vigente ? vigente.barra : indiceCompasso;
+    const slotAtual = eInicio && vigente ? vigente.slot : ativo;
     agendarEm(tempo, () => {
-      improviso.compassoAtual = indiceCompasso;
-      improviso.acordeAtual = ativo;
+      improviso.compassoAtual = barraAtual;
+      improviso.acordeAtual = slotAtual;
       improviso.volta = volta;
     });
   }
@@ -305,7 +356,7 @@ export function alternarImproviso() {
 // Edição da base
 
 export function adicionarCompassoImproviso() {
-  improviso.compassos.push({ acordes: [{ g: 0, q: "maj" }] });
+  improviso.compassos.push(compassoVazio(CAIXAS_POR_COMPASSO));
   salvarImproviso();
 }
 export function removerCompassoImproviso(i: number) {
@@ -316,24 +367,23 @@ export function removerCompassoImproviso(i: number) {
 export function duplicarCompassoImproviso(i: number) {
   const c = improviso.compassos[i];
   if (!c) return;
-  improviso.compassos.splice(i + 1, 0, { acordes: c.acordes.map((a) => ({ ...a })) });
+  improviso.compassos.splice(i + 1, 0, { acordes: c.acordes.map((a) => (a ? { ...a } : null)) });
   salvarImproviso();
 }
-export function adicionarAcordeImproviso(i: number, a: Acorde): boolean {
-  const max = METRICAS.find((x) => x.id === improviso.metrica)!.maxAcordes;
+export function definirAcordeImproviso(i: number, j: number, a: Acorde | null) {
   const c = improviso.compassos[i];
-  if (!c || c.acordes.length >= max) return false;
-  c.acordes.push({ ...a });
+  if (!c) return;
+  const antes = c.acordes[j];
+  c.acordes[j] = a ? { ...a, ...(antes?.ant ? { ant: true } : {}) } : null;
   salvarImproviso();
-  return true;
 }
-export function removerAcordeImproviso(i: number, j: number) {
-  const c = improviso.compassos[i];
-  if (!c || c.acordes.length <= 1) return;
-  c.acordes.splice(j, 1);
+export function alternarAnteciparImproviso(i: number, j: number) {
+  const a = improviso.compassos[i]?.acordes[j];
+  if (!a) return;
+  a.ant = !a.ant;
   salvarImproviso();
 }
 export function limparBaseImproviso() {
-  improviso.compassos = [{ acordes: [{ g: 0, q: "maj" }] }];
+  improviso.compassos = [compassoVazio(CAIXAS_POR_COMPASSO)];
   salvarImproviso();
 }

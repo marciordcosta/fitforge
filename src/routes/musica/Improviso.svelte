@@ -13,36 +13,41 @@
     adicionarCompassoImproviso,
     removerCompassoImproviso,
     duplicarCompassoImproviso,
-    adicionarAcordeImproviso,
-    removerAcordeImproviso,
+    definirAcordeImproviso,
+    alternarAnteciparImproviso,
   } from "../../lib/musica/improviso.svelte";
-  import { GRAUS, NOMES_TOM, QUALIDADES, cifra, grauRomano, nomeTom, type Qualidade } from "../../lib/musica/harmonia";
+  import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
   import { ESTILOS, METRICAS } from "../../lib/musica/estilos";
 
-  let sel = $state(0);
-  let grau = $state(0);
-  let qual = $state<Qualidade>("maj");
-  let cheio = $state(false);
+  // Texto em edição de cada caixa ("compasso-caixa"). Só some quando o acorde é aceito ou a caixa fica vazia.
+  let rascunhos = $state<Record<string, string>>({});
 
-  const maxAcordes = $derived(METRICAS.find((m) => m.id === improviso.metrica)!.maxAcordes);
-  const selecionado = $derived(improviso.compassos[Math.min(sel, improviso.compassos.length - 1)]);
-  const indiceSel = $derived(Math.min(sel, improviso.compassos.length - 1));
-
-  function adicionar() {
-    cheio = !adicionarAcordeImproviso(indiceSel, { g: grau, q: qual });
+  function texto(i: number, j: number): string {
+    const k = `${i}-${j}`;
+    if (k in rascunhos) return rascunhos[k];
+    const a = improviso.compassos[i].acordes[j];
+    return a ? cifra(a, improviso.tom) : "";
   }
-  function novoCompasso() {
-    adicionarCompassoImproviso();
-    sel = improviso.compassos.length - 1;
-    cheio = false;
+  function invalido(i: number, j: number): boolean {
+    const k = `${i}-${j}`;
+    return k in rascunhos && rascunhos[k].trim() !== "" && lerCifra(rascunhos[k], improviso.tom) === null;
   }
-  function remover() {
-    removerCompassoImproviso(indiceSel);
-    sel = Math.max(0, indiceSel - 1);
+  function confirmar(i: number, j: number) {
+    const k = `${i}-${j}`;
+    if (!(k in rascunhos)) return;
+    const t = rascunhos[k].trim();
+    if (t === "") {
+      definirAcordeImproviso(i, j, null);
+    } else {
+      const a = lerCifra(t, improviso.tom);
+      if (!a) return; // continua vermelho até corrigir
+      definirAcordeImproviso(i, j, a);
+    }
+    delete rascunhos[k];
   }
-  function duplicar() {
-    duplicarCompassoImproviso(indiceSel);
-    sel = indiceSel + 1;
+  function aoRemoverCompasso(i: number) {
+    removerCompassoImproviso(i);
+    rascunhos = {};
   }
   function aoDigitarBpm(e: Event) {
     const alvo = e.currentTarget as HTMLInputElement;
@@ -119,69 +124,54 @@
   </div>
 
   <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
-  <div class="base">
-    {#each improviso.compassos as c, i (i)}
-      <button
-        class="compasso"
-        class:selecionado={indiceSel === i}
-        class:soando={improviso.tocando && improviso.compassoAtual === i}
-        onclick={() => {
-          sel = i;
-          cheio = false;
-        }}
-      >
-        <span class="num">{i + 1}</span>
-        <span class="cifras">
-          {#each c.acordes.slice(0, maxAcordes) as a, j (j)}
-            <span class="acorde" class:agora={improviso.tocando && improviso.compassoAtual === i && improviso.acordeAtual === j}>
-              <b>{cifra(a, improviso.tom)}</b>
-              <small>{grauRomano(a)}</small>
-            </span>
-          {/each}
-        </span>
-      </button>
-    {/each}
-    <button class="compasso novo" onclick={novoCompasso} aria-label="Adicionar compasso">+</button>
-  </div>
-
-  {#if selecionado}
-    <div class="painel">
-      <div class="topo-edicao">
-        <span class="rotulo">Compasso {indiceSel + 1}</span>
+  <p class="dica">
+    Digite o acorde em cada tempo (ex.: Dm7, F#maj7, Bb, Em7b5). Caixa vazia mantém o acorde anterior. O
+    <b>♪</b> faz o acorde entrar meio tempo antes (mudança quebrada).
+  </p>
+  {#each improviso.compassos as c, i (i)}
+    <div class="compasso" class:soando={improviso.tocando && improviso.compassoAtual === i}>
+      <div class="topo-compasso">
+        <span class="num">Compasso {i + 1}</span>
         <span class="acoes-compasso">
-          <button class="link" onclick={duplicar}>Duplicar</button>
-          <button class="link perigo" disabled={improviso.compassos.length <= 1} onclick={remover}>Remover</button>
+          <button class="link" onclick={() => duplicarCompassoImproviso(i)}>Duplicar</button>
+          <button class="link perigo" disabled={improviso.compassos.length <= 1} onclick={() => aoRemoverCompasso(i)}>Remover</button>
         </span>
       </div>
-      <div class="chips">
-        {#each selecionado.acordes as a, j (j)}
-          <span class="chip-acorde">
-            {cifra(a, improviso.tom)} <small>{grauRomano(a)}</small>
+      <div class="caixas">
+        {#each c.acordes as a, j (j)}
+          <div class="caixa">
+            <input
+              class="campo"
+              class:invalido={invalido(i, j)}
+              class:agora={improviso.tocando && improviso.compassoAtual === i && improviso.acordeAtual === j}
+              type="text"
+              autocapitalize="off"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="done"
+              placeholder={String(j + 1)}
+              aria-label={`Acorde do tempo ${j + 1}, compasso ${i + 1}`}
+              value={texto(i, j)}
+              oninput={(e) => (rascunhos[`${i}-${j}`] = e.currentTarget.value)}
+              onchange={() => confirmar(i, j)}
+              onblur={() => confirmar(i, j)}
+              onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
             <button
-              aria-label="Remover acorde"
-              disabled={selecionado.acordes.length <= 1}
-              onclick={() => removerAcordeImproviso(indiceSel, j)}>✕</button
+              class="ant"
+              class:ligado={a?.ant}
+              disabled={!a}
+              aria-label="Antecipar meio tempo"
+              aria-pressed={!!a?.ant}
+              onclick={() => alternarAnteciparImproviso(i, j)}>♪</button
             >
-          </span>
+          </div>
         {/each}
       </div>
-
-      <span class="rotulo">Grau</span>
-      <div class="grade-tons">
-        {#each GRAUS as g, n (n)}
-          <button class="chip" class:ativo={grau === n} onclick={() => (grau = n)}>{g}</button>
-        {/each}
-      </div>
-      <span class="rotulo">Tipo</span>
-      <div class="chips">
-        {#each QUALIDADES as q (q.q)}
-          <button class="chip" class:ativo={qual === q.q} onclick={() => (qual = q.q)}>{q.rotulo}</button>
-        {/each}
-      </div>
-      <button class="adicionar" onclick={adicionar}>+ Adicionar {cifra({ g: grau, q: qual }, improviso.tom)} ({GRAUS[grau]})</button>
-      {#if cheio}<p class="erro">Este compasso já tem {maxAcordes} acordes em {improviso.metrica}.</p>{/if}
     </div>
-  {/if}
+  {/each}
+  <button class="novo" onclick={adicionarCompassoImproviso}>+ Compasso</button>
 </div>
 
 <style>
@@ -351,69 +341,30 @@
     opacity: 0.5;
     cursor: default;
   }
-  .base {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-2);
+  .dica {
+    margin: 0 0 var(--space-3);
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
   }
   .compasso {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-height: 76px;
+    margin-bottom: var(--space-2);
     padding: var(--space-3);
     border: 1px solid var(--surface-border);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
     background: var(--surface-card);
-    color: var(--surface-fg);
-    font-family: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .compasso.selecionado {
-    border-color: var(--color-primary);
   }
   .compasso.soando {
     background: var(--color-success-bg);
   }
-  .compasso.novo {
-    align-items: center;
-    color: var(--color-primary);
-    font-size: 28px;
-  }
-  .num {
-    position: absolute;
-    top: 4px;
-    right: 8px;
-    font-size: 11px;
-    color: var(--surface-muted);
-  }
-  .cifras {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-3);
-  }
-  .acorde {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.15;
-  }
-  .acorde b {
-    font-size: var(--font-size-base);
-  }
-  .acorde small,
-  .chip-acorde small {
-    font-size: 11px;
-    color: var(--surface-muted);
-  }
-  .acorde.agora b {
-    color: var(--color-success);
-  }
-  .topo-edicao {
+  .topo-compasso {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    margin-bottom: var(--space-2);
+  }
+  .num {
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
   }
   .acoes-compasso {
     display: flex;
@@ -429,35 +380,78 @@
     cursor: pointer;
   }
   .link.perigo {
-    color: var(--color-negative, #e5484d);
+    color: var(--color-negative);
   }
   .link:disabled {
     opacity: 0.4;
   }
-  .chip-acorde {
-    display: inline-flex;
-    align-items: center;
+  .caixas {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
     gap: var(--space-2);
-    height: 40px;
-    padding: 0 var(--space-2) 0 var(--space-3);
+  }
+  .caixa {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .campo {
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    padding: 0 4px;
     border: 1px solid var(--surface-border);
     border-radius: var(--radius-md);
     background: var(--surface-bg);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-base);
     font-weight: 700;
+    text-align: center;
   }
-  .chip-acorde button {
-    border: none;
-    background: none;
+  .campo::placeholder {
+    color: var(--surface-muted);
+    font-weight: 400;
+  }
+  .campo:focus {
+    outline: none;
+    border-color: var(--color-primary);
+  }
+  .campo.invalido,
+  .campo.invalido:focus {
+    border-color: var(--color-negative);
+  }
+  .campo.agora {
+    border-color: var(--color-success);
+    color: var(--color-success);
+  }
+  .ant {
+    height: 26px;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: transparent;
     color: var(--surface-muted);
     font-size: 14px;
     cursor: pointer;
   }
-  .adicionar {
-    height: 48px;
-    border: none;
-    border-radius: var(--radius-md);
+  .ant.ligado {
+    border-color: var(--color-primary);
     background: var(--color-primary);
     color: var(--color-primary-fg);
+  }
+  .ant:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .novo {
+    width: 100%;
+    height: 48px;
+    margin-top: var(--space-2);
+    border: 1px dashed var(--surface-border);
+    border-radius: var(--radius-lg);
+    background: none;
+    color: var(--color-primary);
     font-family: inherit;
     font-size: var(--font-size-base);
     font-weight: 800;

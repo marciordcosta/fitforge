@@ -5,8 +5,8 @@ export type Metrica = "4/4" | "3/4" | "6/8";
 
 export const METRICAS: { id: Metrica; num: number; den: number; passos: number; maxAcordes: number }[] = [
   { id: "4/4", num: 4, den: 4, passos: 16, maxAcordes: 4 },
-  { id: "3/4", num: 3, den: 4, passos: 12, maxAcordes: 3 },
-  { id: "6/8", num: 6, den: 8, passos: 12, maxAcordes: 2 },
+  { id: "3/4", num: 3, den: 4, passos: 12, maxAcordes: 4 },
+  { id: "6/8", num: 6, den: 8, passos: 12, maxAcordes: 4 },
 ];
 
 export type SomBateria = "kick" | "snare" | "hihat-closed" | "hihat-open" | "ride" | "clave" | "cowbell" | "crash";
@@ -61,11 +61,13 @@ export function estiloPorId(id: IdEstilo): Estilo {
   return ESTILOS.find((e) => e.id === id) ?? ESTILOS[0];
 }
 
-/** Passos em que cada acorde do compasso começa (divide o compasso em partes iguais por tempo). */
-export function iniciosAcordes(n: number, metrica: Metrica): number[] {
-  if (metrica === "4/4") return ([[0], [0, 8], [0, 8, 12], [0, 4, 8, 12]] as number[][])[Math.min(n, 4) - 1] ?? [0];
-  if (metrica === "3/4") return ([[0], [0, 6], [0, 4, 8]] as number[][])[Math.min(n, 3) - 1] ?? [0];
-  return n >= 2 ? [0, 6] : [0];
+/** Cada compasso tem 4 caixas de acorde, que o dividem em quatro partes iguais. */
+export const CAIXAS_POR_COMPASSO = 4;
+
+/** Passo (semicolcheia) em que começa a caixa `slot` do compasso. */
+export function inicioCaixa(slot: number, metrica: Metrica): number {
+  const m = METRICAS.find((x) => x.id === metrica)!;
+  return (slot * m.passos) / CAIXAS_POR_COMPASSO;
 }
 
 const passos = (de: number, ate: number, cada: number) => {

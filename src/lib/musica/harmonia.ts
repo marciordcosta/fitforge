@@ -1,31 +1,26 @@
-/** Teoria básica do Improviso: acordes em graus (independentes do tom), cifras e notas. */
+/** Teoria básica do Improviso: acordes guardados em graus (independentes do tom), cifras e notas. */
 
-export type Qualidade = "maj" | "m" | "7" | "maj7" | "m7" | "m7b5" | "dim" | "sus4";
+export type Qualidade =
+  | "maj" | "m" | "7" | "maj7" | "m7" | "m7b5" | "dim" | "sus4"
+  | "6" | "m6" | "9" | "m9" | "maj9" | "aug" | "dim7" | "sus2" | "7sus4" | "add9" | "13";
 
 /** Um acorde da base: `g` = semitons acima da tônica (0 = I, 7 = V…). */
 export interface Acorde {
   g: number;
   q: Qualidade;
+  /** Mudança "quebrada": o acorde entra uma colcheia antes do tempo da caixa. */
+  ant?: boolean;
 }
 
+/** Um compasso tem uma caixa por tempo; caixa vazia (null) mantém o acorde anterior. */
 export interface Compasso {
-  acordes: Acorde[];
+  acordes: (Acorde | null)[];
 }
 
 export const NOMES_TOM = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
-
-export const GRAUS = ["I", "♭II", "II", "♭III", "III", "IV", "♯IV", "V", "♭VI", "VI", "♭VII", "VII"];
-
-export const QUALIDADES: { q: Qualidade; rotulo: string }[] = [
-  { q: "maj", rotulo: "maior" },
-  { q: "m", rotulo: "menor" },
-  { q: "7", rotulo: "7" },
-  { q: "maj7", rotulo: "maj7" },
-  { q: "m7", rotulo: "m7" },
-  { q: "m7b5", rotulo: "m7♭5" },
-  { q: "dim", rotulo: "dim" },
-  { q: "sus4", rotulo: "sus4" },
-];
+const NOMES_SUSTENIDO = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+/** Tons que se escrevem com sustenidos (os demais, com bemóis). */
+const TONS_SUSTENIDOS = [2, 4, 6, 7, 9, 11];
 
 const INTERVALOS: Record<Qualidade, number[]> = {
   maj: [0, 4, 7],
@@ -36,76 +31,118 @@ const INTERVALOS: Record<Qualidade, number[]> = {
   m7b5: [0, 3, 6, 10],
   dim: [0, 3, 6],
   sus4: [0, 5, 7],
+  "6": [0, 4, 7, 9],
+  m6: [0, 3, 7, 9],
+  "9": [0, 4, 7, 10, 2],
+  m9: [0, 3, 7, 10, 2],
+  maj9: [0, 4, 7, 11, 2],
+  aug: [0, 4, 8],
+  dim7: [0, 3, 6, 9],
+  sus2: [0, 2, 7],
+  "7sus4": [0, 5, 7, 10],
+  add9: [0, 4, 7, 2],
+  "13": [0, 4, 7, 10, 9],
 };
 
 const SUFIXO_CIFRA: Record<Qualidade, string> = {
-  maj: "",
-  m: "m",
-  "7": "7",
-  maj7: "maj7",
-  m7: "m7",
-  m7b5: "m7♭5",
-  dim: "dim",
-  sus4: "sus4",
+  maj: "", m: "m", "7": "7", maj7: "maj7", m7: "m7", m7b5: "m7♭5", dim: "dim", sus4: "sus4",
+  "6": "6", m6: "m6", "9": "9", m9: "m9", maj9: "maj9", aug: "aug", dim7: "dim7", sus2: "sus2", "7sus4": "7sus4", add9: "add9", "13": "13",
 };
 
-const MENOR: Qualidade[] = ["m", "m7", "m7b5", "dim"];
+/** Sufixos aceitos na digitação (sem espaços), e a qualidade que cada um representa. */
+const SUFIXOS: Record<string, Qualidade> = {
+  "": "maj", maj: "maj", M: "maj",
+  m: "m", min: "m", "-": "m",
+  "7": "7", dom7: "7",
+  maj7: "maj7", M7: "maj7", ma7: "maj7", "Δ": "maj7", "Δ7": "maj7", "△": "maj7", "△7": "maj7",
+  m7: "m7", min7: "m7", "-7": "m7",
+  m7b5: "m7b5", min7b5: "m7b5", "-7b5": "m7b5", "ø": "m7b5", "ø7": "m7b5",
+  dim: "dim", o: "dim", "°": "dim",
+  dim7: "dim7", o7: "dim7", "°7": "dim7",
+  sus4: "sus4", sus: "sus4", sus2: "sus2",
+  "7sus4": "7sus4", "7sus": "7sus4",
+  "6": "6", maj6: "6", M6: "6",
+  m6: "m6", min6: "m6", "-6": "m6",
+  "9": "9", m9: "m9", min9: "m9", "-9": "m9",
+  maj9: "maj9", M9: "maj9", "Δ9": "maj9",
+  aug: "aug", "+": "aug", "#5": "aug",
+  add9: "add9",
+  "13": "13",
+};
+
+const PC_LETRA: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** Lê uma cifra digitada no tom dado (ex.: "Dm7", "F#maj7", "Bb"). Devolve null se não reconhecer. */
+export function lerCifra(texto: string, tom: number): Acorde | null {
+  const t = texto
+    .trim()
+    .replace(/\s+/g, "")
+    .replace(/[()]/g, "")
+    .replace(/♭/g, "b")
+    .replace(/♯/g, "#")
+    .replace(/−/g, "-");
+  if (!t) return null;
+  const letra = t[0].toUpperCase();
+  if (!(letra in PC_LETRA)) return null;
+  let pc = PC_LETRA[letra];
+  let resto = t.slice(1);
+  if (resto[0] === "#") {
+    pc += 1;
+    resto = resto.slice(1);
+  } else if (resto[0] === "b" && (resto.length === 1 || resto[1] !== "5" || resto.length > 2)) {
+    // "b" logo depois da letra é bemol ("Bb", "Ebm7"); "Bb5" não existe como acorde aqui.
+    pc -= 1;
+    resto = resto.slice(1);
+  }
+  const q = SUFIXOS[resto];
+  if (!q) return null;
+  return { g: (((pc - tom) % 12) + 12) % 12, q };
+}
 
 export function nomeTom(tom: number): string {
   return NOMES_TOM[((tom % 12) + 12) % 12].replace("b", "♭").replace("#", "♯");
 }
 
-/** Cifra do acorde no tom dado, ex.: tom 0 + {g:2,q:"m7"} → "Dm7". */
+/** Cifra do acorde no tom dado, ex.: tom 0 + {g:2,q:"m7"} → "Dm7". Escreve com bemóis ou sustenidos conforme o tom. */
 export function cifra(a: Acorde, tom: number): string {
-  return nomeTom(tom + a.g) + SUFIXO_CIFRA[a.q];
-}
-
-/** Grau em algarismos romanos: minúsculo para acordes menores, ex.: "ii7", "V7", "Imaj7". */
-export function grauRomano(a: Acorde): string {
-  const base = GRAUS[a.g];
-  const nome = MENOR.includes(a.q) ? base.toLowerCase() : base;
-  const suf: Record<Qualidade, string> = { maj: "", m: "", "7": "7", maj7: "maj7", m7: "7", m7b5: "ø", dim: "°", sus4: "sus4" };
-  return nome + suf[a.q];
+  const t = ((tom % 12) + 12) % 12;
+  const nomes = TONS_SUSTENIDOS.includes(t) ? NOMES_SUSTENIDO : NOMES_TOM;
+  return (nomes[(t + a.g) % 12] + SUFIXO_CIFRA[a.q]).replace("b", "♭").replace("#", "♯");
 }
 
 /** Notas MIDI do acorde para a mão que acompanha, sempre na faixa 55–66 (voicing estável entre acordes). */
 export function notasAcorde(a: Acorde, tom: number): number[] {
   const raiz = (tom + a.g) % 12;
-  return INTERVALOS[a.q].map((i) => {
-    const pc = (raiz + i) % 12;
-    return 55 + ((pc - 55 + 120) % 12);
-  });
+  const pcs = INTERVALOS[a.q].map((i) => (raiz + i) % 12);
+  return pcs.map((pc) => 55 + ((pc - 55 + 120) % 12));
 }
 
 /** Raiz do baixo na faixa grave (MIDI 36–47). */
-export function raizBaixo(a: Acorde, tom: number, oitavaExtra = 0): number {
-  const pc = (tom + a.g) % 12;
-  return 36 + ((pc - 36 + 120) % 12) + oitavaExtra * 12;
+export function raizBaixo(a: Acorde, tom: number): number {
+  return 36 + ((((tom + a.g) % 12) - 36 + 120) % 12);
 }
 
-/** Quinta do acorde, abaixo ou acima da raiz conforme couber na faixa do baixo. */
+/** Quinta do acorde (diminuta nos acordes diminutos), recolhida para a faixa do baixo. */
 export function quintaBaixo(a: Acorde, tom: number): number {
   const r = raizBaixo(a, tom);
-  const q = a.q === "m7b5" || a.q === "dim" ? 6 : 7;
+  const q = a.q === "m7b5" || a.q === "dim" || a.q === "dim7" ? 6 : a.q === "aug" ? 8 : 7;
   return r + q > 50 ? r + q - 12 : r + q;
 }
 
 /** Terça do acorde (para linhas de baixo caminhando). */
 export function tercaBaixo(a: Acorde, tom: number): number {
   const r = raizBaixo(a, tom);
-  const t = a.q === "sus4" ? 5 : MENOR.includes(a.q) ? 3 : 4;
+  const menor: Qualidade[] = ["m", "m7", "m7b5", "dim", "dim7", "m6", "m9"];
+  const t = a.q === "sus4" || a.q === "7sus4" ? 5 : a.q === "sus2" ? 2 : menor.includes(a.q) ? 3 : 4;
   return r + t;
 }
 
-export function acordeDefault(): Acorde {
-  return { g: 0, q: "maj" };
+export function compassoVazio(caixas: number): Compasso {
+  return { acordes: Array.from({ length: caixas }, () => null) };
 }
 
+/** ii–V–I de exemplo em 4/4 (uma caixa por tempo; a primeira de cada compasso preenchida). */
 export function basePadrao(): Compasso[] {
-  return [
-    { acordes: [{ g: 2, q: "m7" }] },
-    { acordes: [{ g: 7, q: "7" }] },
-    { acordes: [{ g: 0, q: "maj7" }] },
-    { acordes: [{ g: 0, q: "maj7" }] },
-  ];
+  const c = (a: Acorde): Compasso => ({ acordes: [a, null, null, null] });
+  return [c({ g: 2, q: "m7" }), c({ g: 7, q: "7" }), c({ g: 0, q: "maj7" }), c({ g: 0, q: "maj7" })];
 }
