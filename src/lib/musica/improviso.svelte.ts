@@ -348,8 +348,8 @@ function mixer(): Canais {
     return g;
   };
   canais = {
-    comp: canal(true, { limiar: -28, razao: 5, ganho: 1.5 }),
-    baixo: canal(true, { limiar: -22, razao: 4, ganho: 1.25 }),
+    comp: canal(true, { limiar: -28, razao: 5, ganho: 0.8 }),
+    baixo: canal(true, { limiar: -22, razao: 4, ganho: 0.75 }),
     bateria: canal(true),
     metronomo: canal(false),
   };
