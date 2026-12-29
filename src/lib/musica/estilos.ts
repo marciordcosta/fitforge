@@ -34,7 +34,25 @@ export type FonteSom =
   | { tipo: "piano" } // piano de cauda
   | { tipo: "ep"; nome: "WurlitzerEP200" | "CP80" | "PianetT" } // piano elétrico
   | { tipo: "contrabaixo" } // contrabaixo acústico (pizzicato)
-  | { tipo: "sf"; nome: string }; // banco MusyngKite (violão, guitarra, baixo elétrico)
+  | { tipo: "sf"; nome: string } // banco MusyngKite (violão, guitarra, baixo elétrico)
+  | { tipo: "gm"; banco: number; programa: number } // banco GeneralUser GS (instrumentos e kits de bateria)
+  | { tipo: "lm2" }; // bateria LM-2 (máquina de ritmo com gravações)
+
+/** Notas General MIDI de cada peça da bateria, para os kits do banco GeneralUser GS. */
+export const NOTA_GM: Record<SomBateria, number> = {
+  kick: 36,
+  snare: 38,
+  "hihat-closed": 42,
+  "hihat-open": 46,
+  ride: 51,
+  clave: 37, // aro da caixa (cross-stick)
+  cowbell: 56,
+  crash: 49,
+  cabasa: 69,
+  tambourine: 54,
+  conga: 63,
+  tom: 47,
+};
 
 export interface HitBateria {
   passo: number;
@@ -61,13 +79,10 @@ export interface Padrao {
   baixo: HitBaixo[];
 }
 
+/** Levada: como cada instrumento toca. O som (biblioteca) de cada instrumento é escolhido à parte. */
 export interface Estilo {
   id: IdEstilo;
   nome: string;
-  /** Instrumento de acompanhamento. */
-  comp: FonteSom;
-  /** Instrumento do baixo. */
-  baixo: FonteSom;
   /** Intervalo (s) entre as notas do acorde, para dar a pegada de violão. 0 = acorde de uma vez. */
   arpejo: number;
   /** Colcheias com balanço de tercina. */
@@ -75,11 +90,11 @@ export interface Estilo {
 }
 
 export const ESTILOS: Estilo[] = [
-  { id: "balada", nome: "Balada / pop", comp: { tipo: "piano" }, baixo: { tipo: "sf", nome: "electric_bass_finger" }, arpejo: 0.006, swing: false },
-  { id: "poprock", nome: "Pop-rock", comp: { tipo: "sf", nome: "electric_guitar_clean" }, baixo: { tipo: "sf", nome: "electric_bass_pick" }, arpejo: 0.012, swing: false },
-  { id: "funk", nome: "Funk", comp: { tipo: "ep", nome: "WurlitzerEP200" }, baixo: { tipo: "sf", nome: "electric_bass_finger" }, arpejo: 0, swing: false },
-  { id: "samba", nome: "Samba", comp: { tipo: "sf", nome: "acoustic_guitar_nylon" }, baixo: { tipo: "contrabaixo" }, arpejo: 0.014, swing: false },
-  { id: "swing", nome: "Swing / jazz", comp: { tipo: "piano" }, baixo: { tipo: "contrabaixo" }, arpejo: 0.008, swing: true },
+  { id: "balada", nome: "Balada / pop", arpejo: 0.006, swing: false },
+  { id: "poprock", nome: "Pop-rock", arpejo: 0.012, swing: false },
+  { id: "funk", nome: "Funk", arpejo: 0, swing: false },
+  { id: "samba", nome: "Samba", arpejo: 0.014, swing: false },
+  { id: "swing", nome: "Swing / jazz", arpejo: 0.008, swing: true },
 ];
 
 export function estiloPorId(id: IdEstilo): Estilo {

@@ -1,7 +1,9 @@
 import { Soundfont, DrumMachine, ElectricPiano, Smolken, SplendidGrandPiano, CacheStorage as CacheSmplr } from "smplr";
 import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmonia";
 import { arranjarPasso, novaMemoria } from "./arranjo";
-import { VARIACOES_BATERIA, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica } from "./estilos";
+import { InstrumentoSf2 } from "./sf2";
+import { SOM_PADRAO, SONS, somPorId, type CanalBanda } from "./sons";
+import { VARIACOES_BATERIA, NOTA_GM, AMOSTRA_BATERIA, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, padrao, type FonteSom, type IdEstilo, type Metrica } from "./estilos";
 
 /** Improviso: toca uma base (acordes em graus + estilo) em loop, no tom escolhido.
  * O estado é um singleton: a base continua tocando ao trocar de aba. */
@@ -14,10 +16,11 @@ interface Preferencias {
   tom: number;
   bpm: number;
   metrica: Metrica;
-  estilo: IdEstilo;
   compassos: Compasso[];
   volumes: Volumes;
   variacoes: Record<IdEstilo, number>;
+  levadas: Record<CanalBanda, IdEstilo>;
+  sons: Record<CanalBanda, string>;
 }
 
 export interface Volumes {
@@ -47,22 +50,36 @@ function limitarVolume(v: unknown, padrao: number): number {
   return v !== undefined && v !== null && Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : padrao;
 }
 
+function levadaValida(v: unknown): IdEstilo {
+  return ["balada", "poprock", "funk", "samba", "swing"].includes(v as string) ? (v as IdEstilo) : "balada";
+}
+
 function lerPreferencias(): Preferencias {
-  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", estilo: "balada", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO } };
+  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, variacoes: { ...VARIACOES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO } };
   try {
     const p = JSON.parse(localStorage.getItem(CHAVE) ?? "null") as Partial<Preferencias> | null;
     if (!p) return padraoPrefs;
+    const legado = (p as { estilo?: string }).estilo; // formato antigo: um estilo só para a banda toda
     return {
       tom: Number.isInteger(p.tom) ? ((p.tom as number) % 12 + 12) % 12 : 0,
       bpm: Math.min(BPM_MAX_IMPROVISO, Math.max(BPM_MIN_IMPROVISO, Number(p.bpm) || 100)),
       metrica: METRICAS.some((m) => m.id === p.metrica) ? (p.metrica as Metrica) : "4/4",
-      estilo: ["balada", "poprock", "funk", "samba", "swing"].includes(p.estilo as string) ? (p.estilo as IdEstilo) : "balada",
       compassos: Array.isArray(p.compassos) && p.compassos.length > 0 ? p.compassos.map(normalizarCompasso) : basePadrao(),
       volumes: {
         comp: limitarVolume(p.volumes?.comp, 80),
         baixo: limitarVolume(p.volumes?.baixo, 80),
         bateria: limitarVolume(p.volumes?.bateria, 80),
         metronomo: limitarVolume(p.volumes?.metronomo, 0),
+      },
+      levadas: {
+        comp: levadaValida(p.levadas?.comp ?? legado),
+        baixo: levadaValida(p.levadas?.baixo ?? legado),
+        bateria: levadaValida(p.levadas?.bateria ?? legado),
+      },
+      sons: {
+        comp: somPorId("comp", String(p.sons?.comp ?? "")).id,
+        baixo: somPorId("baixo", String(p.sons?.baixo ?? "")).id,
+        bateria: somPorId("bateria", String(p.sons?.bateria ?? "")).id,
       },
       variacoes: Object.fromEntries(
         (Object.keys(VARIACOES_PADRAO) as IdEstilo[]).map((id) => {
@@ -82,7 +99,8 @@ export const improviso = $state({
   tom: inicial.tom,
   bpm: inicial.bpm,
   metrica: inicial.metrica as Metrica,
-  estilo: inicial.estilo as IdEstilo,
+  levadas: inicial.levadas as Record<CanalBanda, IdEstilo>,
+  sons: inicial.sons as Record<CanalBanda, string>,
   compassos: inicial.compassos as Compasso[],
   volumes: inicial.volumes as Volumes,
   variacoes: inicial.variacoes as Record<IdEstilo, number>,
@@ -97,8 +115,8 @@ export const improviso = $state({
 });
 
 export function salvarImproviso() {
-  const { tom, bpm, metrica, estilo, compassos, volumes, variacoes } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ tom, bpm, metrica, estilo, compassos, volumes, variacoes }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes } = improviso;
+  localStorage.setItem(CHAVE, JSON.stringify({ tom, bpm, metrica, levadas, sons, compassos, volumes, variacoes }));
 }
 
 export function definirTomImproviso(t: number) {
@@ -123,14 +141,30 @@ export function definirVolumeImproviso(canal: keyof Volumes, v: number) {
 }
 /** Passa para a próxima variação de bateria do estilo atual (volta à primeira depois da última). */
 export function proximaVariacaoImproviso() {
-  const n = VARIACOES_BATERIA[improviso.estilo].length;
-  improviso.variacoes[improviso.estilo] = (improviso.variacoes[improviso.estilo] + 1) % n;
+  const id = improviso.levadas.bateria;
+  const n = VARIACOES_BATERIA[id].length;
+  improviso.variacoes[id] = (improviso.variacoes[id] + 1) % n;
   salvarImproviso();
 }
-export async function definirEstiloImproviso(e: IdEstilo) {
-  improviso.estilo = e;
+export function definirLevadaImproviso(canal: CanalBanda, id: IdEstilo) {
+  improviso.levadas[canal] = id;
   salvarImproviso();
-  if (improviso.tocando) await prepararInstrumentos();
+}
+/** Atalho: aplica a mesma levada aos três instrumentos. */
+export function aplicarLevadaATodos(id: IdEstilo) {
+  for (const c of ["comp", "baixo", "bateria"] as const) improviso.levadas[c] = id;
+  salvarImproviso();
+}
+export async function definirSomImproviso(canal: CanalBanda, id: string) {
+  improviso.sons[canal] = id;
+  salvarImproviso();
+  if (improviso.tocando) {
+    try {
+      await prepararInstrumentos();
+    } catch {
+      /* o erro já aparece na tela */
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -200,10 +234,10 @@ function mixer(): Canais {
 
 const intervalo = (de: number, ate: number) => Array.from({ length: ate - de + 1 }, (_, i) => de + i);
 
-function criarFonte(f: FonteSom, destino: GainNode, faixa: "comp" | "baixo"): Instrumento {
+function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda): Instrumento {
   armazenamento ??= new CacheSmplr("fitforge-smplr");
   const c = contexto();
-  const notas = faixa === "comp" ? intervalo(46, 78) : intervalo(33, 55);
+  const notas = faixa === "comp" ? intervalo(46, 78) : faixa === "baixo" ? intervalo(33, 55) : Object.values(NOTA_GM);
   switch (f.tipo) {
     case "piano":
       return new SplendidGrandPiano(c, {
@@ -216,6 +250,10 @@ function criarFonte(f: FonteSom, destino: GainNode, faixa: "comp" | "baixo"): In
       return new ElectricPiano(c, { instrument: f.nome, storage: armazenamento, destination: destino, volume: 105 }) as unknown as Instrumento;
     case "contrabaixo":
       return new Smolken(c, { instrument: "Pizzicato", storage: armazenamento, destination: destino, volume: 115 }) as unknown as Instrumento;
+    case "gm":
+      return new InstrumentoSf2(c, destino, { banco: f.banco, programa: f.programa, notas, volume: faixa === "bateria" ? 120 : faixa === "baixo" ? 125 : 105 }) as unknown as Instrumento;
+    case "lm2":
+      return new DrumMachine(c, { instrument: "LM-2", storage: armazenamento, destination: destino, volume: 105 }) as unknown as Instrumento;
     case "sf":
       return new Soundfont(c, {
         kit: "MusyngKite",
@@ -228,7 +266,7 @@ function criarFonte(f: FonteSom, destino: GainNode, faixa: "comp" | "baixo"): In
   }
 }
 
-function fonte(f: FonteSom, faixa: "comp" | "baixo"): Instrumento {
+function fonte(f: FonteSom, faixa: CanalBanda): Instrumento {
   const chave = `${faixa}:${JSON.stringify(f)}`;
   let i = instrumentos.get(chave);
   if (!i) {
@@ -238,19 +276,9 @@ function fonte(f: FonteSom, faixa: "comp" | "baixo"): Instrumento {
   return i;
 }
 
-function bateriaKit(): Instrumento {
-  let i = instrumentos.get("bateria");
-  if (!i) {
-    armazenamento ??= new CacheSmplr("fitforge-smplr");
-    i = new DrumMachine(contexto(), { instrument: "LM-2", storage: armazenamento, destination: mixer().bateria, volume: 105 }) as unknown as Instrumento;
-    instrumentos.set("bateria", i);
-  }
-  return i;
-}
-
 function trio() {
-  const e = estiloPorId(improviso.estilo);
-  return { comp: fonte(e.comp, "comp"), baixo: fonte(e.baixo, "baixo"), bateria: bateriaKit() };
+  const f = (canal: CanalBanda) => fonte(somPorId(canal, improviso.sons[canal]).fonte, canal);
+  return { comp: f("comp"), baixo: f("baixo"), bateria: f("bateria") };
 }
 
 async function prepararInstrumentos(): Promise<void> {
@@ -331,8 +359,10 @@ function acordeSeguinte(indice: number): Acorde | null {
 
 function agendarPasso(tempo: number, duracaoPasso: number) {
   const m = METRICAS.find((x) => x.id === improviso.metrica)!;
-  const est = estiloPorId(improviso.estilo);
-  const pad = padrao(improviso.estilo, improviso.metrica, improviso.variacoes[improviso.estilo]);
+  const estComp = estiloPorId(improviso.levadas.comp);
+  const estBateria = estiloPorId(improviso.levadas.bateria);
+  const pad = padrao(improviso.levadas.bateria, improviso.metrica, improviso.variacoes[improviso.levadas.bateria]);
+  const bateriaGm = somPorId("bateria", improviso.sons.bateria).fonte.tipo === "gm";
   const total = improviso.compassos.length;
   const indiceCompasso = Math.floor(passoGlobal / m.passos) % total;
   const p = passoGlobal % m.passos;
@@ -369,7 +399,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   const proximo: Acorde = seguinte?.acorde ?? acordeSeguinte(indiceCompasso) ?? acorde;
   const ativo = vigente && vigente.barra === indiceCompasso ? vigente.slot : -1;
 
-  const balanco = est.swing && improviso.metrica === "4/4" && p % 4 === 2 ? duracaoPasso * 0.67 : 0;
+  const balanco = estBateria.swing && improviso.metrica === "4/4" && p % 4 === 2 ? duracaoPasso * 0.67 : 0;
   const t = tempo + balanco;
   const { comp, baixo, bateria } = trio();
 
@@ -389,7 +419,9 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   if (improviso.volumes.metronomo > 0 && pulsos.includes(p)) clique(tempo, p === 0);
 
   const saida = arranjarPasso({
-    estilo: improviso.estilo,
+    estiloComp: improviso.levadas.comp,
+    estiloBaixo: improviso.levadas.baixo,
+    estiloBateria: improviso.levadas.bateria,
     metrica: improviso.metrica,
     tom: improviso.tom,
     passo: p,
@@ -407,7 +439,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   });
 
   for (const h of saida.bateria) {
-    bateria.start({ note: AMOSTRA_BATERIA[h.som], time: t + atraso(0.01), velocity: forca(h.vel, 110) });
+    bateria.start({ note: bateriaGm ? NOTA_GM[h.som] : AMOSTRA_BATERIA[h.som], time: t + atraso(0.01), velocity: forca(h.vel, 110) });
   }
 
   if (saida.comp) {
@@ -415,7 +447,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     const ordem = dir === "u" ? [...notas].reverse() : notas;
     const segundos = dur * duracaoPasso * 0.97;
     ordem.forEach((nota, i) => {
-      comp.start({ note: nota, time: t + atraso(0.01) + i * est.arpejo, duration: segundos, velocity: forca(vel, 125) });
+      comp.start({ note: nota, time: t + atraso(0.01) + i * estComp.arpejo, duration: segundos, velocity: forca(vel, 125) });
     });
   }
 

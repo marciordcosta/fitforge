@@ -9,7 +9,9 @@
     definirTomImproviso,
     definirBpmImproviso,
     definirMetricaImproviso,
-    definirEstiloImproviso,
+    definirLevadaImproviso,
+    definirSomImproviso,
+    aplicarLevadaATodos,
     definirVolumeImproviso,
     proximaVariacaoImproviso,
     adicionarCompassoImproviso,
@@ -20,14 +22,14 @@
   } from "../../lib/musica/improviso.svelte";
   import { NOMES_TOM, cifra, lerCifra, nomeTom } from "../../lib/musica/harmonia";
   import { ESTILOS, METRICAS, VARIACOES_BATERIA } from "../../lib/musica/estilos";
+  import { SONS } from "../../lib/musica/sons";
 
-  const CANAIS = [
+  const INSTRUMENTOS = [
     { chave: "comp", nome: "Acordes" },
     { chave: "baixo", nome: "Baixo" },
     { chave: "bateria", nome: "Bateria" },
-    { chave: "metronomo", nome: "Metrônomo" },
   ] as const;
-  const nomeVariacao = $derived(VARIACOES_BATERIA[improviso.estilo][improviso.variacoes[improviso.estilo]]);
+  const nomeVariacao = $derived(VARIACOES_BATERIA[improviso.levadas.bateria][improviso.variacoes[improviso.levadas.bateria]]);
 
   // Texto em edição de cada caixa ("compasso-caixa"). Só some quando o acorde é aceito ou a caixa fica vazia.
   let rascunhos = $state<Record<string, string>>({});
@@ -97,14 +99,6 @@
 
   <div class="painel">
     <div class="bloco">
-      <span class="rotulo">Estilo</span>
-      <div class="chips">
-        {#each ESTILOS as e (e.id)}
-          <button class="chip" class:ativo={improviso.estilo === e.id} onclick={() => definirEstiloImproviso(e.id)}>{e.nome}</button>
-        {/each}
-      </div>
-    </div>
-    <div class="bloco">
       <span class="rotulo">Compasso</span>
       <div class="chips">
         {#each METRICAS as m (m.id)}
@@ -134,28 +128,77 @@
   </div>
 
   <div class="painel">
-    <span class="rotulo">Mixer</span>
-    {#each CANAIS as c (c.chave)}
+    <span class="rotulo">Atalho: mesma levada para todos</span>
+    <div class="chips">
+      {#each ESTILOS as e (e.id)}
+        <button
+          class="chip"
+          class:ativo={INSTRUMENTOS.every((i) => improviso.levadas[i.chave] === e.id)}
+          onclick={() => aplicarLevadaATodos(e.id)}>{e.nome}</button
+        >
+      {/each}
+    </div>
+  </div>
+
+  {#each INSTRUMENTOS as inst (inst.chave)}
+    <div class="painel instrumento">
+      <span class="instr-nome">{inst.nome}</span>
+      <label class="seletor">
+        <span>Som</span>
+        <select value={improviso.sons[inst.chave]} onchange={(e) => definirSomImproviso(inst.chave, e.currentTarget.value)}>
+          {#each SONS[inst.chave] as som (som.id)}
+            <option value={som.id}>{som.nome}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="seletor">
+        <span>Levada</span>
+        <select value={improviso.levadas[inst.chave]} onchange={(e) => definirLevadaImproviso(inst.chave, e.currentTarget.value as (typeof ESTILOS)[number]["id"])}>
+          {#each ESTILOS as est (est.id)}
+            <option value={est.id}>{est.nome}</option>
+          {/each}
+        </select>
+      </label>
+      {#if inst.chave === "bateria"}
+        <button class="variar" onclick={proximaVariacaoImproviso}>
+          <span>Variação: <b>{nomeVariacao}</b></span>
+          <span class="trocar">Variar ⟳</span>
+        </button>
+      {/if}
       <div class="canal">
-        <span class="canal-nome">{c.nome}</span>
+        <span class="canal-nome">Volume</span>
         <input
           class="deslizante"
           type="range"
           min="0"
           max="100"
           step="1"
-          value={improviso.volumes[c.chave]}
-          style={`--p:${improviso.volumes[c.chave]}%`}
-          oninput={(e) => definirVolumeImproviso(c.chave, Number(e.currentTarget.value))}
-          aria-label={`Volume: ${c.nome}`}
+          value={improviso.volumes[inst.chave]}
+          style={`--p:${improviso.volumes[inst.chave]}%`}
+          oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))}
+          aria-label={`Volume: ${inst.nome}`}
         />
-        <span class="canal-valor">{improviso.volumes[c.chave]}</span>
+        <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
       </div>
-    {/each}
-    <button class="variar" onclick={proximaVariacaoImproviso}>
-      <span>Bateria: <b>{nomeVariacao}</b></span>
-      <span class="trocar">Variar ⟳</span>
-    </button>
+    </div>
+  {/each}
+
+  <div class="painel">
+    <div class="canal">
+      <span class="canal-nome">Metrônomo</span>
+      <input
+        class="deslizante"
+        type="range"
+        min="0"
+        max="100"
+        step="1"
+        value={improviso.volumes.metronomo}
+        style={`--p:${improviso.volumes.metronomo}%`}
+        oninput={(e) => definirVolumeImproviso("metronomo", Number(e.currentTarget.value))}
+        aria-label="Volume: metrônomo"
+      />
+      <span class="canal-valor">{improviso.volumes.metronomo}</span>
+    </div>
   </div>
 
   <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
@@ -375,6 +418,31 @@
   .tocar:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+  .instrumento {
+    gap: var(--space-3);
+  }
+  .instr-nome {
+    font-weight: 800;
+  }
+  .seletor {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: var(--font-size-sm);
+    color: var(--surface-muted);
+  }
+  .seletor select {
+    min-width: 0;
+    height: 44px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-bg);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-base);
   }
   .canal {
     display: grid;

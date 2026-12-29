@@ -24,7 +24,9 @@ export function novaMemoria(): Memoria {
 }
 
 export interface ContextoPasso {
-  estilo: IdEstilo;
+  estiloComp: IdEstilo;
+  estiloBaixo: IdEstilo;
+  estiloBateria: IdEstilo;
   metrica: Metrica;
   tom: number;
   passo: number; // dentro do compasso
@@ -115,10 +117,10 @@ function dispor(classes: number[], centro: number, anterior: number[] | null, mi
 }
 
 function voicing(c: ContextoPasso): number[] {
-  const chave = `${c.acorde.g}-${c.acorde.q}-${c.tom}-${c.estilo}`;
+  const chave = `${c.acorde.g}-${c.acorde.q}-${c.tom}-${c.estiloComp}`;
   if (c.mem.chaveVoz === chave && c.mem.voz) return c.mem.voz;
-  const centro = c.estilo === "poprock" || c.estilo === "samba" ? 58 : c.estilo === "funk" ? 62 : 63;
-  const v = dispor(classesDoVoicing(c.acorde, c.tom, c.estilo), centro, c.mem.voz, 46, 78);
+  const centro = c.estiloComp === "poprock" || c.estiloComp === "samba" ? 58 : c.estiloComp === "funk" ? 62 : 63;
+  const v = dispor(classesDoVoicing(c.acorde, c.tom, c.estiloComp), centro, c.mem.voz, 46, 78);
   c.mem.voz = v;
   c.mem.chaveVoz = chave;
   return v;
@@ -233,7 +235,7 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
   let dur = 4;
   let vel = 0.75;
 
-  if (c.estilo === "swing") {
+  if (c.estiloBaixo === "swing") {
     const passoBatida = c.metrica === "6/8" ? p % 6 === 0 : p % 4 === 0;
     if (!passoBatida) return null;
     const batida = c.metrica === "6/8" ? p / 6 : p / 4;
@@ -248,7 +250,7 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
       if (n === ref) n = notaPerto(escolher(tons), ref + 4);
       nota = n;
     }
-  } else if (c.estilo === "balada") {
+  } else if (c.estiloBaixo === "balada") {
     if (c.eInicio || p === 0) {
       nota = raiz;
       dur = Math.max(2, c.fimAcorde - p - 1);
@@ -263,7 +265,7 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
       dur = 2;
       vel = 0.62;
     }
-  } else if (c.estilo === "poprock") {
+  } else if (c.estiloBaixo === "poprock") {
     if (c.passosCompasso === 16 && p % 2 === 0) {
       nota = raiz;
       dur = 2;
@@ -275,7 +277,7 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
       dur = 4;
       vel = 0.8;
     }
-  } else if (c.estilo === "funk") {
+  } else if (c.estiloBaixo === "funk") {
     const grade = rnd() < 0.5 ? [0, 3, 6, 8, 10, 14] : [0, 3, 6, 10, 11, 14];
     if (c.passosCompasso === 16 && grade.includes(p)) {
       dur = p === 0 || p === 8 ? 2 : 1;
@@ -289,7 +291,7 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
       dur = 2;
       vel = 0.85;
     }
-  } else if (c.estilo === "samba") {
+  } else if (c.estiloBaixo === "samba") {
     if (c.passosCompasso === 16) {
       if (p === 0 || c.eInicio) {
         nota = raiz;
@@ -333,7 +335,7 @@ function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
 const TOM_VIRADA: SomBateria = "tom";
 
 function viradaDoCompasso(c: ContextoPasso): HitBateria[] {
-  if (c.metrica !== "4/4" || c.estilo === "swing") return [];
+  if (c.metrica !== "4/4" || c.estiloBateria === "swing") return [];
   const ultimaDaFrase = c.barra % 4 === 3 || c.barra === c.totalBarras - 1;
   if (!ultimaDaFrase) return [];
   if (c.mem.viradaBarra !== c.barra + c.volta * c.totalBarras) {
@@ -364,13 +366,13 @@ function bateriaDoPasso(c: ContextoPasso, intens: number): HitBateria[] {
     hits = [...hits, ...virada.filter((h) => h.passo === c.passo)];
   }
   // Prato de ataque na volta do ciclo.
-  if (c.passo === 0 && c.barra === 0 && c.volta > 0 && c.estilo !== "swing") hits = [...hits, { passo: 0, som: "crash", vel: 0.6 }];
+  if (c.passo === 0 && c.barra === 0 && c.volta > 0 && c.estiloBateria !== "swing") hits = [...hits, { passo: 0, som: "crash", vel: 0.6 }];
   // Swing: caixa de apoio esporádica, como o baterista de jazz que provoca.
-  if (c.estilo === "swing" && c.metrica === "4/4" && (c.passo === 10 || c.passo === 14) && rnd() < 0.22) {
+  if (c.estiloBateria === "swing" && c.metrica === "4/4" && (c.passo === 10 || c.passo === 14) && rnd() < 0.22) {
     hits = [...hits, { passo: c.passo, som: "snare", vel: 0.3 }];
   }
   // Notas fantasma na caixa (funk e samba).
-  if ((c.estilo === "funk" || c.estilo === "balada") && c.metrica === "4/4" && [7, 9, 15].includes(c.passo) && rnd() < 0.25) {
+  if ((c.estiloBateria === "funk" || c.estiloBateria === "balada") && c.metrica === "4/4" && [7, 9, 15].includes(c.passo) && rnd() < 0.25) {
     hits = [...hits, { passo: c.passo, som: "snare", vel: 0.2 }];
   }
   return hits.map((h) => ({ ...h, vel: Math.min(1, h.vel * intens) }));
@@ -391,12 +393,12 @@ export function arranjarPasso(c: ContextoPasso): SaidaPasso {
   const marca = c.barra + c.volta * c.totalBarras;
   // Um padrão de condução por compasso, escolhido ao entrar nele.
   if (c.mem.compBarra !== marca) {
-    c.mem.compPadrao = sortearPadrao(c.estilo, c.mem.compPadrao);
+    c.mem.compPadrao = sortearPadrao(c.estiloComp, c.mem.compPadrao);
     c.mem.compBarra = marca;
   }
   let hit: HitComp | undefined;
   if (c.metrica === "4/4") {
-    hit = (PADROES[c.estilo][c.mem.compPadrao] ?? PADROES[c.estilo][0]).hits.find((h) => h.passo === c.passo);
+    hit = (PADROES[c.estiloComp][c.mem.compPadrao] ?? PADROES[c.estiloComp][0]).hits.find((h) => h.passo === c.passo);
   } else {
     const b = c.baseComp.find((h) => h.passo === c.passo);
     if (b) hit = { passo: b.passo, dur: b.dur, vel: b.vel };
