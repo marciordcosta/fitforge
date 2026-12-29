@@ -639,6 +639,14 @@ function acordeSeguinte(indice: number): Acorde | null {
 
 /** Variação de bateria sorteada pelo modo geral. */
 let variacaoGeralSorteada = 0;
+const sorteioInstrumento = { comp: 0, baixo: 0 };
+/** Variação de acordes ou baixo a usar: no modo geral (a última opção), sorteia entre as demais a cada frase de 4 compassos. */
+function variacaoDoInstrumento(canal: "comp" | "baixo", escolhida: number, indiceCompasso: number, p: number): number {
+  const nOpcoes = VARIACOES_COMP[improviso.levadas[canal]].length - 1; // sem o modo geral
+  if (escolhida < nOpcoes) return escolhida;
+  if (p === 0 && indiceCompasso % 4 === 0) sorteioInstrumento[canal] = Math.floor(Math.random() * nOpcoes);
+  return sorteioInstrumento[canal] % nOpcoes;
+}
 
 function agendarPasso(tempo: number, duracaoPasso: number) {
   const m = METRICAS.find((x) => x.id === improviso.metrica)!;
@@ -724,8 +732,8 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     estiloComp: improviso.levadas.comp,
     estiloBaixo: improviso.levadas.baixo,
     estiloBateria: improviso.levadas.bateria,
-    varComp: improviso.variacoesComp[improviso.levadas.comp],
-    varBaixo: improviso.variacoesBaixo[improviso.levadas.baixo],
+    varComp: variacaoDoInstrumento("comp", improviso.variacoesComp[improviso.levadas.comp], indiceCompasso, p),
+    varBaixo: variacaoDoInstrumento("baixo", improviso.variacoesBaixo[improviso.levadas.baixo], indiceCompasso, p),
     metrica: improviso.metrica,
     tom: improviso.tom,
     passo: p,

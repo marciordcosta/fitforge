@@ -1,5 +1,5 @@
 import { intervalosAcorde, temSetima, type Acorde, type Qualidade } from "./harmonia";
-import type { HitBateria, IdEstilo, Metrica, SomBateria } from "./estilos";
+import { NOME_VARIACAO_GERAL, type HitBateria, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
 
 /** Arranjador: decide, passo a passo, o que cada instrumento toca para soar como músico e não como máquina.
  * Cuida de condução de vozes no acompanhamento, ritmos que variam de compasso para compasso, o baixo de cada
@@ -202,7 +202,7 @@ const PADROES: Record<IdEstilo, { nome: string; peso: number; hits: HitComp[] }[
 };
 
 /** Variações dos acordes e do baixo: a 0 é a levada própria do estilo; as demais fixam 1, 2 ou 4 notas por compasso. */
-const NOMES_DENSIDADE = ["Padrão da levada", "1 nota por compasso", "2 notas por compasso", "4 notas por compasso"];
+const NOMES_DENSIDADE = ["Padrão da levada", "1 nota por compasso", "2 notas por compasso", "4 notas por compasso", NOME_VARIACAO_GERAL];
 export const VARIACOES_COMP: Record<IdEstilo, string[]> = Object.fromEntries((Object.keys(PADROES) as IdEstilo[]).map((id) => [id, NOMES_DENSIDADE])) as Record<IdEstilo, string[]>;
 export const VARIACOES_BAIXO: Record<IdEstilo, string[]> = VARIACOES_COMP;
 
