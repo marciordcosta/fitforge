@@ -32,9 +32,10 @@ export interface Volumes {
   comp: number;
   baixo: number;
   bateria: number;
+  metronomo: number;
 }
-/** Volume de cada instrumento, 0–100 (80 = ganho padrão). */
-const VOLUMES_PADRAO: Volumes = { comp: 80, baixo: 80, bateria: 80 };
+/** Volume de cada instrumento, 0–100 (80 = ganho padrão). O metrônomo começa mudo. */
+const VOLUMES_PADRAO: Volumes = { comp: 80, baixo: 80, bateria: 80, metronomo: 0 };
 const VARIACOES_PADRAO: Record<IdEstilo, number> = { balada: 0, poprock: 0, funk: 0, samba: 0, swing: 0 };
 
 /** Garante 4 caixas por compasso (formatos antigos tinham só os acordes preenchidos, em lista). */
@@ -49,9 +50,9 @@ function normalizarCompasso(c: Compasso): Compasso {
   return v;
 }
 
-function limitarVolume(v: unknown): number {
+function limitarVolume(v: unknown, padrao: number): number {
   const n = Number(v);
-  return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 80;
+  return v !== undefined && v !== null && Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : padrao;
 }
 
 function lerPreferencias(): Preferencias {
@@ -66,9 +67,10 @@ function lerPreferencias(): Preferencias {
       estilo: ["balada", "poprock", "funk", "samba", "swing"].includes(p.estilo as string) ? (p.estilo as IdEstilo) : "balada",
       compassos: Array.isArray(p.compassos) && p.compassos.length > 0 ? p.compassos.map(normalizarCompasso) : basePadrao(),
       volumes: {
-        comp: limitarVolume(p.volumes?.comp),
-        baixo: limitarVolume(p.volumes?.baixo),
-        bateria: limitarVolume(p.volumes?.bateria),
+        comp: limitarVolume(p.volumes?.comp, 80),
+        baixo: limitarVolume(p.volumes?.baixo, 80),
+        bateria: limitarVolume(p.volumes?.bateria, 80),
+        metronomo: limitarVolume(p.volumes?.metronomo, 0),
       },
       variacoes: Object.fromEntries(
         (Object.keys(VARIACOES_PADRAO) as IdEstilo[]).map((id) => {
@@ -123,7 +125,7 @@ export function definirMetricaImproviso(m: Metrica) {
   salvarImproviso();
 }
 export function definirVolumeImproviso(canal: keyof Volumes, v: number) {
-  improviso.volumes[canal] = limitarVolume(v);
+  improviso.volumes[canal] = limitarVolume(v, 0);
   if (canais) canais[canal].gain.value = improviso.volumes[canal] / 80;
   salvarImproviso();
 }
@@ -162,6 +164,7 @@ interface Canais {
   comp: GainNode;
   baixo: GainNode;
   bateria: GainNode;
+  metronomo: GainNode;
 }
 let canais: Canais | null = null;
 
@@ -198,8 +201,8 @@ function mixer(): Canais {
     g.connect(envio).connect(sala);
     return g;
   };
-  canais = { comp: canal(0.26), baixo: canal(0.04), bateria: canal(0.12) };
-  for (const k of ["comp", "baixo", "bateria"] as const) canais[k].gain.value = improviso.volumes[k] / 80;
+  canais = { comp: canal(0.26), baixo: canal(0.04), bateria: canal(0.12), metronomo: canal(0) };
+  for (const k of ["comp", "baixo", "bateria", "metronomo"] as const) canais[k].gain.value = improviso.volumes[k] / 80;
   return canais;
 }
 
@@ -270,6 +273,19 @@ async function prepararInstrumentos(): Promise<void> {
   } finally {
     improviso.carregando = false;
   }
+}
+
+/** Clique do metrônomo (oscilador curto), pelo canal próprio do mixer. */
+function clique(tempo: number, acento: boolean) {
+  const c = contexto();
+  const osc = c.createOscillator();
+  const env = c.createGain();
+  osc.frequency.value = acento ? 1600 : 1000;
+  env.gain.setValueAtTime(0.9, tempo);
+  env.gain.exponentialRampToValueAtTime(0.001, tempo + 0.04);
+  osc.connect(env).connect(mixer().metronomo);
+  osc.start(tempo);
+  osc.stop(tempo + 0.05);
 }
 
 /** Humanização: atraso e força levemente diferentes a cada nota, para não soar como máquina. */
@@ -374,6 +390,10 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
       improviso.volta = volta;
     });
   }
+
+  // Metrônomo: um clique por pulso (6/8 sente em 2), mais agudo no início do compasso. Mudo por padrão.
+  const pulsos = improviso.metrica === "6/8" ? [0, 6] : improviso.metrica === "3/4" ? [0, 4, 8] : [0, 4, 8, 12];
+  if (improviso.volumes.metronomo > 0 && pulsos.includes(p)) clique(tempo, p === 0);
 
   for (const h of pad.bateria) {
     if (h.passo === p) bateria.start({ note: AMOSTRA_BATERIA[h.som], time: t + atraso(0.01), velocity: forca(h.vel, 110) });

@@ -25,6 +25,7 @@
     { chave: "comp", nome: "Acordes" },
     { chave: "baixo", nome: "Baixo" },
     { chave: "bateria", nome: "Bateria" },
+    { chave: "metronomo", nome: "Metrônomo" },
   ] as const;
   const nomeVariacao = $derived(VARIACOES_BATERIA[improviso.estilo][improviso.variacoes[improviso.estilo]]);
 
@@ -377,7 +378,7 @@
   }
   .canal {
     display: grid;
-    grid-template-columns: 64px 1fr 28px;
+    grid-template-columns: 84px 1fr 28px;
     align-items: center;
     gap: var(--space-3);
   }
