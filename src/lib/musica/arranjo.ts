@@ -198,8 +198,8 @@ const PADROES: Record<IdEstilo, { nome: string; peso: number; hits: HitComp[] }[
   ],
 };
 
-/** Variações dos acordes e do baixo: a 0 é a levada própria do estilo; as demais fixam 1, 2 ou 4 notas por tempo. */
-const NOMES_DENSIDADE = ["Padrão da levada", "1 nota por tempo", "2 notas por tempo", "4 notas por tempo"];
+/** Variações dos acordes e do baixo: a 0 é a levada própria do estilo; as demais fixam 1, 2 ou 4 notas por compasso. */
+const NOMES_DENSIDADE = ["Padrão da levada", "1 nota por compasso", "2 notas por compasso", "4 notas por compasso"];
 export const VARIACOES_COMP: Record<IdEstilo, string[]> = Object.fromEntries((Object.keys(PADROES) as IdEstilo[]).map((id) => [id, NOMES_DENSIDADE])) as Record<IdEstilo, string[]>;
 export const VARIACOES_BAIXO: Record<IdEstilo, string[]> = VARIACOES_COMP;
 
@@ -250,18 +250,13 @@ function aproximacao(c: ContextoPasso, de: number): number {
   return r <= FAIXA_BAIXO[1] && r >= FAIXA_BAIXO[0] ? r : alvo - d;
 }
 
-// Variações por densidade (valem para baixo e acordes): 1, 2 ou 4 notas por tempo. A levada decide o que tocar em cada posição.
+// Variações por densidade (valem para baixo e acordes): 1, 2 ou 4 notas por compasso, igualmente espaçadas.
+// A levada decide o que tocar em cada posição.
 
 const DENSIDADES = [1, 2, 4] as const;
 
-/** Passos do tempo e distância entre as notas para uma densidade (6/8 sente em dois pulsos de 6 passos). */
-function grade(c: ContextoPasso, d: number): { tempo: number; passoNota: number } {
-  const tempo = c.metrica === "6/8" ? 6 : 4;
-  return { tempo, passoNota: Math.max(1, Math.round(tempo / d)) };
-}
-
 function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | null {
-  const { tempo, passoNota } = grade(c, d);
+  const passoNota = c.passosCompasso / d;
   const p = c.passo;
   if (p % passoNota !== 0 && !c.eInicio) return null;
   const t = tonsBaixo(c.acorde, c.tom);
@@ -270,74 +265,54 @@ function baixoVariado(c: ContextoPasso, intens: number, d: number): NotaBaixo | 
   const muda = !mesmoAcorde(c.acorde, c.proximo);
   const estilo = c.estiloBaixo;
   const curto = estilo === "funk" || estilo === "poprock"; // notas mais picadas
-  const pos = p % tempo; // posição dentro do tempo
-  const batida = Math.floor(p / tempo);
-  const noTempo = pos === 0;
+  const indice = Math.round(p / passoNota);
   const ultima = p + passoNota >= c.passosCompasso; // última nota do compasso: prepara o próximo acorde
   const oitava = raiz + 12 <= FAIXA_BAIXO[1] ? raiz + 12 : raiz;
   let nota: number;
   let vel: number;
 
-  if (c.eInicio) {
+  if (c.eInicio || p === 0) {
     nota = raiz;
-    vel = 0.88;
-  } else if (noTempo) {
-    vel = p === 0 ? 0.9 : batida % 2 === 0 ? 0.76 : 0.68;
-    if (estilo === "swing" || d === 1) {
-      // Uma nota por tempo (e o caminhar do swing): raiz na cabeça, depois tons do acorde, aproximando o acorde seguinte.
-      if (p === 0) nota = raiz;
-      else if (ultima && muda) nota = aproximacao(c, ref);
-      else if (estilo === "swing") {
-        const tons = [t.terca, t.quinta, ...(t.setima !== null ? [t.setima] : []), t.raiz];
-        let n = notaPerto(escolher(tons), ref);
-        if (n === ref) n = notaPerto(escolher(tons), ref + 4);
-        nota = n;
-      } else nota = batida % 2 === 1 && rnd() < 0.45 ? notaPerto(t.quinta, raiz) : raiz;
-    } else if (ultima && muda) nota = aproximacao(c, ref);
-    else nota = raiz;
-  } else if (pos * 2 === tempo || (d === 2 && pos === passoNota)) {
-    // Meio do tempo ("e"): raiz repetida, quinta ou oitava.
-    vel = 0.6;
-    if (ultima && muda) nota = aproximacao(c, ref);
-    else {
-      const r = rnd();
-      nota = r < 0.5 ? raiz : r < 0.78 ? notaPerto(t.quinta, raiz) : oitava;
-    }
+    vel = 0.9;
+  } else if (ultima && muda && d > 1) {
+    nota = aproximacao(c, ref);
+    vel = 0.64;
+  } else if (estilo === "swing") {
+    // Caminhando: tons do acorde em cada nota.
+    const tons = [t.terca, t.quinta, ...(t.setima !== null ? [t.setima] : []), t.raiz];
+    let n = notaPerto(escolher(tons), ref);
+    if (n === ref) n = notaPerto(escolher(tons), ref + 4);
+    nota = n;
+    vel = 0.68;
   } else {
-    // Semicolcheias fracas: notas de apoio curtas e suaves; às vezes descansam.
-    vel = 0.42;
-    if (rnd() < 0.28) return null;
-    nota = ultima && muda ? aproximacao(c, ref) : raiz;
+    // Notas do meio do compasso: quinta, oitava ou a raiz repetida.
+    const r = rnd();
+    nota = indice * 2 === d ? (r < 0.5 ? notaPerto(t.quinta, raiz) : r < 0.8 ? raiz : oitava) : r < 0.55 ? raiz : notaPerto(t.quinta, raiz);
+    vel = indice % 2 === 0 ? 0.72 : 0.62;
   }
 
   nota = Math.min(FAIXA_BAIXO[1], Math.max(FAIXA_BAIXO[0], nota));
   c.mem.baixo = nota;
-  const duracao = c.eInicio && d === 1 && !curto ? Math.max(2, Math.min(tempo, c.fimAcorde - p) - 0.5) : passoNota * (curto ? 0.6 : 0.92);
+  // Uma nota por compasso fica segurada até o acorde acabar; com mais notas, cada uma dura quase o seu espaço.
+  const duracao = d === 1 ? Math.max(2, c.fimAcorde - p - 1) : passoNota * (curto ? 0.6 : 0.92);
   return { nota, dur: Math.max(0.5, Math.min(duracao, c.fimAcorde - p + (ultima ? 2 : 0))), vel: Math.min(1, vel * intens) };
 }
 
-/** Acordes com 1, 2 ou 4 batidas por tempo. Balada e worship arpejam quando há mais de uma; o resto bate o acorde. */
+/** Acordes com 1, 2 ou 4 batidas por compasso. Balada e worship arpejam quando são 4; o resto bate o acorde. */
 function compVariado(c: ContextoPasso, d: number): HitComp | undefined {
-  const { tempo, passoNota } = grade(c, d);
+  const passoNota = c.passosCompasso / d;
   const p = c.passo;
   if (p % passoNota !== 0) return undefined;
   const estilo = c.estiloComp;
-  const pos = p % tempo;
-  const noTempo = pos === 0;
-  const batida = Math.floor(p / tempo);
-  const arpejar = (estilo === "balada" || estilo === "worship") && d > 1;
+  const indice = Math.round(p / passoNota);
   const picado = estilo === "funk" || estilo === "poprock" || estilo === "samba" || estilo === "swing";
-  if (arpejar) {
+  if (d === 4 && (estilo === "balada" || estilo === "worship")) {
     const ordem = [0, 2, 1, 2];
-    const i = Math.round(p / passoNota);
-    return { passo: p, dur: passoNota * 3.2, vel: noTempo ? 0.5 : 0.38, voz: ordem[i % ordem.length] };
+    return { passo: p, dur: passoNota * 2.4, vel: indice === 0 ? 0.5 : 0.4, voz: ordem[indice % ordem.length] };
   }
-  // Semicolcheias fracas do funk e do pop: batidas curtas e suaves, com algumas ausentes para o groove respirar.
-  const fraca = d === 4 && pos % 2 === 1;
-  if (fraca && (rnd() < 0.4 || !picado)) return undefined;
-  const vel = noTempo ? (batida % 2 === 0 ? 0.72 : 0.62) : fraca ? 0.36 : 0.52;
-  const dur = d === 1 ? (picado ? tempo * 0.7 : tempo - 0.5) : passoNota * (picado ? 0.7 : 0.95);
-  return { passo: p, dur, vel, dir: noTempo || pos % 4 === 0 ? "d" : "u" };
+  const vel = indice === 0 ? 0.72 : indice % 2 === 0 ? 0.62 : 0.54;
+  const dur = d === 1 ? Math.max(2, c.fimAcorde - p - 1) : passoNota * (picado ? 0.7 : 0.95);
+  return { passo: p, dur, vel, dir: indice % 2 === 0 ? "d" : "u" };
 }
 
 function baixoDoPasso(c: ContextoPasso, intens: number): NotaBaixo | null {
