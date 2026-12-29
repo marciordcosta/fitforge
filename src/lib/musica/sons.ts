@@ -25,12 +25,6 @@ export const SONS: Record<CanalBanda, Som[]> = {
     { id: "pianet", nome: "Pianet", fonte: { tipo: "ep", nome: "PianetT" } },
     { id: "pad-worship", nome: "Pad Worship (Halo)", fonte: gm(0, 94) },
     { id: "pad-atmosfera", nome: "Pad Atmosfera (Worship)", fonte: gm(0, 99) },
-    { id: "pad-arco", nome: "Pad arco (Bowed)", fonte: gm(0, 92) },
-    { id: "pad-sweep", nome: "Pad Sweep", fonte: gm(0, 95) },
-    { id: "pad-warm", nome: "Pad quente (Warm)", fonte: gm(0, 89) },
-    { id: "pad-newage", nome: "Pad New Age", fonte: gm(0, 88) },
-    { id: "pad-coro", nome: "Pad coro (Choir)", fonte: gm(0, 91) },
-    { id: "pad-cordas", nome: "Pad de cordas", fonte: gm(0, 50) },
   ],
   baixo: [
     { id: "contrabaixo", nome: "Contrabaixo acústico (pizzicato)", fonte: { tipo: "contrabaixo" } },
