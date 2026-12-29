@@ -390,7 +390,7 @@
       </label>
       <div class="canal">
           <span class="canal-nome">Volume</span>
-          <input class="deslizante discreto" type="range" min="0" max="100" step="1" value={improviso.volumes[inst.chave]} style={`--p:${improviso.volumes[inst.chave]}%`} oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))} aria-label={`Volume: ${inst.nome}`} />
+          <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.volumes[inst.chave]} style={`--p:${improviso.volumes[inst.chave]}%`} oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))} aria-label={`Volume: ${inst.nome}`} />
           <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
         </div>
       {#if inst.chave === "bateria"}
@@ -743,11 +743,12 @@
     text-align: right;
   }
   /* Mesmo deslizante do metrônomo: trilha cinza sem contorno, parte percorrida na cor do app. */
+  /* Deslizantes: linha fina e cinza, bolinha pequena, para não chamar atenção. */
   .deslizante {
     -webkit-appearance: none;
     appearance: none;
     width: 100%;
-    height: 28px;
+    height: 20px;
     margin: 0;
     background: transparent;
     touch-action: pan-y;
@@ -756,64 +757,36 @@
     outline: none;
   }
   .deslizante::-webkit-slider-runnable-track {
-    height: 6px;
-    border: none;
-    border-radius: 3px;
-    background: linear-gradient(to right, var(--color-primary) var(--p), var(--surface-bg) var(--p));
-  }
-  .deslizante::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 22px;
-    height: 22px;
-    margin-top: -8px;
-    border: none;
-    border-radius: 50%;
-    background: var(--color-primary);
-  }
-  .deslizante::-moz-range-track {
-    height: 6px;
-    border: none;
-    border-radius: 3px;
-    background: var(--surface-bg);
-  }
-  .deslizante::-moz-range-progress {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--color-primary);
-  }
-  .deslizante::-moz-range-thumb {
-    width: 22px;
-    height: 22px;
-    border: none;
-    border-radius: 50%;
-    background: var(--color-primary);
-  }
-  /* Volume dos instrumentos: linha fina e cinza, bolinha pequena, para não chamar atenção. */
-  .deslizante.discreto {
-    height: 20px;
-  }
-  .deslizante.discreto::-webkit-slider-runnable-track {
     height: 3px;
+    border: none;
     border-radius: 2px;
     background: linear-gradient(to right, var(--surface-muted) var(--p), var(--surface-border) var(--p));
   }
-  .deslizante.discreto::-webkit-slider-thumb {
+  .deslizante::-webkit-slider-thumb {
+    -webkit-appearance: none;
     width: 12px;
     height: 12px;
     margin-top: -4.5px;
+    border: none;
+    border-radius: 50%;
     background: var(--surface-muted);
   }
-  .deslizante.discreto::-moz-range-track {
+  .deslizante::-moz-range-track {
     height: 3px;
+    border: none;
+    border-radius: 2px;
     background: var(--surface-border);
   }
-  .deslizante.discreto::-moz-range-progress {
+  .deslizante::-moz-range-progress {
     height: 3px;
+    border-radius: 2px;
     background: var(--surface-muted);
   }
-  .deslizante.discreto::-moz-range-thumb {
+  .deslizante::-moz-range-thumb {
     width: 12px;
     height: 12px;
+    border: none;
+    border-radius: 50%;
     background: var(--surface-muted);
   }
   .linha-compasso {
