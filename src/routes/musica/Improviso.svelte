@@ -45,27 +45,44 @@
   const colunas = $derived(metricaAtual.passos / 2);
   const passosPorTempo = $derived(improviso.metrica === "6/8" ? 6 : 4);
 
-  // Cada toque numa célula passa para o próximo estado da peça (e volta a vazio no fim).
-  const CICLOS: Record<Peca, (PassoGrade | null)[]> = {
-    chimbal: [null, { som: "hihat-closed", vel: 0.5 }, { som: "hihat-closed", vel: 0.95 }, { som: "hihat-open", vel: 0.6 }, { som: "ride", vel: 0.55 }, { som: "crash", vel: 0.8 }],
-    caixa: [null, { som: "snare", vel: 0.6 }, { som: "snare", vel: 0.95 }, { som: "clave", vel: 0.7 }, { som: "snare", vel: 0.2 }, { som: "tom", vel: 0.6 }],
-    bumbo: [null, { som: "kick", vel: 0.6 }, { som: "kick", vel: 1 }],
+  // Pincéis de cada peça (também servem de legenda): escolha um e toque nas casas. Tocar numa casa igual ao pincel apaga.
+  interface Pincel {
+    simbolo: string;
+    nome: string;
+    passo: PassoGrade;
+  }
+  const PINCEIS: Record<Peca, Pincel[]> = {
+    chimbal: [
+      { simbolo: "x", nome: "fechado", passo: { som: "hihat-closed", vel: 0.5 } },
+      { simbolo: "X", nome: "fechado forte", passo: { som: "hihat-closed", vel: 0.95 } },
+      { simbolo: "o", nome: "aberto", passo: { som: "hihat-open", vel: 0.6 } },
+      { simbolo: "R", nome: "ride", passo: { som: "ride", vel: 0.55 } },
+      { simbolo: "C", nome: "prato", passo: { som: "crash", vel: 0.8 } },
+    ],
+    caixa: [
+      { simbolo: "S", nome: "caixa", passo: { som: "snare", vel: 0.6 } },
+      { simbolo: "S", nome: "caixa forte", passo: { som: "snare", vel: 0.95 } },
+      { simbolo: "·", nome: "fantasma", passo: { som: "snare", vel: 0.2 } },
+      { simbolo: "a", nome: "aro", passo: { som: "clave", vel: 0.7 } },
+      { simbolo: "k", nome: "baquetas", passo: { som: "stick", vel: 0.7 } },
+      { simbolo: "w", nome: "bloco", passo: { som: "woodblock", vel: 0.7 } },
+      { simbolo: "T1", nome: "tom agudo", passo: { som: "tom-agudo", vel: 0.6 } },
+      { simbolo: "T2", nome: "tom médio", passo: { som: "tom", vel: 0.6 } },
+      { simbolo: "T3", nome: "tom de chão", passo: { som: "tom-chao", vel: 0.6 } },
+    ],
+    bumbo: [
+      { simbolo: "B", nome: "bumbo", passo: { som: "kick", vel: 0.6 } },
+      { simbolo: "B", nome: "bumbo forte", passo: { som: "kick", vel: 1 } },
+    ],
   };
+  let pincel = $state<Record<Peca, number>>({ chimbal: 0, caixa: 0, bumbo: 0 });
   const forca = (vel: number) => (vel >= 0.8 ? "a" : vel < 0.3 ? "f" : "n");
-  function indiceCiclo(peca: Peca, c: PassoGrade | null): number {
-    if (!c) return 0;
-    const ciclo = CICLOS[peca];
-    const exato = ciclo.findIndex((x, k) => k > 0 && x!.som === c.som && forca(x!.vel) === forca(c.vel));
-    if (exato >= 0) return exato;
-    return ciclo.findIndex((x, k) => k > 0 && x!.som === c.som);
-  }
   function tocarCelula(peca: Peca, aba: number, i: number, c: PassoGrade | null) {
-    const ciclo = CICLOS[peca];
-    const idx = indiceCiclo(peca, c);
-    const proximo = idx < 0 ? null : ciclo[(idx + 1) % ciclo.length];
-    definirPassoGrade(peca, aba, i, proximo ? { ...proximo } : null);
+    const p = PINCEIS[peca][pincel[peca]].passo;
+    const igual = c !== null && c.som === p.som && forca(c.vel) === forca(p.vel);
+    definirPassoGrade(peca, aba, i, igual ? null : { ...p });
   }
-  const SIMBOLOS: Record<string, string> = { kick: "B", snare: "S", clave: "a", tom: "T", "hihat-closed": "x", "hihat-open": "o", ride: "R", crash: "C" };
+  const SIMBOLOS: Record<string, string> = { kick: "B", snare: "S", clave: "a", stick: "k", woodblock: "w", tom: "T2", "tom-agudo": "T1", "tom-chao": "T3", "hihat-closed": "x", "hihat-open": "o", ride: "R", crash: "C" };
   function simbolo(c: PassoGrade | null): string {
     if (!c) return "";
     if (c.som === "snare" && c.vel < 0.3) return "·";
@@ -300,7 +317,7 @@
           Alternar variações sozinho: {improviso.bateriaAuto ? "ligado" : "desligado"}
         </button>
         <p class="dica">
-          {improviso.bateriaAuto ? "A cada compasso toca o padrão ou uma variação; o último compasso da base toca o Final. A aba escolhida é a que você edita." : "Toca a aba escolhida. Desenhe: tudo o que você muda soa na hora."}
+          {improviso.bateriaAuto ? "A cada compasso toca o padrão ou uma variação; o último compasso da base toca o Final. A aba escolhida é a que você edita." : "Toca a aba escolhida. Escolha um pincel embaixo de cada grade e toque nas casas; tocar numa casa igual ao pincel apaga. Tudo soa na hora."}
         </p>
         {#each PECAS as peca (peca.id)}
           {@const gp = improviso.grades[improviso.metrica][peca.id]}
@@ -322,6 +339,11 @@
                   aria-label={`${peca.nome}, passo ${i + 1}`}
                   onclick={() => tocarCelula(peca.id, aba, i, celula)}>{simbolo(celula)}</button
                 >
+              {/each}
+            </div>
+            <div class="pinceis" role="group" aria-label={`Legenda e pincel: ${peca.nome}`}>
+              {#each PINCEIS[peca.id] as pc, k (k)}
+                <button class="pincel" class:ativo={pincel[peca.id] === k} onclick={() => (pincel[peca.id] = k)}><b>{pc.simbolo}</b> {pc.nome}</button>
               {/each}
             </div>
           </div>
@@ -808,6 +830,30 @@
     font-weight: 800;
     cursor: pointer;
     touch-action: manipulation;
+  }
+  .pinceis {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .pincel {
+    height: 30px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-bg);
+    color: var(--surface-muted);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+  }
+  .pincel b {
+    color: var(--surface-fg);
+  }
+  .pincel.ativo {
+    border-color: var(--color-primary);
+    color: var(--surface-fg);
+    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
   }
   .celula.atual {
     outline: 2px solid #fff;

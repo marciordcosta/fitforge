@@ -13,7 +13,7 @@ export const METRICAS: { id: Metrica; num: number; den: number; passos: number; 
 
 export type SomBateria =
   | "kick" | "snare" | "hihat-closed" | "hihat-open" | "ride" | "clave" | "cowbell" | "crash"
-  | "cabasa" | "tambourine" | "conga" | "tom";
+  | "cabasa" | "tambourine" | "conga" | "tom" | "tom-agudo" | "tom-chao" | "stick" | "woodblock";
 
 /** Nome da amostra no kit de bateria (LM-2, gravações de bateria e percussão). */
 export const AMOSTRA_BATERIA: Record<SomBateria, string> = {
@@ -29,6 +29,10 @@ export const AMOSTRA_BATERIA: Record<SomBateria, string> = {
   tambourine: "tambourine",
   conga: "conga-m",
   tom: "tom-m",
+  "tom-agudo": "tom-h",
+  "tom-chao": "tom-l",
+  stick: "stick-m",
+  woodblock: "stick-m",
 };
 
 /** De onde vem o som de um instrumento da banda (todos são amostras gravadas). */
@@ -53,7 +57,11 @@ export const NOTA_GM: Record<SomBateria, number> = {
   cabasa: 69,
   tambourine: 54,
   conga: 63,
-  tom: 47,
+  tom: 47, // tom médio
+  "tom-agudo": 50,
+  "tom-chao": 41, // tom de chão, o mais grave
+  stick: 31, // baquetas estalando
+  woodblock: 76, // bloco de madeira agudo
 };
 
 export interface HitBateria {
@@ -440,7 +448,7 @@ export type Grades = Record<Peca, GradePeca>;
 /** Em qual peça da grade cada som da bateria fica (percussões e pratos vão para o chimbal, toms para a caixa). */
 export function pecaDoSom(som: SomBateria): Peca {
   if (som === "kick") return "bumbo";
-  if (som === "snare" || som === "clave" || som === "tom") return "caixa";
+  if (som === "snare" || som === "clave" || som === "tom" || som === "tom-agudo" || som === "tom-chao" || som === "stick" || som === "woodblock") return "caixa";
   return "chimbal";
 }
 

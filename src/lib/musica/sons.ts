@@ -37,9 +37,9 @@ export const SONS: Record<CanalBanda, Som[]> = {
   bateria: [
     { id: "kit-room", nome: "Kit sala", fonte: gm(128, 8) },
     { id: "kit-jazz", nome: "Kit jazz", fonte: gm(128, 32) },
-    { id: "kit-worship", nome: "Kit worship (caixa e tons graves)", fonte: gm(128, 8), afina: { kick: -2, snare: -4, clave: -3, tom: -5 } },
-    { id: "kit-groove", nome: "Kit groove (bumbo e caixa mais gordos)", fonte: gm(128, 8), afina: { kick: -2, snare: -2, tom: -2 } },
-    { id: "kit-pop-apertado", nome: "Kit pop apertado (caixa e bumbo secos)", fonte: gm(128, 8), afina: { kick: 2, snare: 2, clave: 2, tom: 3 } },
+    { id: "kit-worship", nome: "Kit worship (caixa e tons graves)", fonte: gm(128, 8), afina: { kick: -2, snare: -4, clave: -3, tom: -5, "tom-agudo": -5, "tom-chao": -5 } },
+    { id: "kit-groove", nome: "Kit groove (bumbo e caixa mais gordos)", fonte: gm(128, 8), afina: { kick: -2, snare: -2, tom: -2, "tom-agudo": -2, "tom-chao": -2 } },
+    { id: "kit-pop-apertado", nome: "Kit pop apertado (caixa e bumbo secos)", fonte: gm(128, 8), afina: { kick: 2, snare: 2, clave: 2, tom: 3, "tom-agudo": 3, "tom-chao": 3 } },
     { id: "kit-eletronico", nome: "Kit eletrônico", fonte: gm(128, 24) },
     { id: "kit-808", nome: "Kit 808 / 909", fonte: gm(128, 25) },
     { id: "kit-dance", nome: "Kit dance", fonte: gm(128, 26) },
