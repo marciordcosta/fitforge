@@ -1784,13 +1784,40 @@ async function getUltimoRegistroImpl(exercicioId: string, treinoId?: string): Pr
     .sort((a, b) => a.serie - b.serie);
 }
 
+/** Último valor registrado de cada série do exercício (peso e reps), mesmo que tenha sido num treino
+ * mais antigo: se no último treino só foram feitas 2 séries, a série 3 traz o que foi registrado nela
+ * na última vez em que existiu. Filtrado por rotina se `treinoId` for informado. */
+export function getUltimoRegistroPorSerie(exercicioId: string, treinoId?: string): Promise<SetRegistro[]> {
+  return compartilharEmAndamento(`treino:rede:ultimoRegistroPorSerie:${exercicioId}:${treinoId ?? ""}`, () => getUltimoRegistroPorSerieImpl(exercicioId, treinoId), TTL_TREINO_MS);
+}
+
+async function getUltimoRegistroPorSerieImpl(exercicioId: string, treinoId?: string): Promise<SetRegistro[]> {
+  let q = supabase
+    .from("treino_registros")
+    .select("data, serie, peso, repeticoes")
+    .eq("exercicio_id", exercicioId)
+    .order("data", { ascending: false })
+    .limit(300);
+  if (treinoId) q = q.eq("treino_id", treinoId);
+
+  const { data, error } = await q;
+  if (error) throw error;
+  const porSerie = new Map<number, SetRegistro>();
+  // Do mais recente para o mais antigo: a primeira vez que cada série aparece é o último valor dela.
+  for (const r of data ?? []) {
+    if (porSerie.has(r.serie) || (r.peso == null && r.repeticoes == null)) continue;
+    porSerie.set(r.serie, { serie: r.serie, peso: r.peso, repeticoes: r.repeticoes });
+  }
+  return [...porSerie.values()].sort((a, b) => a.serie - b.serie);
+}
+
 /** Monta uma série de "primeiro preenchimento" pra um exercício novo (numa rotina ou numa sessão
  * avulsa) — puxa o último registro real (getUltimoRegistro) pra pré-preencher peso/reps quando
  * existir, senão fica em branco. Mesma lógica que RotinaEditor.svelte já usa há tempo pra
  * adicionar exercício direto na rotina (lá com 3 séries fixas); aqui parametrizada porque a
  * sessão avulsa usa 2. */
 export async function construirSeriesPadrao(exercicioId: string, numSeries: number): Promise<ItemSerieRotina[]> {
-  const anterior = await getUltimoRegistro(exercicioId);
+  const anterior = await getUltimoRegistroPorSerie(exercicioId);
   return Array.from({ length: numSeries }, (_, i) => {
     const ant = anterior.find((a) => a.serie === i + 1);
     return { serie: i + 1, peso_alvo: ant?.peso ?? null, rep_min: ant?.repeticoes ?? null, rep_max: ant?.repeticoes ?? null };

@@ -13,6 +13,7 @@
     listTreinos,
     listExercicios,
     getUltimoRegistro,
+    getUltimoRegistroPorSerie,
     getHistoricoFonte,
     getRecordesExercicio,
     calcular1RM,
@@ -161,7 +162,7 @@
       exerciciosOrdenados.map(async (te) => {
         const observacoesAtuais = await observacoesPromessa;
         const [anterior, recordes] = await Promise.all([
-          getUltimoRegistro(te.exercicio_id, fonte === "ultima_rotina" ? treinoId : undefined),
+          getUltimoRegistroPorSerie(te.exercicio_id, fonte === "ultima_rotina" ? treinoId : undefined),
           getRecordesExercicio(te.exercicio_id, data),
         ]);
         const nSets = Math.max(te.series.length, 1);
@@ -607,7 +608,7 @@
     const ex = sessao[exIdx];
     const fonte = await getHistoricoFonte();
     const [anterior, recordes, observacoesNovoEx] = await Promise.all([
-      getUltimoRegistro(novoExercicioId, fonte === "ultima_rotina" ? treinoId : undefined),
+      getUltimoRegistroPorSerie(novoExercicioId, fonte === "ultima_rotina" ? treinoId : undefined),
       getRecordesExercicio(novoExercicioId, data),
       getObservacoesAtuais([novoExercicioId]),
     ]);
@@ -749,11 +750,13 @@
 
   async function construirExercicioSessao(ex: Exercicio): Promise<ExercicioSessao> {
     const fonte = await getHistoricoFonte();
-    const [anterior, recordes] = await Promise.all([
+    const [anterior, ultimoTreino, recordes] = await Promise.all([
+      getUltimoRegistroPorSerie(ex.id, fonte === "ultima_rotina" ? treinoId : undefined),
       getUltimoRegistro(ex.id, fonte === "ultima_rotina" ? treinoId : undefined),
       getRecordesExercicio(ex.id, data),
     ]);
-    const nSets = Math.max(anterior.length, 3);
+    // O número de séries segue o último treino; os valores de cada série vêm do último registro dela.
+    const nSets = Math.max(ultimoTreino.length, 3);
     const sets: SetSessao[] = Array.from({ length: nSets }, (_, i) => {
       const ant = anterior.find((a) => a.serie === i + 1);
       return {
