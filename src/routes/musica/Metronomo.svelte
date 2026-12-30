@@ -149,12 +149,6 @@
     <button class="andamento" onclick={tocarAndamento}>Tap tempo</button>
   </div>
 
-  <button class="gravar" class:gravando={gravador.gravando || gravador.contagem !== null} onclick={() => (gravador.gravando || gravador.contagem !== null ? pararGravacao() : void iniciarGravacao())}>
-    <span class="bolinha" aria-hidden="true"></span>
-    {gravador.contagem !== null ? "Cancelar · começa em " + gravador.contagem : gravador.gravando ? "Parar gravação · " + mmss(gravador.tempoS) : "Gravar uma base"}
-  </button>
-  {#if gravador.erro}<p class="erro-grav">{gravador.erro}</p>{/if}
-
   <div class="campos">
     <button class="campo" onclick={() => (escolhendo = "duracao")}>
       <span class="campo-rotulo">Duração</span>
@@ -195,6 +189,12 @@
       {/each}
     </div>
   </div>
+
+  <button class="gravar" class:gravando={gravador.gravando || gravador.contagem !== null} onclick={() => (gravador.gravando || gravador.contagem !== null ? pararGravacao() : void iniciarGravacao())}>
+    <span class="bolinha" aria-hidden="true"></span>
+    {gravador.contagem !== null ? "Cancelar · começa em " + gravador.contagem : gravador.gravando ? "Parar gravação · " + mmss(gravador.tempoS) : "Gravar uma base"}
+  </button>
+  {#if gravador.erro}<p class="erro-grav">{gravador.erro}</p>{/if}
 
   {#if gravador.gravacoes.length}
     <div class="secao">
