@@ -142,6 +142,27 @@ function tocarClique(quando: number, nivel: 0 | 1 | 2): void {
   osc.stop(quando + duracao + 0.02);
 }
 
+/** Aviso de novo ciclo (o BPM mudou sozinho): dois tons subindo, diferentes do clique, no instante do primeiro tempo. */
+function tocarAlertaCiclo(quando: number): void {
+  if (!ctx || !ganhoMestre) return;
+  [
+    { freq: 1046.5, inicio: 0 },
+    { freq: 1568, inicio: 0.13 },
+  ].forEach(({ freq, inicio }) => {
+    const osc = ctx!.createOscillator();
+    const g = ctx!.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, quando + inicio);
+    g.gain.setValueAtTime(0.0001, quando + inicio);
+    g.gain.exponentialRampToValueAtTime(0.9, quando + inicio + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, quando + inicio + 0.3);
+    osc.connect(g);
+    g.connect(ganhoMestre!);
+    osc.start(quando + inicio);
+    osc.stop(quando + inicio + 0.32);
+  });
+}
+
 function agendar(): void {
   if (!ctx) return;
   while (proximaBatidaEm < ctx.currentTime + ANTECEDENCIA_S) {
@@ -157,6 +178,7 @@ function agendar(): void {
       metronomo.bpm = novo;
       salvarPrefs();
       fimCicloEm += metronomo.duracaoS;
+      tocarAlertaCiclo(proximaBatidaEm);
     }
     const indice = proximoIndice % metronomo.numerador;
     // Compassos compostos (6/8, 9/8, 12/8...): o começo de cada grupo de 3 colcheias leva um acento médio.
