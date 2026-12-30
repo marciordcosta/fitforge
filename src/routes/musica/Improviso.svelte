@@ -1037,6 +1037,11 @@
     flex-direction: column;
     gap: var(--space-2);
   }
+  /* Respiro entre o marcador do projeto e o primeiro compasso. */
+  .projeto-card + .compasso,
+  .erro + .compasso {
+    margin-top: var(--space-5);
+  }
   .projeto-card h2 {
     margin: 0;
   }
