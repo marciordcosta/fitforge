@@ -3,7 +3,7 @@ import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmoni
 import { iniciarRelogio } from "./relogio";
 import { iniciarSegundoPlano, pararSegundoPlano } from "./segundoPlano";
 import { arranjarPasso, bateriaSemAcorde, intensidade, notasDoAcorde, novaMemoria, type SaidaPasso } from "./arranjo";
-import { converterParaMidi, INSTRUMENTOS_MIDI, lerMidi, notaDoBaixo, passosPorBatida, type CelulaMidi, type InstMidi, type Midi } from "./midi";
+import { converterParaMidi, INSTRUMENTOS_MIDI, lerMidi, notaDoBaixo, passosPorBatida, batidasPorCompasso, type CelulaMidi, type InstMidi, type Midi } from "./midi";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
 import { ESTILOS, PECAS, VARIACOES_POR_PECA, ABA_FINAL, variacaoVazia, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, pecaDoSom, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
@@ -1039,7 +1039,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     else saida.comp = null;
     const cel = acorde ? grade[improviso.metrica][escolhaDoCompasso.chimbal]?.[p] : null;
     if (!acorde || !cel) continue;
-    const passosNota = cel.dur === 0 ? 2 : cel.dur * passosPorBatida(improviso.metrica);
+    const passosNota = cel.dur === 0 ? 2 : Math.min(cel.dur, batidasPorCompasso(improviso.metrica)) * passosPorBatida(improviso.metrica);
     const segundos = passosNota * duracaoPasso * (cel.dur === 0 ? 0.9 : 0.985);
     const vel = Math.min(1, cel.vel * intensidade(indiceCompasso, volta));
     const inicio = t + momento(inst);

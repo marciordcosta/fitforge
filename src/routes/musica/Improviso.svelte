@@ -47,7 +47,7 @@
   import { NOMES_TOM, cifra, lerCifra, nomeGrau, type Acorde } from "../../lib/musica/harmonia";
   import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, nomeLongoAba, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
-  import { NOMES_INTERVALO, DURACOES, nomeDuracao, type CelulaMidi, type InstMidi } from "../../lib/musica/midi";
+  import { NOMES_INTERVALO, duracoesDe, nomeDuracao, type CelulaMidi, type InstMidi } from "../../lib/musica/midi";
   import { ideias, carregarIdeias, iniciarIdeia, pararIdeia, tocarIdeia, pararReproducaoIdeia, renomearIdeia, excluirIdeia } from "../../lib/musica/ideias.svelte";
   import { excluirGravacoesDoProjeto } from "../../lib/musica/gravacoesArmazem";
   import Knob from "./Knob.svelte";
@@ -415,8 +415,8 @@
     {/if}
     <div class="rotulo-menu">Duração</div>
     <div class="menu-opcoes tres">
-      {#each DURACOES as d (d)}
-        <button class="menu-opcao" class:marcada={celulaDoMenu.dur === d} onclick={() => mudarCelulaMidi({ dur: d })}>{nomeDuracao(d)}</button>
+      {#each duracoesDe(improviso.metrica) as d (d)}
+        <button class="menu-opcao" class:marcada={celulaDoMenu.dur === d} onclick={() => mudarCelulaMidi({ dur: d })}>{nomeDuracao(d, improviso.metrica)}</button>
       {/each}
     </div>
     <div class="rotulo-menu">Força</div>
@@ -652,7 +652,7 @@
                     e.preventDefault();
                     abrirMenuMidi(ic, aba, i);
                   }}
-                  onclick={() => aoClicarCelulaMidi(ic, aba, i, celula)}>{celula ? rotuloMidi(ic, celula) : ""}{#if celula && celula.dur > 0}<i class="dur-midi">{celula.dur}</i>{/if}</button
+                  onclick={() => aoClicarCelulaMidi(ic, aba, i, celula)}>{celula ? rotuloMidi(ic, celula) : ""}{#if celula && celula.dur > 0}<i class="dur-midi">{nomeDuracao(celula.dur, improviso.metrica)}</i>{/if}</button
                 >
               {/each}
             </div>

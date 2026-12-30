@@ -22,8 +22,10 @@ export type GradeMidi = Record<Metrica, PadraoMidi[]>;
 export type Midi = Record<InstMidi, GradeMidi | null>;
 
 /** Durações oferecidas, em batidas (4 batidas = 1 compasso em 4/4 e 3/4; 6/8 tem 2 batidas por compasso). */
-export const DURACOES = [0, 1, 2, 3, 4, 6, 8, 12, 16];
-export const nomeDuracao = (d: number) => (d === 0 ? "Curta" : d === 1 ? "1 batida" : `${d} batidas`);
+export const batidasPorCompasso = (m: Metrica) => (m === "4/4" ? 4 : m === "3/4" ? 3 : 2);
+/** Durações oferecidas: curta e 1 batida até o compasso inteiro (1/4 … 4/4 no 4/4). */
+export const duracoesDe = (m: Metrica) => [0, ...Array.from({ length: batidasPorCompasso(m) }, (_, i) => i + 1)];
+export const nomeDuracao = (d: number, m: Metrica) => (d === 0 ? "Curta" : `${d}/${batidasPorCompasso(m) === 4 ? 4 : batidasPorCompasso(m) === 3 ? 4 : 2}`);
 /** Passos (semicolcheias) de uma batida. */
 export const passosPorBatida = (m: Metrica) => (m === "6/8" ? 6 : 4);
 export const NOMES_INTERVALO = ["R", "♭2", "2", "♭3", "3", "4", "♭5", "5", "♭6", "6", "♭7", "7"];
@@ -83,9 +85,9 @@ export function converterParaMidi(inst: InstMidi, levada: IdEstilo, grades: Reco
         );
         if (inst === "baixo" && s.baixo) {
           const oit = Math.max(-1, Math.min(1, Math.round((s.baixo.nota - notaDoBaixo(0, 0, 0)) / 12)));
-          r[m.id][v][p] = { iv: 0, oit, dur: s.baixo.dur <= 2 ? 0 : Math.min(16, Math.max(1, Math.round(s.baixo.dur / passosPorBatida(m.id)))), vel: Math.round(s.baixo.vel * 100) / 100 };
+          r[m.id][v][p] = { iv: 0, oit, dur: s.baixo.dur <= 2 ? 0 : Math.min(batidasPorCompasso(m.id), Math.max(1, Math.round(s.baixo.dur / passosPorBatida(m.id)))), vel: Math.round(s.baixo.vel * 100) / 100 };
         }
-        if (inst === "comp" && s.comp) r[m.id][v][p] = { iv: 0, oit: 0, dur: s.comp.dur < 3 ? 0 : Math.min(16, Math.max(1, Math.round(s.comp.dur / passosPorBatida(m.id)))), vel: Math.round(s.comp.vel * 100) / 100 };
+        if (inst === "comp" && s.comp) r[m.id][v][p] = { iv: 0, oit: 0, dur: s.comp.dur < 3 ? 0 : Math.min(batidasPorCompasso(m.id), Math.max(1, Math.round(s.comp.dur / passosPorBatida(m.id)))), vel: Math.round(s.comp.vel * 100) / 100 };
       }
     }
   }
@@ -97,7 +99,7 @@ function celulaValida(c: unknown): CelulaMidi | null {
   const { iv, oit, dur, vel } = c as Record<string, unknown>;
   if (!Number.isInteger(iv) || (iv as number) < 0 || (iv as number) > 11) return null;
   if (!Number.isInteger(oit) || (oit as number) < -1 || (oit as number) > 1) return null;
-  if (!Number.isInteger(dur) || (dur as number) < 0 || (dur as number) > 16) return null;
+  if (!Number.isInteger(dur) || (dur as number) < 0 || (dur as number) > 4) return null;
   const v = Number(vel);
   return { iv: iv as number, oit: oit as number, dur: dur as number, vel: Number.isFinite(v) ? Math.min(1, Math.max(0.05, v)) : 0.6 };
 }
