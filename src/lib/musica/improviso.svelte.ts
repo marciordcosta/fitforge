@@ -1039,8 +1039,8 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     else saida.comp = null;
     const cel = acorde ? grade[improviso.metrica][escolhaDoCompasso.chimbal]?.[p] : null;
     if (!acorde || !cel) continue;
-    const passosNota = cel.dur === 0 ? 2 : Math.min(cel.dur, batidasPorCompasso(improviso.metrica)) * passosPorBatida(improviso.metrica);
-    const segundos = passosNota * duracaoPasso * (cel.dur === 0 ? 0.9 : 0.985);
+    const passosNota = Math.min(cel.dur, batidasPorCompasso(improviso.metrica)) * passosPorBatida(improviso.metrica);
+    const segundos = passosNota * duracaoPasso * 0.985;
     const vel = Math.min(1, cel.vel * intensidade(indiceCompasso, volta));
     const inicio = t + momento(inst);
     cortesMidi[inst]?.(inicio);

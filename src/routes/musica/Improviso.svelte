@@ -118,7 +118,7 @@
   let menuMidiAbertoEm = 0;
   let confirmaAuto = $state<InstMidi | null>(null);
   /** Última nota editada de cada instrumento: as próximas casas preenchidas nascem iguais. */
-  const ultimaCelula: Record<InstMidi, CelulaMidi> = { baixo: { iv: 0, oit: 0, dur: 0, vel: 0.7 }, comp: { iv: 0, oit: 0, dur: 1, vel: 0.65 } };
+  const ultimaCelula: Record<InstMidi, CelulaMidi> = { baixo: { iv: 0, oit: 0, dur: 1, vel: 0.7 }, comp: { iv: 0, oit: 0, dur: 1, vel: 0.65 } };
   const celulaDoMenu = $derived(menuMidi ? (improviso.midi[menuMidi.inst]?.[improviso.metrica][menuMidi.aba]?.[menuMidi.i] ?? null) : null);
   // Como na bateria: toque curto põe a fundamental e alterna a força (normal → forte → fraca → remove);
   // toque longo (ou botão direito) abre o menu com nota, oitava, duração e força.

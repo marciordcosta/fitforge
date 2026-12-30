@@ -23,9 +23,9 @@ export type Midi = Record<InstMidi, GradeMidi | null>;
 
 /** Durações oferecidas, em batidas (4 batidas = 1 compasso em 4/4 e 3/4; 6/8 tem 2 batidas por compasso). */
 export const batidasPorCompasso = (m: Metrica) => (m === "4/4" ? 4 : m === "3/4" ? 3 : 2);
-/** Durações oferecidas: curta e 1 batida até o compasso inteiro (1/4 … 4/4 no 4/4). */
-export const duracoesDe = (m: Metrica) => [0, ...Array.from({ length: batidasPorCompasso(m) }, (_, i) => i + 1)];
-export const nomeDuracao = (d: number, m: Metrica) => (d === 0 ? "Curta" : `${d}/${batidasPorCompasso(m) === 4 ? 4 : batidasPorCompasso(m) === 3 ? 4 : 2}`);
+/** Durações oferecidas: 1 batida (o padrão) até o compasso inteiro (1/4 … 4/4 no 4/4). */
+export const duracoesDe = (m: Metrica) => Array.from({ length: batidasPorCompasso(m) }, (_, i) => i + 1);
+export const nomeDuracao = (d: number, m: Metrica) => `${d}/${m === "6/8" ? 2 : 4}`;
 /** Passos (semicolcheias) de uma batida. */
 export const passosPorBatida = (m: Metrica) => (m === "6/8" ? 6 : 4);
 export const NOMES_INTERVALO = ["R", "♭2", "2", "♭3", "3", "4", "♭5", "5", "♭6", "6", "♭7", "7"];
@@ -85,9 +85,9 @@ export function converterParaMidi(inst: InstMidi, levada: IdEstilo, grades: Reco
         );
         if (inst === "baixo" && s.baixo) {
           const oit = Math.max(-1, Math.min(1, Math.round((s.baixo.nota - notaDoBaixo(0, 0, 0)) / 12)));
-          r[m.id][v][p] = { iv: 0, oit, dur: s.baixo.dur <= 2 ? 0 : Math.min(batidasPorCompasso(m.id), Math.max(1, Math.round(s.baixo.dur / passosPorBatida(m.id)))), vel: Math.round(s.baixo.vel * 100) / 100 };
+          r[m.id][v][p] = { iv: 0, oit, dur: Math.min(batidasPorCompasso(m.id), Math.max(1, Math.round(s.baixo.dur / passosPorBatida(m.id)))), vel: Math.round(s.baixo.vel * 100) / 100 };
         }
-        if (inst === "comp" && s.comp) r[m.id][v][p] = { iv: 0, oit: 0, dur: s.comp.dur < 3 ? 0 : Math.min(batidasPorCompasso(m.id), Math.max(1, Math.round(s.comp.dur / passosPorBatida(m.id)))), vel: Math.round(s.comp.vel * 100) / 100 };
+        if (inst === "comp" && s.comp) r[m.id][v][p] = { iv: 0, oit: 0, dur: Math.min(batidasPorCompasso(m.id), Math.max(1, Math.round(s.comp.dur / passosPorBatida(m.id)))), vel: Math.round(s.comp.vel * 100) / 100 };
       }
     }
   }
@@ -100,8 +100,9 @@ function celulaValida(c: unknown): CelulaMidi | null {
   if (!Number.isInteger(iv) || (iv as number) < 0 || (iv as number) > 11) return null;
   if (!Number.isInteger(oit) || (oit as number) < -1 || (oit as number) > 1) return null;
   if (!Number.isInteger(dur) || (dur as number) < 0 || (dur as number) > 4) return null;
+  const durFinal = Math.max(1, dur as number); // a nota mais curta é 1/4 (antes havia "curta")
   const v = Number(vel);
-  return { iv: iv as number, oit: oit as number, dur: dur as number, vel: Number.isFinite(v) ? Math.min(1, Math.max(0.05, v)) : 0.6 };
+  return { iv: iv as number, oit: oit as number, dur: durFinal, vel: Number.isFinite(v) ? Math.min(1, Math.max(0.05, v)) : 0.6 };
 }
 
 function lerGradeMidi(v: unknown): GradeMidi | null {
