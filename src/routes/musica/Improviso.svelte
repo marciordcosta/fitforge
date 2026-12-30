@@ -680,11 +680,12 @@
     {@const n = ativo ? improviso.compassos.length : compassosDe(b)}
     {@const tocandoEste = ativo && improviso.tocando}
     <div class="projeto-bloco">
+      <div class="projeto-card" class:ativo={ativo && !!b}>
       <button class="cabeca-base" aria-expanded={aberto} onclick={() => (b && !ativo ? void abrirProjeto(b) : (baseEditavel = !baseEditavel))}>
         <h2>{b ? b.nome : "Base"} <span class="muted">({n} {n === 1 ? "compasso" : "compassos"})</span></h2>
         <span class="seta" class:aberta={aberto} aria-hidden="true">›</span>
       </button>
-      <div class="marcador-base" class:ativo={ativo && !!b}>
+      <div class="marcador-base">
         <button class="tocar-base" class:tocando={tocandoEste} disabled={improviso.carregando} onclick={() => (b ? void tocarProjeto(b) : alternarImproviso())} aria-label={tocandoEste ? "Parar a base" : "Tocar a base"}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
             {#if tocandoEste}<rect x="6" y="6" width="12" height="12" rx="2" />{:else}<path d="M8 5.5v13l11-6.5z" />{/if}
@@ -709,6 +710,7 @@
             {/if}
           </button>
         {/if}
+      </div>
       </div>
       {#if ativo && improviso.erro}<p class="erro">{improviso.erro}</p>{/if}
       {#if aberto}{@render editorBase()}{/if}
@@ -1019,8 +1021,20 @@
   .projeto-bloco {
     margin-bottom: var(--space-3);
   }
-  .marcador-base.ativo {
+  .projeto-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+  }
+  .projeto-card.ativo {
     border-color: var(--color-primary);
+  }
+  .projeto-card h2 {
+    margin: 0;
   }
   .marcador-resumo {
     flex: 1;
@@ -1090,10 +1104,6 @@
     justify-content: space-between;
     gap: var(--space-3);
     min-height: 44px;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--surface-border);
-    border-radius: var(--radius-md);
-    background: var(--surface-card);
   }
   .pontos {
     flex: 1;
