@@ -113,7 +113,6 @@
   let knobsLiberados = $state<Record<"comp" | "baixo" | "bateria", boolean>>({ comp: false, baixo: false, bateria: false });
   // Baixo e piano em grade MIDI: recolhidos por padrão, como a bateria.
   let editandoMidi = $state<Record<InstMidi, boolean>>({ baixo: false, comp: false });
-  let abaMidi = $state<Record<InstMidi, number>>({ baixo: 0, comp: 0 });
   let menuMidi = $state<{ inst: InstMidi; aba: number; i: number } | null>(null);
   let menuMidiAbertoEm = 0;
   let confirmaAuto = $state<InstMidi | null>(null);
@@ -627,11 +626,11 @@
         {:else}
           <button class="link editar-bateria" aria-expanded={editandoMidi[ic]} onclick={() => (editandoMidi[ic] = !editandoMidi[ic])}>{editandoMidi[ic] ? "Fechar edição" : "Editar grade MIDI"}</button>
           {#if editandoMidi[ic]}
-            {@const aba = abaMidi[ic]}
+            {@const aba = improviso.abaBateria}
             {@const pad = gm[improviso.metrica][aba]}
             <div class="abas">
               {#each NOMES_ABAS as nomeAba, a (a)}
-                <button class="aba" class:ativa={aba === a} class:tocando={(improviso.bateriaAuto || improviso.compassos.some((x) => x.variacao !== undefined)) && improviso.tocando && improviso.variacaoTocando === a} onclick={() => (abaMidi[ic] = a)}>{nomeAba}</button>
+                <button class="aba" class:ativa={aba === a} class:tocando={(improviso.bateriaAuto || improviso.compassos.some((x) => x.variacao !== undefined)) && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{nomeAba}</button>
               {/each}
             </div>
             <div class="grade" style={`--cols:${colunas}`}>
