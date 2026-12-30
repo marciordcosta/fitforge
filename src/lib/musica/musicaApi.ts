@@ -242,15 +242,19 @@ export async function listMusicaBasesImproviso(): Promise<MusicaBaseImproviso[]>
 }
 
 /** Cria (id nulo) ou sobrescreve uma base. */
-export async function salvarMusicaBaseImproviso(id: string | null, nome: string, dados: unknown): Promise<void> {
+/** Grava a base e devolve o id (o do projeto novo, quando não havia id). */
+export async function salvarMusicaBaseImproviso(id: string | null, nome: string, dados: unknown): Promise<string> {
+  let novoId = id ?? "";
   if (id) {
     const { error } = await supabase.from("musica_improviso_bases").update({ nome: nome.trim(), dados, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) throw error;
   } else {
-    const { error } = await supabase.from("musica_improviso_bases").insert({ user_id: uid(), nome: nome.trim(), dados });
+    const { data, error } = await supabase.from("musica_improviso_bases").insert({ user_id: uid(), nome: nome.trim(), dados }).select("id").single();
     if (error) throw error;
+    novoId = data.id as string;
   }
   await invalidarNamespace("musica");
+  return novoId;
 }
 
 export async function excluirMusicaBaseImproviso(id: string): Promise<void> {

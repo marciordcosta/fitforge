@@ -5,6 +5,9 @@
     BPM_MIN_IMPROVISO,
     BPM_MAX_IMPROVISO,
     alternarImproviso,
+    pararImproviso,
+    iniciarImproviso,
+    aoMudarImproviso,
     ajustarTomImproviso,
     definirTomImproviso,
     definirBpmImproviso,
@@ -98,9 +101,6 @@
   let editandoBateria = $state(false);
   /** Knobs travados por padrão (a tela rola por cima sem mexer neles); o cadeado do bloco libera a edição. */
   let knobsLiberados = $state<Record<"comp" | "baixo" | "bateria", boolean>>({ comp: false, baixo: false, bateria: false });
-  /** Base salva aberta na lista (só uma por vez) e a lista inteira minimizada. */
-  let baseAberta = $state<string | null>(null);
-  let listaBasesAberta = $state(true);
   /** Editor da base (compassos e acordes) aberto; fechado, só um marcador mostra onde a música está. */
   let baseEditavel = $state(true);
   const marcadorBase = $derived.by(() => {
@@ -162,35 +162,66 @@
     return SIMBOLOS[c.som] ?? "•";
   }
 
-  // Bases salvas (Supabase). Abrir, atualizar e excluir pedem um segundo toque para confirmar.
+  // Projetos (bases salvas no Supabase). O projeto aberto salva sozinho a cada edição; excluir pede um segundo toque.
   let bases = $state<MusicaBaseImproviso[]>([]);
   let nomeBase = $state("");
   let avisoBases = $state<string | null>(null);
   let pendente = $state<string | null>(null);
   let temporizador: ReturnType<typeof setTimeout> | undefined;
+  const CHAVE_ATIVO = "fitforge_musica_projeto_ativo";
+  let projetoAtivo = $state<string | null>(localStorage.getItem(CHAVE_ATIVO));
+  const nomeAtivo = $derived(bases.find((b) => b.id === projetoAtivo)?.nome ?? null);
+  function definirAtivo(id: string | null) {
+    projetoAtivo = id;
+    if (id) localStorage.setItem(CHAVE_ATIVO, id);
+    else localStorage.removeItem(CHAVE_ATIVO);
+  }
 
   async function carregarBases() {
     try {
       bases = await listMusicaBasesImproviso();
+      if (projetoAtivo && !bases.some((b) => b.id === projetoAtivo)) definirAtivo(null);
       avisoBases = null;
     } catch {
-      avisoBases = "Não foi possível carregar as bases salvas.";
+      avisoBases = "Não foi possível carregar os projetos.";
     }
   }
-  onMount(carregarBases);
 
-  async function salvarNovaBase() {
-    const nome = nomeBase.trim();
-    if (!nome) return;
+  // Salvamento automático do projeto aberto (espera 1,2 s sem mexer para gravar).
+  let suprimirAuto = false;
+  let temporizadorAuto: ReturnType<typeof setTimeout> | null = null;
+  async function gravarAtivo() {
+    temporizadorAuto = null;
+    const id = projetoAtivo;
+    const b = bases.find((x) => x.id === id);
+    if (!id || !b) return;
+    const dados = capturarBaseImproviso();
     try {
-      await salvarMusicaBaseImproviso(null, nome, capturarBaseImproviso());
-      nomeBase = "";
-      avisoBases = null;
-      await carregarBases();
+      await salvarMusicaBaseImproviso(id, b.nome, dados);
+      bases = bases.map((x) => (x.id === id ? { ...x, dados } : x));
     } catch {
-      avisoBases = "Não foi possível salvar a base.";
+      avisoBases = "Não foi possível salvar o projeto.";
     }
   }
+  function agendarAuto() {
+    if (suprimirAuto || !projetoAtivo) return;
+    if (temporizadorAuto) clearTimeout(temporizadorAuto);
+    temporizadorAuto = setTimeout(gravarAtivo, 1200);
+  }
+  async function gravarPendente() {
+    if (!temporizadorAuto) return;
+    clearTimeout(temporizadorAuto);
+    await gravarAtivo();
+  }
+  onMount(() => {
+    void carregarBases();
+    aoMudarImproviso(agendarAuto);
+    return () => {
+      aoMudarImproviso(null);
+      void gravarPendente();
+    };
+  });
+
   /** Primeiro toque arma a ação (o botão pede confirmação); o segundo, em até 4 s, executa. */
   function confirmarAcao(chave: string, acao: () => Promise<void>) {
     if (pendente !== chave) {
@@ -203,18 +234,55 @@
     pendente = null;
     acao().catch(() => (avisoBases = "Não foi possível concluir a ação."));
   }
-  async function abrirBase(b: MusicaBaseImproviso) {
-    await aplicarBaseImproviso(b.dados);
+  async function abrirProjeto(b: MusicaBaseImproviso) {
+    await gravarPendente();
+    suprimirAuto = true;
+    try {
+      await aplicarBaseImproviso(b.dados);
+    } finally {
+      suprimirAuto = false;
+    }
     rascunhos = {};
+    definirAtivo(b.id);
     baseEditavel = true;
   }
-  async function atualizarBase(b: MusicaBaseImproviso) {
-    await salvarMusicaBaseImproviso(b.id, b.nome, capturarBaseImproviso());
-    await carregarBases();
+  async function tocarProjeto(b: MusicaBaseImproviso) {
+    if (improviso.tocando && projetoAtivo === b.id) {
+      pararImproviso();
+      return;
+    }
+    if (improviso.tocando) pararImproviso();
+    await abrirProjeto(b);
+    await iniciarImproviso();
   }
-  async function excluirBase(b: MusicaBaseImproviso) {
+  async function excluirProjeto(b: MusicaBaseImproviso) {
+    if (projetoAtivo === b.id) {
+      if (temporizadorAuto) clearTimeout(temporizadorAuto);
+      temporizadorAuto = null;
+      definirAtivo(null);
+    }
     await excluirMusicaBaseImproviso(b.id);
     await carregarBases();
+  }
+  const temAcordes = () => improviso.compassos.some((c) => c.acordes.some(Boolean));
+  async function executarCriacao(nome: string) {
+    await gravarPendente();
+    suprimirAuto = true;
+    novaBaseImproviso();
+    suprimirAuto = false;
+    rascunhos = {};
+    const id = await salvarMusicaBaseImproviso(null, nome, capturarBaseImproviso());
+    nomeBase = "";
+    await carregarBases();
+    definirAtivo(id);
+    baseEditavel = false;
+  }
+  /** Projeto novo em branco. Se há uma base ainda sem projeto, pede confirmação antes de descartá-la. */
+  function criarProjeto() {
+    const nome = nomeBase.trim();
+    if (!nome) return;
+    if (!projetoAtivo && temAcordes()) confirmarAcao("novo", () => executarCriacao(nome));
+    else executarCriacao(nome).catch(() => (avisoBases = "Não foi possível criar o projeto."));
   }
 
   // Texto em edição de cada caixa ("compasso-caixa"). Só some quando o acorde é aceito ou a caixa fica vazia.
@@ -297,32 +365,6 @@
     </div>
   </div>
 
-  <div class="painel">
-    <div class="tom-linha">
-      <div class="passos-grupo">
-        <button class="passo grau" onclick={() => ajustarTomImproviso(-5)} aria-label="Ir para o quinto grau da progressão (descer uma quarta)">V</button>
-        <button class="passo" onclick={() => ajustarTomImproviso(-1)} aria-label="Descer um semitom">−</button>
-      </div>
-      <div class="tom-valor">
-        <span class="rotulo">Tom</span>
-        <span class="tom">{nomeGrau(improviso.tom)}</span>
-      </div>
-      <div class="passos-grupo">
-        <button class="passo" onclick={() => ajustarTomImproviso(1)} aria-label="Subir um semitom">+</button>
-        <button class="passo grau" onclick={() => ajustarTomImproviso(5)} aria-label="Ir para o quarto grau da progressão (subir uma quarta)">IV</button>
-      </div>
-    </div>
-    <div class="grade-tons">
-      {#each NOMES_TOM as _, t (t)}
-        <button class="chip" class:ativo={improviso.tom === t} onclick={() => definirTomImproviso(t)}>{nomeGrau(t)}</button>
-      {/each}
-    </div>
-  </div>
-
-  <button class="tocar" class:tocando={improviso.tocando} disabled={improviso.carregando} onclick={alternarImproviso}>
-    {improviso.carregando ? "Carregando instrumentos…" : improviso.tocando ? "Parar" : "Tocar base"}
-  </button>
-  {#if improviso.erro}<p class="erro">{improviso.erro}</p>{/if}
 
   <div class="bpm-bloco">
     <input
@@ -560,42 +602,53 @@
   {/each}
 
   <div class="painel">
-    <button class="cabeca-lista" aria-expanded={listaBasesAberta} onclick={() => (listaBasesAberta = !listaBasesAberta)}>
-      <span class="rotulo">Bases salvas{bases.length ? " (" + bases.length + ")" : ""}</span>
-      <span class="seta" class:aberta={listaBasesAberta} aria-hidden="true">›</span>
-    </button>
-    <div class="nova-base">
-      <input type="text" placeholder="Nome da base" maxlength="60" bind:value={nomeBase} onkeydown={(e) => e.key === "Enter" && salvarNovaBase()} aria-label="Nome da base" />
-      <button class="chip" disabled={!nomeBase.trim()} onclick={salvarNovaBase}>Salvar</button>
+    <div class="tom-linha">
+      <div class="passos-grupo">
+        <button class="passo grau" onclick={() => ajustarTomImproviso(-5)} aria-label="Ir para o quinto grau da progressão (descer uma quarta)">V</button>
+        <button class="passo" onclick={() => ajustarTomImproviso(-1)} aria-label="Descer um semitom">−</button>
+      </div>
+      <div class="tom-valor">
+        <span class="rotulo">Tom</span>
+        <span class="tom">{nomeGrau(improviso.tom)}</span>
+      </div>
+      <div class="passos-grupo">
+        <button class="passo" onclick={() => ajustarTomImproviso(1)} aria-label="Subir um semitom">+</button>
+        <button class="passo grau" onclick={() => ajustarTomImproviso(5)} aria-label="Ir para o quarto grau da progressão (subir uma quarta)">IV</button>
+      </div>
     </div>
-    <button
-      class="link perigo"
-      onclick={() =>
-        confirmarAcao("novo", async () => {
-          novaBaseImproviso();
-          rascunhos = {};
-          baseEditavel = false;
-        })}>{pendente === "novo" ? "Limpar a base atual mesmo?" : "Novo projeto (base em branco)"}</button
-    >
-    {#if avisoBases}<p class="dica">{avisoBases}</p>{/if}
-    {#if listaBasesAberta}
+    <div class="grade-tons">
+      {#each NOMES_TOM as _, t (t)}
+        <button class="chip" class:ativo={improviso.tom === t} onclick={() => definirTomImproviso(t)}>{nomeGrau(t)}</button>
+      {/each}
+    </div>
+  </div>
+
+  <div class="projetos">
     {#each bases as b (b.id)}
-      <div class="base-salva">
-        <button class="base-cabeca" aria-expanded={baseAberta === b.id} onclick={() => (baseAberta = baseAberta === b.id ? null : b.id)}>
-          <span class="base-nome">{b.nome}</span>
-          <span class="seta" class:aberta={baseAberta === b.id} aria-hidden="true">›</span>
+      <div class="projeto" class:ativo={projetoAtivo === b.id}>
+        <button class="projeto-abrir" onclick={() => void abrirProjeto(b)} aria-label={"Abrir " + b.nome}>
+          <span class="projeto-nome">{b.nome}</span>
+          {#if resumoBase(b.dados)}<span class="projeto-resumo">{resumoBase(b.dados)}</span>{/if}
         </button>
-        {#if baseAberta === b.id}
-        {#if resumoBase(b.dados)}<p class="base-resumo">{resumoBase(b.dados)}</p>{/if}
-        <div class="base-acoes">
-          <button class="chip" class:ativo={pendente === "abrir:" + b.id} onclick={() => confirmarAcao("abrir:" + b.id, () => abrirBase(b))}>{pendente === "abrir:" + b.id ? "Substituir?" : "Abrir"}</button>
-          <button class="chip" class:ativo={pendente === "atualizar:" + b.id} onclick={() => confirmarAcao("atualizar:" + b.id, () => atualizarBase(b))}>{pendente === "atualizar:" + b.id ? "Sobrescrever?" : "Atualizar"}</button>
-          <button class="chip" class:ativo={pendente === "excluir:" + b.id} onclick={() => confirmarAcao("excluir:" + b.id, () => excluirBase(b))}>{pendente === "excluir:" + b.id ? "Excluir?" : "Excluir"}</button>
-        </div>
-        {/if}
+        <button class="tocar-base" class:tocando={improviso.tocando && projetoAtivo === b.id} disabled={improviso.carregando} onclick={() => void tocarProjeto(b)} aria-label={improviso.tocando && projetoAtivo === b.id ? "Parar " + b.nome : "Tocar " + b.nome}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+            {#if improviso.tocando && projetoAtivo === b.id}<rect x="6" y="6" width="12" height="12" rx="2" />{:else}<path d="M8 5.5v13l11-6.5z" />{/if}
+          </svg>
+        </button>
+        <button class="excluir-projeto" class:ativo={pendente === "excluir:" + b.id} onclick={() => confirmarAcao("excluir:" + b.id, () => excluirProjeto(b))} aria-label={"Excluir " + b.nome}>
+          {#if pendente === "excluir:" + b.id}Excluir?{:else}
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+            </svg>
+          {/if}
+        </button>
       </div>
     {/each}
-    {/if}
+    <div class="nova-base">
+      <input type="text" placeholder="Nome do projeto" maxlength="60" bind:value={nomeBase} onkeydown={(e) => e.key === "Enter" && criarProjeto()} aria-label="Nome do projeto" />
+      <button class="chip" disabled={!nomeBase.trim()} onclick={criarProjeto}>{pendente === "novo" ? "Descartar a base atual?" : "Adicionar"}</button>
+    </div>
+    {#if avisoBases}<p class="dica">{avisoBases}</p>{/if}
   </div>
 
   {#snippet botaoTocar()}
@@ -607,11 +660,12 @@
   {/snippet}
   <div class="cabeca-linha">
     <button class="cabeca-base" aria-expanded={baseEditavel} onclick={() => (baseEditavel = !baseEditavel)}>
-      <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
+      <h2>Base{#if nomeAtivo} · {nomeAtivo}{/if} <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
       <span class="seta" class:aberta={baseEditavel} aria-hidden="true">›</span>
     </button>
     {#if baseEditavel}{@render botaoTocar()}{/if}
   </div>
+  {#if improviso.erro}<p class="erro">{improviso.erro}</p>{/if}
   {#if !baseEditavel}
     <div class="marcador-base" aria-label="Posição da base que está tocando">
       {@render botaoTocar()}
@@ -849,27 +903,6 @@
     font-weight: 700;
     cursor: pointer;
   }
-  .tocar {
-    width: 100%;
-    height: 56px;
-    margin-bottom: var(--space-3);
-    border: none;
-    border-radius: var(--radius-lg);
-    background: var(--color-primary);
-    color: var(--color-primary-fg);
-    font-family: inherit;
-    font-size: var(--font-size-base);
-    font-weight: 800;
-    cursor: pointer;
-  }
-  .tocar.tocando {
-    background: var(--color-negative-bg);
-    color: var(--surface-fg);
-  }
-  .tocar:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
   .instrumento {
     gap: var(--space-3);
   }
@@ -964,31 +997,6 @@
     font-family: inherit;
     font-size: var(--font-size-base);
   }
-  .base-salva {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--surface-border);
-  }
-  .base-nome {
-    font-weight: 700;
-  }
-  .cabeca-lista,
-  .base-cabeca {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font-family: inherit;
-    text-align: left;
-    cursor: pointer;
-    min-height: 36px;
-  }
   .seta {
     font-size: 1.4rem;
     line-height: 1;
@@ -1002,6 +1010,71 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
+  }
+  .projetos {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+  .projeto {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 64px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+  }
+  .projeto.ativo {
+    border-color: var(--color-primary);
+  }
+  .projeto-abrir {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .projeto-nome {
+    font-weight: 700;
+  }
+  .projeto-resumo {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--surface-muted);
+    font-size: var(--font-size-sm);
+  }
+  .excluir-projeto {
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--surface-border);
+    border-radius: 22px;
+    background: transparent;
+    color: var(--color-danger);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .excluir-projeto.ativo {
+    background: var(--color-negative-bg);
+    border-color: var(--color-danger);
   }
   .tocar-base {
     flex: none;
@@ -1068,17 +1141,6 @@
     font-weight: 700;
     font-size: var(--font-size-sm);
     white-space: nowrap;
-  }
-  .base-resumo {
-    margin: 0;
-    color: var(--surface-muted);
-    font-size: var(--font-size-sm);
-    overflow-wrap: anywhere;
-  }
-  .base-acoes {
-    display: flex;
-    gap: var(--space-2);
-    flex-wrap: wrap;
   }
   .bloco-direita {
     align-items: flex-end;

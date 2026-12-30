@@ -265,7 +265,14 @@ export const improviso = $state({
   volta: 0,
 });
 
+/** Quem quiser saber quando algo da base muda (o salvamento automático do projeto aberto). */
+let aoMudarBase: (() => void) | null = null;
+export function aoMudarImproviso(fn: (() => void) | null) {
+  aoMudarBase = fn;
+}
+
 export function salvarImproviso() {
+  aoMudarBase?.();
   const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix } = improviso;
   localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix }));
 }
