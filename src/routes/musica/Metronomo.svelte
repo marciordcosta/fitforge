@@ -1,5 +1,16 @@
 <script lang="ts">
+  import { onMount, onDestroy } from "svelte";
   import { navigate } from "../../lib/router.svelte";
+  import {
+    gravador,
+    carregarGravacoes,
+    iniciarGravacao,
+    pararGravacao,
+    tocarGravacao,
+    pararReproducao,
+    renomearGravacaoLista,
+    excluirGravacaoLista,
+  } from "../../lib/musica/gravador.svelte";
   import {
     metronomo,
     BPM_MIN,
@@ -19,6 +30,15 @@
     definirDuracao,
     definirAcaoBpm,
   } from "../../lib/musica/metronomo.svelte";
+
+  onMount(() => void carregarGravacoes());
+  // Sair da tela encerra a gravação (guardando o que já foi gravado) e a reprodução.
+  onDestroy(() => {
+    pararGravacao();
+    pararReproducao();
+  });
+  let excluindo = $state<string | null>(null);
+  const mmss = (seg: number) => Math.floor(seg / 60) + ":" + String(Math.floor(seg % 60)).padStart(2, "0");
 
   function aoDigitarBpm(e: Event) {
     const campo = e.currentTarget as HTMLInputElement;
@@ -129,6 +149,12 @@
     <button class="andamento" onclick={tocarAndamento}>Tap tempo</button>
   </div>
 
+  <button class="gravar" class:gravando={gravador.gravando} onclick={() => (gravador.gravando ? pararGravacao() : void iniciarGravacao())}>
+    <span class="bolinha" aria-hidden="true"></span>
+    {gravador.gravando ? "Parar gravação · " + mmss(gravador.tempoS) : "Gravar uma base"}
+  </button>
+  {#if gravador.erro}<p class="erro-grav">{gravador.erro}</p>{/if}
+
   <div class="campos">
     <button class="campo" onclick={() => (escolhendo = "duracao")}>
       <span class="campo-rotulo">Duração</span>
@@ -169,6 +195,36 @@
       {/each}
     </div>
   </div>
+
+  {#if gravador.gravacoes.length}
+    <div class="secao">
+      <p class="secao-titulo">Gravações</p>
+      {#each gravador.gravacoes as g (g.id)}
+        <div class="gravacao">
+          <button class="gravacao-tocar" class:ativo={gravador.tocandoId === g.id} onclick={() => (gravador.tocandoId === g.id ? pararReproducao() : void tocarGravacao(g.id))} aria-label={gravador.tocandoId === g.id ? "Parar" : "Tocar em laço"}>
+            {gravador.tocandoId === g.id ? "■" : "▶"}
+          </button>
+          <div class="gravacao-info">
+            <input class="gravacao-nome" type="text" maxlength="40" value={g.nome} onchange={(e) => void renomearGravacaoLista(g.id, e.currentTarget.value)} aria-label="Nome da gravação" />
+            <span class="gravacao-meta">{mmss(g.duracaoS)} · {g.bpm} BPM</span>
+          </div>
+          <button
+            class="gravacao-excluir"
+            class:ativo={excluindo === g.id}
+            onclick={() => {
+              if (excluindo === g.id) {
+                excluindo = null;
+                void excluirGravacaoLista(g.id);
+              } else {
+                excluindo = g.id;
+                setTimeout(() => (excluindo = null), 4000);
+              }
+            }}>{excluindo === g.id ? "Excluir?" : "Excluir"}</button
+          >
+        </div>
+      {/each}
+    </div>
+  {/if}
 
   <div class="secao">
     <p class="secao-titulo">Volume</p>
@@ -392,6 +448,101 @@
     border-color: var(--color-primary);
     color: var(--color-primary-fg);
     transform: scale(0.98);
+  }
+  .gravar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    width: 100%;
+    height: 44px;
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-base);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .gravar .bolinha {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--color-danger);
+  }
+  .gravar.gravando {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+  .gravar.gravando .bolinha {
+    animation: pulsar 1s ease-in-out infinite;
+  }
+  @keyframes pulsar {
+    50% {
+      opacity: 0.25;
+    }
+  }
+  .erro-grav {
+    margin: 0 0 var(--space-3);
+    color: var(--color-danger);
+    font-size: var(--font-size-sm);
+  }
+  .gravacao {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--surface-border);
+  }
+  .gravacao-tocar {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--surface-border);
+    border-radius: 50%;
+    background: var(--surface-card);
+    color: var(--surface-fg);
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .gravacao-tocar.ativo {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-primary-fg);
+  }
+  .gravacao-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .gravacao-nome {
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-base);
+    font-weight: 700;
+  }
+  .gravacao-meta {
+    color: var(--surface-muted);
+    font-size: var(--font-size-sm);
+  }
+  .gravacao-excluir {
+    flex: none;
+    padding: 0 var(--space-2);
+    height: 36px;
+    border: none;
+    background: transparent;
+    color: var(--color-danger);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    cursor: pointer;
   }
   .campos {
     display: grid;
