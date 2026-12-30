@@ -119,11 +119,35 @@
   /** Última nota editada de cada instrumento: as próximas casas preenchidas nascem iguais. */
   const ultimaCelula: Record<InstMidi, CelulaMidi> = { baixo: { iv: 0, oit: 0, dur: 0, vel: 0.7 }, comp: { iv: 0, oit: 0, dur: 1, vel: 0.65 } };
   const celulaDoMenu = $derived(menuMidi ? (improviso.midi[menuMidi.inst]?.[improviso.metrica][menuMidi.aba]?.[menuMidi.i] ?? null) : null);
+  // Como na bateria: toque curto põe a fundamental e alterna a força (normal → forte → fraca → remove);
+  // toque longo (ou botão direito) abre o menu com nota, oitava, duração e força.
+  let tempoLongoMidi: ReturnType<typeof setTimeout> | undefined;
+  let longoMidi = false;
+  function abrirMenuMidi(inst: InstMidi, aba: number, i: number) {
+    if (!improviso.midi[inst]?.[improviso.metrica][aba]?.[i]) definirCelulaMidi(inst, aba, i, { ...ultimaCelula[inst], iv: 0, oit: 0 });
+    menuMidiAbertoEm = Date.now();
+    menuMidi = { inst, aba, i };
+  }
+  function iniciarToqueMidi(e: PointerEvent, inst: InstMidi, aba: number, i: number) {
+    longoMidi = false;
+    if (e.pointerType === "mouse") return;
+    clearTimeout(tempoLongoMidi);
+    tempoLongoMidi = setTimeout(() => {
+      longoMidi = true;
+      abrirMenuMidi(inst, aba, i);
+    }, 450);
+  }
+  function cancelarToqueMidi() {
+    clearTimeout(tempoLongoMidi);
+  }
   function aoClicarCelulaMidi(inst: InstMidi, aba: number, i: number, c: CelulaMidi | null) {
-    if (c) {
-      menuMidiAbertoEm = Date.now();
-      menuMidi = { inst, aba, i };
-    } else definirCelulaMidi(inst, aba, i, { ...ultimaCelula[inst] });
+    if (longoMidi) {
+      longoMidi = false;
+      return;
+    }
+    if (!c) return definirCelulaMidi(inst, aba, i, { ...ultimaCelula[inst], iv: 0, oit: 0, vel: 0.7 });
+    if (c.vel < 0.5) return definirCelulaMidi(inst, aba, i, null);
+    definirCelulaMidi(inst, aba, i, { ...c, vel: c.vel < 0.85 ? 1 : 0.35 });
   }
   function mudarCelulaMidi(parcial: Partial<CelulaMidi>) {
     if (!menuMidi || !celulaDoMenu) return;
@@ -619,12 +643,20 @@
                   class:fraca={celula !== null && celula.vel < 0.5}
                   class:atual={improviso.tocando && improviso.passoAtual === i && improviso.variacaoTocando === aba}
                   aria-label={`${inst.nome}, passo ${i + 1}`}
+                  onpointerdown={(e) => iniciarToqueMidi(e, ic, aba, i)}
+                  onpointerup={cancelarToqueMidi}
+                  onpointerleave={cancelarToqueMidi}
+                  onpointercancel={cancelarToqueMidi}
+                  oncontextmenu={(e) => {
+                    e.preventDefault();
+                    abrirMenuMidi(ic, aba, i);
+                  }}
                   onclick={() => aoClicarCelulaMidi(ic, aba, i, celula)}>{celula ? rotuloMidi(ic, celula) : ""}{#if celula && celula.dur > 0}<i class="dur-midi">{celula.dur}</i>{/if}</button
                 >
               {/each}
             </div>
             <div class="pinceis">
-              <span class="pincel">Toque numa casa vazia para colocar uma nota; toque numa nota para editar.</span>
+              <span class="pincel">Toque: põe a fundamental e alterna a força (normal, forte, fraca, remove). Segure (ou botão direito) para editar nota, oitava e duração.</span>
               <span class="pincel">O número é quantos compassos a nota segura (sem número = curta). Só outra batida do mesmo instrumento a corta.</span>
             </div>
             <div class="limpezas">
