@@ -11,6 +11,8 @@ const DURACAO_MAX_S = 600;
 
 export const gravador = $state({
   gravando: false,
+  /** Contagem regressiva antes de gravar: quantos tempos faltam (null = sem contagem). */
+  contagem: null as number | null,
   tempoS: 0,
   erro: null as string | null,
   gravacoes: [] as Gravacao[],
@@ -25,6 +27,7 @@ let inicioEm = 0;
 let relogio: ReturnType<typeof setInterval> | null = null;
 let iniciouMetronomo = false;
 let bpmDaGravacao = 100;
+let temporizadorContagem: ReturnType<typeof setTimeout> | null = null;
 
 export async function carregarGravacoes(): Promise<void> {
   try {
@@ -42,7 +45,7 @@ function escolherFormato(): string | undefined {
 }
 
 export async function iniciarGravacao(): Promise<void> {
-  if (gravador.gravando) return;
+  if (gravador.gravando || gravador.contagem !== null) return;
   pararReproducao();
   gravador.erro = null;
   try {
@@ -61,13 +64,32 @@ export async function iniciarGravacao(): Promise<void> {
   };
   gravadorMidia.onstop = () => void finalizar(gravadorMidia?.mimeType || formato || "audio/webm");
   bpmDaGravacao = metronomo.bpm;
+  // Contagem regressiva de um compasso (um número por tempo, ao som do clique) antes de começar a gravar.
+  iniciouMetronomo = !metronomo.tocando;
+  if (iniciouMetronomo) await iniciarMetronomo();
+  const tempoMs = 60000 / metronomo.bpm;
+  let restante = Math.max(1, metronomo.numerador);
+  gravador.contagem = restante;
+  const passo = () => {
+    restante--;
+    if (restante > 0) {
+      gravador.contagem = restante;
+      temporizadorContagem = setTimeout(passo, tempoMs);
+    } else {
+      temporizadorContagem = null;
+      gravador.contagem = null;
+      comecarGravacao();
+    }
+  };
+  temporizadorContagem = setTimeout(passo, tempoMs);
+}
+
+function comecarGravacao(): void {
+  if (!gravadorMidia) return;
   gravadorMidia.start(1000);
   inicioEm = performance.now();
   gravador.tempoS = 0;
   gravador.gravando = true;
-  // O clique começa junto com a gravação (se ainda não estiver tocando).
-  iniciouMetronomo = !metronomo.tocando;
-  if (iniciouMetronomo) await iniciarMetronomo();
   relogio = setInterval(() => {
     gravador.tempoS = Math.floor((performance.now() - inicioEm) / 1000);
     if (gravador.tempoS >= DURACAO_MAX_S) pararGravacao();
@@ -75,6 +97,18 @@ export async function iniciarGravacao(): Promise<void> {
 }
 
 export function pararGravacao(): void {
+  // Durante a contagem, parar cancela: nada foi gravado ainda.
+  if (gravador.contagem !== null) {
+    if (temporizadorContagem) clearTimeout(temporizadorContagem);
+    temporizadorContagem = null;
+    gravador.contagem = null;
+    if (iniciouMetronomo && metronomo.tocando) pararMetronomo();
+    iniciouMetronomo = false;
+    gravadorMidia = null;
+    fluxo?.getTracks().forEach((t) => t.stop());
+    fluxo = null;
+    return;
+  }
   if (!gravador.gravando) return;
   if (relogio) clearInterval(relogio);
   relogio = null;

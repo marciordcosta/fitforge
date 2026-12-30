@@ -149,9 +149,9 @@
     <button class="andamento" onclick={tocarAndamento}>Tap tempo</button>
   </div>
 
-  <button class="gravar" class:gravando={gravador.gravando} onclick={() => (gravador.gravando ? pararGravacao() : void iniciarGravacao())}>
+  <button class="gravar" class:gravando={gravador.gravando || gravador.contagem !== null} onclick={() => (gravador.gravando || gravador.contagem !== null ? pararGravacao() : void iniciarGravacao())}>
     <span class="bolinha" aria-hidden="true"></span>
-    {gravador.gravando ? "Parar gravação · " + mmss(gravador.tempoS) : "Gravar uma base"}
+    {gravador.contagem !== null ? "Cancelar · começa em " + gravador.contagem : gravador.gravando ? "Parar gravação · " + mmss(gravador.tempoS) : "Gravar uma base"}
   </button>
   {#if gravador.erro}<p class="erro-grav">{gravador.erro}</p>{/if}
 
