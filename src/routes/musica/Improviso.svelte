@@ -598,12 +598,23 @@
     {/if}
   </div>
 
-  <button class="cabeca-base" aria-expanded={baseEditavel} onclick={() => (baseEditavel = !baseEditavel)}>
-    <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
-    <span class="seta" class:aberta={baseEditavel} aria-hidden="true">›</span>
-  </button>
+  {#snippet botaoTocar()}
+    <button class="tocar-base" class:tocando={improviso.tocando} disabled={improviso.carregando} onclick={alternarImproviso} aria-label={improviso.tocando ? "Parar a base" : "Tocar a base"}>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+        {#if improviso.tocando}<rect x="6" y="6" width="12" height="12" rx="2" />{:else}<path d="M8 5.5v13l11-6.5z" />{/if}
+      </svg>
+    </button>
+  {/snippet}
+  <div class="cabeca-linha">
+    <button class="cabeca-base" aria-expanded={baseEditavel} onclick={() => (baseEditavel = !baseEditavel)}>
+      <h2>Base <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
+      <span class="seta" class:aberta={baseEditavel} aria-hidden="true">›</span>
+    </button>
+    {#if baseEditavel}{@render botaoTocar()}{/if}
+  </div>
   {#if !baseEditavel}
     <div class="marcador-base" aria-label="Posição da base que está tocando">
+      {@render botaoTocar()}
       <div class="pontos">
         {#each improviso.compassos as _, i (i)}
           <span class="ponto" class:soando={improviso.tocando && improviso.compassoAtual === i}></span>
@@ -987,6 +998,31 @@
   .seta.aberta {
     transform: rotate(90deg);
   }
+  .cabeca-linha {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .tocar-base {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-primary);
+    color: var(--color-primary-fg);
+    cursor: pointer;
+  }
+  .tocar-base.tocando {
+    background: var(--color-negative-bg);
+    color: var(--color-danger);
+  }
+  .tocar-base:disabled {
+    opacity: 0.5;
+  }
   .cabeca-base {
     display: flex;
     align-items: center;
@@ -1012,6 +1048,8 @@
     background: var(--surface-card);
   }
   .pontos {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
