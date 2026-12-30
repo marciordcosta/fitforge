@@ -324,6 +324,37 @@
   </button>
   {#if improviso.erro}<p class="erro">{improviso.erro}</p>{/if}
 
+  <div class="bpm-bloco">
+    <input
+      class="bpm-valor"
+      type="number"
+      inputmode="numeric"
+      min={BPM_MIN_IMPROVISO}
+      max={BPM_MAX_IMPROVISO}
+      value={improviso.bpm}
+      onchange={aoDigitarBpm}
+      aria-label="BPM"
+    />
+    <span class="bpm-rotulo">BPM</span>
+  </div>
+  <input
+    class="deslizante bpm-deslizante"
+    type="range"
+    min={BPM_MIN_IMPROVISO}
+    max={BPM_MAX_IMPROVISO}
+    step="1"
+    value={improviso.bpm}
+    style={`--p:${((improviso.bpm - BPM_MIN_IMPROVISO) / (BPM_MAX_IMPROVISO - BPM_MIN_IMPROVISO)) * 100}%`}
+    oninput={(e) => definirBpmImproviso(Number(e.currentTarget.value))}
+    aria-label="BPM"
+  />
+  <div class="ajustes-bpm">
+    <button onclick={() => definirBpmImproviso(improviso.bpm - 5)}>−5</button>
+    <button onclick={() => definirBpmImproviso(improviso.bpm - 1)}>−1</button>
+    <button onclick={() => definirBpmImproviso(improviso.bpm + 1)}>+1</button>
+    <button onclick={() => definirBpmImproviso(improviso.bpm + 5)}>+5</button>
+  </div>
+
   <div class="painel">
     <div class="linha-compasso">
       <div class="bloco">
@@ -341,25 +372,6 @@
             <button class="chip" class:ativo={improviso.batidasPorTempo === n} onclick={() => definirBatidasPorTempoImproviso(n as 1 | 2 | 4)}>{n}</button>
           {/each}
         </div>
-      </div>
-    </div>
-    <div class="bloco">
-      <span class="rotulo">Andamento</span>
-      <div class="bpm-linha">
-        <button class="chip" onclick={() => definirBpmImproviso(improviso.bpm - 5)}>−5</button>
-        <button class="chip" onclick={() => definirBpmImproviso(improviso.bpm - 1)}>−1</button>
-        <input
-          class="bpm"
-          type="number"
-          inputmode="numeric"
-          min={BPM_MIN_IMPROVISO}
-          max={BPM_MAX_IMPROVISO}
-          value={improviso.bpm}
-          onchange={aoDigitarBpm}
-          aria-label="BPM"
-        />
-        <button class="chip" onclick={() => definirBpmImproviso(improviso.bpm + 1)}>+1</button>
-        <button class="chip" onclick={() => definirBpmImproviso(improviso.bpm + 5)}>+5</button>
       </div>
     </div>
     <div class="canal">
@@ -774,33 +786,57 @@
     flex-direction: column;
     gap: var(--space-2);
   }
-  .bpm-linha {
+  .bpm-bloco {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: var(--space-2);
+    height: 112px;
   }
-  .bpm-linha .chip {
-    flex: 1;
-  }
-  .bpm {
-    flex: 1.4;
-    min-width: 0;
-    height: 40px;
-    border: 1px solid var(--surface-border);
-    border-radius: var(--radius-md);
-    background: var(--surface-bg);
+  .bpm-valor {
+    width: 100%;
+    border: none;
+    background: none;
     color: var(--surface-fg);
     font-family: inherit;
-    font-size: var(--font-size-md);
+    font-size: 72px;
     font-weight: 800;
+    line-height: 1.1;
     text-align: center;
     -moz-appearance: textfield;
     appearance: textfield;
   }
-  .bpm::-webkit-outer-spin-button,
-  .bpm::-webkit-inner-spin-button {
+  .bpm-valor::-webkit-outer-spin-button,
+  .bpm-valor::-webkit-inner-spin-button {
     -webkit-appearance: none;
     margin: 0;
+  }
+  .bpm-valor:focus {
+    outline: none;
+  }
+  .bpm-rotulo {
+    color: var(--surface-muted);
+    font-size: var(--font-size-sm);
+    letter-spacing: 0.12em;
+  }
+  .deslizante.bpm-deslizante {
+    margin-bottom: var(--space-3);
+  }
+  .ajustes-bpm {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+  .ajustes-bpm button {
+    height: 44px;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-size: var(--font-size-base);
+    font-weight: 700;
+    cursor: pointer;
   }
   .tocar {
     width: 100%;
