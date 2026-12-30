@@ -11,6 +11,7 @@
     ajustarTomImproviso,
     definirTomImproviso,
     definirBpmImproviso,
+    definirVariacaoCompassoImproviso,
     definirMetricaImproviso,
     definirSomImproviso,
     carregarModeloImproviso,
@@ -517,7 +518,7 @@
         <div class="abas-linha">
           <div class="abas">
             {#each NOMES_ABAS as nomeAba, a (a)}
-              <button class="aba" class:ativa={improviso.abaBateria === a} class:tocando={improviso.bateriaAuto && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{nomeAba}</button>
+              <button class="aba" class:ativa={improviso.abaBateria === a} class:tocando={(improviso.bateriaAuto || improviso.compassos.some((x) => x.variacao !== undefined)) && improviso.tocando && improviso.variacaoTocando === a} onclick={() => definirAbaBateriaImproviso(a)}>{nomeAba}</button>
             {/each}
           </div>
           <button
@@ -637,7 +638,14 @@
         <div class="topo-compasso">
           <span class="num">Compasso {i + 1}</span>
           <span class="acoes-compasso">
-            <button class="link" onclick={() => duplicarCompassoImproviso(i)}>Duplicar</button>
+            <select class="variacao-compasso" class:presa={c.variacao !== undefined} value={c.variacao === undefined ? "g" : String(c.variacao)} onchange={(e) => { const x = e.currentTarget.value; definirVariacaoCompassoImproviso(i, x === "g" ? null : x === "a" ? "a" : Number(x)); }} aria-label={`Variação da bateria no compasso ${i + 1}`}>
+            <option value="g">Var. geral</option>
+            {#each NOMES_ABAS as nomeAba, a (a)}
+              <option value={String(a)}>{a === NOMES_ABAS.length - 1 ? "Final" : "Var. " + nomeAba}</option>
+            {/each}
+            <option value="a">Aleatória</option>
+          </select>
+          <button class="link" onclick={() => duplicarCompassoImproviso(i)}>Duplicar</button>
             <button class="link perigo" disabled={improviso.compassos.length <= 1} onclick={() => aoRemoverCompasso(i)}>Remover</button>
           </span>
         </div>
@@ -1339,6 +1347,21 @@
     font-size: var(--font-size-sm);
     color: var(--surface-muted);
   }
+  .variacao-compasso {
+    max-width: 110px;
+    height: 30px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-bg);
+    color: var(--surface-muted);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+  }
+  .variacao-compasso.presa {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
   .compasso {
     margin-bottom: var(--space-2);
     padding: var(--space-3);
@@ -1361,6 +1384,7 @@
   }
   .acoes-compasso {
     display: flex;
+    align-items: center;
     gap: var(--space-3);
   }
   .fundo-menu {

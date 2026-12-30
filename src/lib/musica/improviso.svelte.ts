@@ -116,6 +116,8 @@ function normalizarCompasso(c: Compasso): Compasso {
   lista.slice(0, CAIXAS_POR_COMPASSO).forEach((a, i) => {
     if (a && typeof a.g === "number") v.acordes[posicoes[i] ?? i] = a;
   });
+  const va = c?.variacao;
+  if (va === "a" || (Number.isInteger(va) && (va as number) >= 0 && (va as number) <= ABA_FINAL)) v.variacao = va;
   return v;
 }
 
@@ -834,7 +836,17 @@ function sortearBateria(marcaBarra: number) {
   const ultimo = total >= 2 && marcaBarra % total === total - 1 && !variacaoVazia(grades, ABA_FINAL);
   const candidatas: number[] = [];
   for (let e = 1; e < ABA_FINAL; e++) if (!variacaoVazia(grades, e)) candidatas.push(e);
-  const v = !improviso.bateriaAuto
+  // Variação presa ao compasso: manda sobre o ajuste geral.
+  const presa = improviso.compassos[marcaBarra % Math.max(1, total)]?.variacao;
+  const todas: number[] = [];
+  for (let e = 0; e < ABA_FINAL; e++) if (!variacaoVazia(grades, e)) todas.push(e);
+  const v = typeof presa === "number"
+    ? presa
+    : presa === "a"
+      ? todas.length
+        ? todas[Math.floor(Math.random() * todas.length)]
+        : 0
+      : !improviso.bateriaAuto
     ? improviso.abaBateria
     : ultimo
       ? ABA_FINAL
@@ -857,7 +869,9 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   const estBateria = estiloPorId(improviso.levadas.bateria);
   const marcaBarra = Math.floor(passoGlobal / m.passos);
   // No modo manual a bateria é refeita a cada passo, para a edição e a troca de aba valerem na hora.
-  if (marcaBarra !== barraEscolhida || metricaEscolhida !== improviso.metrica || !improviso.bateriaAuto) {
+  // O compasso com variação aleatória sorteia uma vez só, quando começa (senão trocaria a cada passo).
+  const sorteiaSempre = !improviso.bateriaAuto && improviso.compassos[marcaBarra % improviso.compassos.length]?.variacao !== "a";
+  if (marcaBarra !== barraEscolhida || metricaEscolhida !== improviso.metrica || sorteiaSempre) {
     barraEscolhida = marcaBarra;
     metricaEscolhida = improviso.metrica;
     sortearBateria(marcaBarra);
@@ -1092,7 +1106,15 @@ export function removerCompassoImproviso(i: number) {
 export function duplicarCompassoImproviso(i: number) {
   const c = improviso.compassos[i];
   if (!c) return;
-  improviso.compassos.splice(i + 1, 0, { acordes: c.acordes.map((a) => (a ? { ...a } : null)) });
+  improviso.compassos.splice(i + 1, 0, { acordes: c.acordes.map((a) => (a ? { ...a } : null)), ...(c.variacao !== undefined ? { variacao: c.variacao } : {}) });
+  salvarImproviso();
+}
+/** Prende uma variação da bateria a um compasso (null volta a seguir o ajuste geral). */
+export function definirVariacaoCompassoImproviso(i: number, v: number | "a" | null) {
+  const c = improviso.compassos[i];
+  if (!c) return;
+  if (v === null) delete c.variacao;
+  else c.variacao = v;
   salvarImproviso();
 }
 export function definirAcordeImproviso(i: number, j: number, a: Acorde | null) {
