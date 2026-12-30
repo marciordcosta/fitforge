@@ -169,6 +169,8 @@
 
   // Projetos (bases salvas no Supabase). O projeto aberto salva sozinho a cada edição; excluir pede um segundo toque.
   let bases = $state<MusicaBaseImproviso[]>([]);
+  /** A lista de projetos já chegou (evita piscar um card "Base" sem projeto enquanto carrega). */
+  let basesCarregadas = $state(false);
   let nomeBase = $state("");
   let avisoBases = $state<string | null>(null);
   let pendente = $state<string | null>(null);
@@ -188,6 +190,8 @@
       avisoBases = null;
     } catch {
       avisoBases = "Não foi possível carregar os projetos.";
+    } finally {
+      basesCarregadas = true;
     }
   }
 
@@ -718,7 +722,7 @@
   {/snippet}
 
   <div class="projetos">
-    {#if !projetoAtivo}{@render cartao(null)}{/if}
+    {#if basesCarregadas && !projetoAtivo && !bases.length}{@render cartao(null)}{/if}
     {#each bases as b (b.id)}
       {@render cartao(b)}
     {/each}
