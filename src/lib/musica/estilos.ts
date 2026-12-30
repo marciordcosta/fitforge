@@ -16,6 +16,7 @@ export type SomBateria =
 /** De onde vem o som de um instrumento da banda (todos são amostras gravadas). */
 export type FonteSom =
   | { tipo: "piano" } // piano de cauda
+  | { tipo: "salamander" } // piano de cauda Salamander (CC-BY), amostras do Tone.js
   | { tipo: "ep"; nome: "WurlitzerEP200" | "CP80" | "PianetT" } // piano elétrico
   | { tipo: "sf"; nome: string } // banco MusyngKite (baixo elétrico)
   | { tipo: "gm"; banco: number; programa: number }; // banco GeneralUser GS (instrumentos e kits de bateria)

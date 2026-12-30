@@ -1,4 +1,4 @@
-import { Soundfont, ElectricPiano, SplendidGrandPiano, CacheStorage as CacheSmplr } from "smplr";
+import { Soundfont, ElectricPiano, Sampler, SplendidGrandPiano, CacheStorage as CacheSmplr } from "smplr";
 import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmonia";
 import { iniciarRelogio } from "./relogio";
 import { iniciarSegundoPlano, pararSegundoPlano } from "./segundoPlano";
@@ -716,6 +716,16 @@ function criarFonte(f: FonteSom, destino: GainNode, faixa: CanalBanda, afina?: P
         volume: 105,
         notesToLoad: { notes: notas, velocityRange: [30, 110], fallback: "nearest" },
       }) as unknown as Instrumento;
+    case "salamander": {
+      const base = "https://tonejs.github.io/audio/salamander/";
+      const buffers: Record<string, string> = {};
+      for (const n of ["A", "C", "D#", "F#"]) for (let o = 0; o <= 8; o++) {
+        const nota = n + o;
+        if ((n === "A" && o > 7) || (n !== "A" && o < 1) || (o === 8 && n !== "C")) continue;
+        buffers[nota] = base + n.replace("#", "s") + o + ".mp3";
+      }
+      return new Sampler(c, { buffers, storage: armazenamento, destination: destino, volume: 100 }) as unknown as Instrumento;
+    }
     case "ep":
       return new ElectricPiano(c, { instrument: f.nome, storage: armazenamento, destination: destino, volume: 105 }) as unknown as Instrumento;
     case "gm":
@@ -759,11 +769,40 @@ function cadeiaPeso(): GainNode {
   return entrada;
 }
 
+let entradaPalco: GainNode | null = null;
+/** Cadeia do piano "de palco": menos barro nos graves, médios definidos, brilho e compressão leve, depois o canal do piano. */
+function cadeiaPalco(): GainNode {
+  if (entradaPalco) return entradaPalco;
+  const c = contexto();
+  const entrada = c.createGain();
+  const grave = c.createBiquadFilter();
+  grave.type = "lowshelf";
+  grave.frequency.value = 180;
+  grave.gain.value = -3;
+  const medio = c.createBiquadFilter();
+  medio.type = "peaking";
+  medio.frequency.value = 2800;
+  medio.Q.value = 0.8;
+  medio.gain.value = 3.5;
+  const agudo = c.createBiquadFilter();
+  agudo.type = "highshelf";
+  agudo.frequency.value = 7500;
+  agudo.gain.value = 3;
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -20;
+  comp.ratio.value = 3;
+  comp.attack.value = 0.008;
+  comp.release.value = 0.2;
+  entrada.connect(grave).connect(medio).connect(agudo).connect(comp).connect(mixer().comp);
+  entradaPalco = entrada;
+  return entrada;
+}
+
 function fonte(som: Som, faixa: CanalBanda): Instrumento {
   const chave = `${faixa}:${som.id}`;
   let i = instrumentos.get(chave);
   if (!i) {
-    i = criarFonte(som.fonte, som.pesado ? cadeiaPeso() : mixer()[faixa], faixa, som.afina);
+    i = criarFonte(som.fonte, som.pesado ? cadeiaPeso() : som.palco ? cadeiaPalco() : mixer()[faixa], faixa, som.afina);
     instrumentos.set(chave, i);
   }
   return i;

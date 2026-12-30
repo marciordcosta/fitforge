@@ -9,6 +9,8 @@ export interface Som {
   fonte: FonteSom;
   /** Passa por um filtro de graves com leve saturação (baixo mais cheio e pesado). */
   pesado?: boolean;
+  /** Passa por um tratamento de palco (brilho, médios definidos e compressão leve): piano estilo Nord. */
+  palco?: boolean;
   /** Kits: afinação (semitons) de cada peça em relação ao kit original. */
   afina?: Partial<Record<SomBateria, number>>;
 }
@@ -19,6 +21,8 @@ const sf = (nome: string): FonteSom => ({ tipo: "sf", nome });
 export const SONS: Record<CanalBanda, Som[]> = {
   comp: [
     { id: "piano-splendid", nome: "Piano de cauda (Splendid)", fonte: { tipo: "piano" } },
+    { id: "piano-salamander", nome: "Piano de cauda (Salamander)", fonte: { tipo: "salamander" } },
+    { id: "piano-nord", nome: "Piano de palco (estilo Nord)", fonte: { tipo: "salamander" }, palco: true },
     { id: "piano-gu", nome: "Piano de cauda (GeneralUser)", fonte: gm(0, 0) },
     { id: "rhodes", nome: "Rhodes", fonte: gm(0, 4) },
     { id: "wurlitzer", nome: "Wurlitzer", fonte: { tipo: "ep", nome: "WurlitzerEP200" } },
