@@ -639,14 +639,18 @@
           <span class="num">Compasso {i + 1}</span>
           <span class="acoes-compasso">
             <select class="variacao-compasso" class:presa={c.variacao !== undefined} value={c.variacao === undefined ? "g" : String(c.variacao)} onchange={(e) => { const x = e.currentTarget.value; definirVariacaoCompassoImproviso(i, x === "g" ? null : x === "a" ? "a" : Number(x)); }} aria-label={`Variação da bateria no compasso ${i + 1}`}>
-            <option value="g">Var. geral</option>
+            <option value="g">Geral</option>
             {#each NOMES_ABAS as nomeAba, a (a)}
-              <option value={String(a)}>{a === NOMES_ABAS.length - 1 ? "Final" : "Var. " + nomeAba}</option>
+              <option value={String(a)}>{a === NOMES_ABAS.length - 1 ? "Final" : "Var " + nomeAba}</option>
             {/each}
-            <option value="a">Aleatória</option>
+            <option value="a">Aleat.</option>
           </select>
-          <button class="link" onclick={() => duplicarCompassoImproviso(i)}>Duplicar</button>
-            <button class="link perigo" disabled={improviso.compassos.length <= 1} onclick={() => aoRemoverCompasso(i)}>Remover</button>
+          <button class="icone-compasso" onclick={() => duplicarCompassoImproviso(i)} aria-label={`Duplicar o compasso ${i + 1}`}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
+          </button>
+            <button class="icone-compasso perigo" disabled={improviso.compassos.length <= 1} onclick={() => aoRemoverCompasso(i)} aria-label={`Remover o compasso ${i + 1}`}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+          </button>
           </span>
         </div>
         <div class="caixas">
@@ -1348,8 +1352,8 @@
     color: var(--surface-muted);
   }
   .variacao-compasso {
-    max-width: 110px;
-    height: 30px;
+    width: 72px;
+    height: 34px;
     padding: 0 var(--space-2);
     border: 1px solid var(--surface-border);
     border-radius: var(--radius-md);
@@ -1381,11 +1385,30 @@
   .num {
     font-size: var(--font-size-sm);
     color: var(--surface-muted);
+    white-space: nowrap;
+  }
+  .icone-compasso {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--surface-border);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-primary);
+    cursor: pointer;
+  }
+  .icone-compasso.perigo {
+    color: var(--color-danger);
+  }
+  .icone-compasso:disabled {
+    opacity: 0.35;
   }
   .acoes-compasso {
     display: flex;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   .fundo-menu {
     position: fixed;
