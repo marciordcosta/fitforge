@@ -39,6 +39,19 @@ interface Preferencias {
   pecasMix: Record<Peca, MixPeca>;
   /** Baixo e piano editados em grade (null = arranjo automático). */
   midi: Midi;
+  /** Camada de pad sob o piano: segura o acorde até a troca. */
+  pad: PadCamada;
+}
+
+export interface PadCamada {
+  /** Id de um som do piano (pad) ou "nenhum". */
+  som: string;
+  volume: number;
+}
+const IDS_PAD = ["pad-worship", "pad-atmosfera"];
+function lerPad(v: unknown): PadCamada {
+  const o = (v ?? {}) as Partial<PadCamada>;
+  return { som: IDS_PAD.includes(String(o.som)) ? String(o.som) : "nenhum", volume: limitarVolume(o.volume, 60) };
 }
 
 /** Reverb (mistura seco/molhado, 0 = só o som direto, 100 = só reverb) e sustain (release longo + cauda), 0–100. */
@@ -193,7 +206,7 @@ function lerGrades(v: unknown, levada: IdEstilo): Record<Metrica, Grades> {
 }
 
 function lerPreferencias(origem?: unknown): Preferencias {
-  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, batidasPorTempo: 1, mix: structuredClone(MIX_PADRAO), mudos: { comp: false, baixo: false, bateria: false }, grades: gradesDeTodasMetricas("balada"), abaBateria: 0, bateriaAuto: false, pecasMix: structuredClone(PECAS_MIX_PADRAO), midi: { baixo: null, comp: null } };
+  const padraoPrefs: Preferencias = { tom: 0, bpm: 100, metrica: "4/4", compassos: basePadrao(), volumes: { ...VOLUMES_PADRAO }, levadas: { comp: "balada", baixo: "balada", bateria: "balada" }, sons: { ...SOM_PADRAO }, geral: { ...GERAL_PADRAO }, batidasPorTempo: 1, mix: structuredClone(MIX_PADRAO), mudos: { comp: false, baixo: false, bateria: false }, grades: gradesDeTodasMetricas("balada"), abaBateria: 0, bateriaAuto: false, pecasMix: structuredClone(PECAS_MIX_PADRAO), midi: { baixo: null, comp: null }, pad: { som: "nenhum", volume: 60 } };
   try {
     const p = (origem ?? JSON.parse(localStorage.getItem(CHAVE) ?? "null")) as Partial<Preferencias> | null;
     if (!p || typeof p !== "object") return padraoPrefs;
@@ -229,6 +242,7 @@ function lerPreferencias(origem?: unknown): Preferencias {
       bateriaAuto: p.bateriaAuto === true,
       pecasMix: lerPecasMix(p.pecasMix),
       midi: lerMidi((p as { midiBatidas?: unknown }).midiBatidas),
+      pad: lerPad((p as { pad?: unknown }).pad),
       batidasPorTempo: [1, 2, 4].includes(Number(p.batidasPorTempo)) ? (Number(p.batidasPorTempo) as 1 | 2 | 4) : 1,
       geral: {
         volume: nivelLido(p.geral?.volume, GERAL_PADRAO.volume),
@@ -260,6 +274,7 @@ export const improviso = $state({
   bateriaAuto: inicial.bateriaAuto,
   pecasMix: inicial.pecasMix as Record<Peca, MixPeca>,
   midi: inicial.midi as Midi,
+  pad: inicial.pad as PadCamada,
   tocando: false,
   carregando: false,
   erro: null as string | null,
@@ -281,14 +296,14 @@ export function aoMudarImproviso(fn: (() => void) | null) {
 
 export function salvarImproviso() {
   aoMudarBase?.();
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midi } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midiBatidas: midi }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midi, pad } = improviso;
+  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midiBatidas: midi, pad }));
 }
 
 /** Tudo o que a tela tem, para guardar numa base salva (o mesmo formato do salvamento no aparelho). */
 export function capturarBaseImproviso(): unknown {
-  const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midi } = improviso;
-  return JSON.parse(JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midiBatidas: midi }));
+  const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midi, pad } = improviso;
+  return JSON.parse(JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midiBatidas: midi, pad }));
 }
 
 /** Abre uma base salva: troca acordes, levada, sons e mix de uma vez (tocando ou não). */
@@ -297,7 +312,7 @@ export async function aplicarBaseImproviso(dados: unknown) {
   Object.assign(improviso, {
     tom: p.tom, bpm: p.bpm, metrica: p.metrica, levadas: p.levadas, sons: p.sons, compassos: p.compassos, volumes: p.volumes,
     geral: p.geral, batidasPorTempo: p.batidasPorTempo, mix: p.mix, mudos: p.mudos,
-    grades: p.grades, abaBateria: p.abaBateria, bateriaAuto: p.bateriaAuto, pecasMix: p.pecasMix, midi: p.midi,
+    grades: p.grades, abaBateria: p.abaBateria, bateriaAuto: p.bateriaAuto, pecasMix: p.pecasMix, midi: p.midi, pad: p.pad,
   });
   improviso.compassoAtual = -1;
   improviso.acordeAtual = -1;
@@ -373,6 +388,9 @@ export function carregarModeloImproviso(id: IdEstilo) {
   salvarImproviso();
 }
 /** Corte da última nota de cada instrumento em grade MIDI (só outra batida do mesmo instrumento a interrompe). */
+/** Pad sob o piano: corte da última camada e o passo em que ela termina. */
+let cortePad: ((quando: number) => void) | null = null;
+let padAtePasso = 0;
 const cortesMidi: Record<InstMidi, ((quando: number) => void) | null> = { baixo: null, comp: null };
 
 /** Passa o que a levada automática toca para a grade editável (uma vez); depois o instrumento só toca a grade. */
@@ -450,6 +468,23 @@ export function alternarBateriaAutoImproviso() {
   improviso.bateriaAuto = !improviso.bateriaAuto;
   salvarImproviso();
 }
+export async function definirPadImproviso(som: string) {
+  improviso.pad.som = IDS_PAD.includes(som) ? som : "nenhum";
+  cortePad = null;
+  salvarImproviso();
+  if (improviso.tocando && improviso.pad.som !== "nenhum") {
+    try {
+      await prepararInstrumentos();
+    } catch {
+      /* o erro já aparece na tela */
+    }
+  }
+}
+export function definirVolumePadImproviso(v: number) {
+  improviso.pad.volume = limitarVolume(v, 60);
+  salvarImproviso();
+}
+
 export async function definirSomImproviso(canal: CanalBanda, id: string) {
   improviso.sons[canal] = id;
   salvarImproviso();
@@ -813,7 +848,8 @@ function trio() {
     const som = somPorId(canal, improviso.sons[canal]);
     return fonte(som, canal);
   };
-  return { comp: f("comp"), baixo: f("baixo"), bateria: f("bateria") };
+  const pad = improviso.pad.som !== "nenhum" ? fonte(somPorId("comp", improviso.pad.som), "comp") : null;
+  return { comp: f("comp"), baixo: f("baixo"), bateria: f("bateria"), pad };
 }
 
 async function prepararInstrumentos(): Promise<void> {
@@ -821,7 +857,7 @@ async function prepararInstrumentos(): Promise<void> {
   improviso.erro = null;
   try {
     const t = trio();
-    await Promise.all([t.comp.ready, t.baixo.ready, t.bateria.ready]);
+    await Promise.all([t.comp.ready, t.baixo.ready, t.bateria.ready, t.pad?.ready]);
   } catch {
     improviso.erro = "Não deu para carregar os instrumentos. Conecte à internet na primeira vez para baixá-los.";
     throw new Error("instrumentos");
@@ -1015,7 +1051,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   }
   const balanco = estBateria.swing && improviso.metrica === "4/4" && p % 4 === 2 ? duracaoPasso * 0.67 : 0;
   const t = tempo + balanco;
-  const { comp, baixo, bateria } = trio();
+  const { comp, baixo, bateria, pad: padInst } = trio();
 
   if (eInicio || p === 0) {
     const barraAtual = eInicio && vigente ? vigente.barra : indiceCompasso;
@@ -1067,6 +1103,30 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
       detune: improviso.pecasMix[pecaDoSom(h.som)].afinacao + afinar(h.som === "kick" ? 5 : 11),
       destino: nosPecas[pecaDoSom(h.som)]?.entrada,
     } as Parameters<typeof bateria.start>[0]);
+  }
+
+  // Camada de pad: entra a cada troca de acorde (ou quando a anterior acabou), segura o acorde sem a fundamental
+  // e é cortada pela troca seguinte (o release do piano deixa as duas se misturarem).
+  if (padInst && acorde && improviso.pad.volume > 0 && (eInicio || passoGlobal >= padAtePasso)) {
+    const raiz = (((improviso.tom + acorde.g) % 12) + 12) % 12;
+    const todas = notasDoAcorde(improviso.levadas.comp, improviso.tom, acorde, memoria);
+    const sem = todas.filter((n) => n % 12 !== raiz);
+    const notas = sem.length >= 2 ? sem : todas;
+    const passos = eInicio ? Math.max(1, fimAcorde - p) + 1 : m.passos - p + 1;
+    padAtePasso = passoGlobal + passos - 1;
+    const inicioPad = t + momento("comp");
+    cortePad?.(inicioPad);
+    const cortes: ((q: number) => void)[] = [];
+    for (const nota of notas) {
+      const r = padInst.start({
+        note: nota,
+        time: inicioPad,
+        duration: passos * duracaoPasso,
+        velocity: forca(0.8 * (improviso.pad.volume / 100), 110),
+      } as Parameters<typeof padInst.start>[0]);
+      if (typeof r === "function") cortes.push(r as (q: number) => void);
+    }
+    cortePad = (q) => cortes.forEach((f) => f(q));
   }
 
   // Baixo e piano em grade MIDI: tocam só o que está na grade da variação deste compasso (variação vazia = instrumento mudo)
@@ -1180,6 +1240,8 @@ export async function iniciarImproviso() {
   memoria = novaMemoria();
   cortesMidi.baixo = null;
   cortesMidi.comp = null;
+  cortePad = null;
+  padAtePasso = 0;
   improviso.volta = 0;
   improviso.compassoAtual = -1;
   improviso.acordeAtual = -1;
@@ -1209,6 +1271,7 @@ export function pararImproviso() {
   for (const i of instrumentos.values()) i.stop();
   cortesMidi.baixo = null;
   cortesMidi.comp = null;
+  cortePad = null;
   improviso.tocando = false;
   improviso.compassoAtual = -1;
   improviso.acordeAtual = -1;

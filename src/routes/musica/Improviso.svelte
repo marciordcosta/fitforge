@@ -15,6 +15,8 @@
     alternarRepetirCompassoImproviso,
     definirMetricaImproviso,
     definirSomImproviso,
+    definirPadImproviso,
+    definirVolumePadImproviso,
     carregarModeloImproviso,
     definirPassoGrade,
     copiarPadraoParaVariacao,
@@ -618,6 +620,23 @@
           <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.volumes[inst.chave]} style={`--p:${improviso.volumes[inst.chave]}%`} oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))} aria-label={`Volume: ${inst.nome}`} />
           <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
         </div>
+      {#if inst.chave === "comp"}
+        <label class="seletor">
+          <span>Pad</span>
+          <select value={improviso.pad.som} onchange={(e) => void definirPadImproviso(e.currentTarget.value)}>
+            <option value="nenhum">Nenhum</option>
+            <option value="pad-worship">Worship (Halo)</option>
+            <option value="pad-atmosfera">Atmosfera</option>
+          </select>
+        </label>
+        {#if improviso.pad.som !== "nenhum"}
+          <div class="canal">
+            <span class="canal-nome">Volume do pad</span>
+            <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.pad.volume} style={`--p:${improviso.pad.volume}%`} oninput={(e) => definirVolumePadImproviso(Number(e.currentTarget.value))} aria-label="Volume do pad" />
+            <span class="canal-valor">{improviso.pad.volume}</span>
+          </div>
+        {/if}
+      {/if}
       {#if inst.chave !== "bateria"}
         {@const ic = inst.chave}
         {@const gm = improviso.midi[ic]}
