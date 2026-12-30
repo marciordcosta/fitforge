@@ -47,6 +47,8 @@
   import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, nomeLongoAba, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
   import { NOMES_INTERVALO, NOMES_DURACAO, type CelulaMidi, type InstMidi } from "../../lib/musica/midi";
+  import { ideias, carregarIdeias, iniciarIdeia, pararIdeia, tocarIdeia, pararReproducaoIdeia, renomearIdeia, excluirIdeia } from "../../lib/musica/ideias.svelte";
+  import { excluirGravacoesDoProjeto } from "../../lib/musica/gravacoesArmazem";
   import Knob from "./Knob.svelte";
 
   const INSTRUMENTOS = [
@@ -210,6 +212,7 @@
   let projetoAtivo = $state<string | null>(localStorage.getItem(CHAVE_ATIVO));
   function definirAtivo(id: string | null) {
     projetoAtivo = id;
+    void carregarIdeias(id);
     if (id) localStorage.setItem(CHAVE_ATIVO, id);
     else localStorage.removeItem(CHAVE_ATIVO);
   }
@@ -254,8 +257,11 @@
   }
   onMount(() => {
     void carregarBases();
+    void carregarIdeias(projetoAtivo);
     aoMudarImproviso(agendarAuto);
     return () => {
+      pararIdeia();
+      pararReproducaoIdeia();
       aoMudarImproviso(null);
       void gravarPendente();
     };
@@ -301,8 +307,11 @@
       definirAtivo(null);
     }
     await excluirMusicaBaseImproviso(b.id);
+    await excluirGravacoesDoProjeto(b.id).catch(() => {});
     await carregarBases();
   }
+  const mmss = (seg: number) => Math.floor(seg / 60) + ":" + String(Math.floor(seg % 60)).padStart(2, "0");
+  let excluindoIdeia = $state<string | null>(null);
   const temAcordes = () => improviso.compassos.some((c) => c.acordes.some(Boolean));
   async function executarCriacao(nome: string) {
     await gravarPendente();
@@ -816,6 +825,39 @@
       </div>
     {/each}
     <button class="novo" onclick={adicionarCompassoImproviso}>+ Compasso</button>
+    {#if projetoAtivo}
+      <div class="ideias">
+        <p class="ideias-titulo">Gravações</p>
+        <button class="gravar-ideia" class:gravando={ideias.gravando} onclick={() => (ideias.gravando ? pararIdeia() : void iniciarIdeia())}>
+          <span class="ponto-grav"></span>
+          {ideias.gravando ? "Parar gravação · " + mmss(ideias.tempoS) : "Gravar uma ideia"}
+        </button>
+        {#if ideias.erro}<p class="erro">{ideias.erro}</p>{/if}
+        {#each ideias.lista as g (g.id)}
+          <div class="ideia">
+            <button class="ideia-tocar" class:ativo={ideias.tocandoId === g.id} aria-label={ideias.tocandoId === g.id ? "Parar" : "Tocar"} onclick={() => (ideias.tocandoId === g.id ? pararReproducaoIdeia() : void tocarIdeia(g.id))}>{ideias.tocandoId === g.id ? "■" : "▶"}</button>
+            <div class="ideia-info">
+              <input class="ideia-nome" type="text" maxlength="40" value={g.nome} onchange={(e) => void renomearIdeia(g.id, e.currentTarget.value)} aria-label="Nome da gravação" />
+              <span class="ideia-meta">{mmss(g.duracaoS)} · {g.bpm} BPM</span>
+            </div>
+            <button
+              class="ideia-excluir"
+              class:ativo={excluindoIdeia === g.id}
+              onclick={() => {
+                if (excluindoIdeia === g.id) {
+                  excluindoIdeia = null;
+                  void excluirIdeia(g.id);
+                } else {
+                  excluindoIdeia = g.id;
+                  setTimeout(() => (excluindoIdeia = null), 4000);
+                }
+              }}>{excluindoIdeia === g.id ? "Excluir?" : "Excluir"}</button
+            >
+          </div>
+        {/each}
+        <p class="ideias-aviso">Ficam só neste aparelho. Para gravar por cima da base, use fones.</p>
+      </div>
+    {/if}
   {/snippet}
 
   {#snippet cartao(b: MusicaBaseImproviso | null)}
@@ -1580,6 +1622,104 @@
     cursor: pointer;
     text-align: left;
     touch-action: manipulation;
+  }
+  .ideias {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--surface-border);
+  }
+  .ideias-titulo {
+    margin: 0;
+    font-weight: 800;
+    font-size: var(--font-size-sm);
+  }
+  .ideias-aviso {
+    margin: 0;
+    color: var(--surface-muted);
+    font-size: var(--font-size-xs, 12px);
+  }
+  .gravar-ideia {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    height: 44px;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    background: var(--surface-card);
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .gravar-ideia.gravando {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+  .ponto-grav {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--color-danger);
+  }
+  .ideia {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--surface-border);
+  }
+  .ideia-tocar {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--surface-border);
+    border-radius: 50%;
+    background: var(--surface-card);
+    color: var(--surface-fg);
+    cursor: pointer;
+  }
+  .ideia-tocar.ativo {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-primary-fg);
+  }
+  .ideia-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .ideia-nome {
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--surface-fg);
+    font-family: inherit;
+    font-weight: 700;
+  }
+  .ideia-meta {
+    color: var(--surface-muted);
+    font-size: var(--font-size-sm);
+  }
+  .ideia-excluir {
+    flex: none;
+    height: 36px;
+    padding: 0 var(--space-2);
+    border: none;
+    background: transparent;
+    color: var(--color-danger);
+    font-family: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ideia-excluir.ativo {
+    text-decoration: underline;
   }
   .menu-midi {
     max-height: 90vh;

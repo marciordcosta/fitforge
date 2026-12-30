@@ -9,6 +9,8 @@ export interface Gravacao {
   duracaoS: number;
   tamanho: number;
   criadoEm: number;
+  /** Gravação de ideia ligada a um projeto do Improviso (fica fora da lista do metrônomo). */
+  projetoId?: string;
 }
 
 interface GravacoesDB extends DBSchema {
@@ -32,10 +34,19 @@ function db(): Promise<IDBPDatabase<GravacoesDB>> {
 
 export async function listarGravacoes(): Promise<Gravacao[]> {
   const todas = await (await db()).getAll("meta");
-  return todas.sort((a, b) => b.criadoEm - a.criadoEm);
+  return todas.filter((g) => !g.projetoId).sort((a, b) => b.criadoEm - a.criadoEm);
 }
 
-export async function salvarGravacao(blob: Blob, dados: Pick<Gravacao, "nome" | "bpm" | "duracaoS">): Promise<Gravacao> {
+export async function listarGravacoesDoProjeto(projetoId: string): Promise<Gravacao[]> {
+  const todas = await (await db()).getAll("meta");
+  return todas.filter((g) => g.projetoId === projetoId).sort((a, b) => b.criadoEm - a.criadoEm);
+}
+
+export async function excluirGravacoesDoProjeto(projetoId: string): Promise<void> {
+  for (const g of await listarGravacoesDoProjeto(projetoId)) await excluirGravacao(g.id);
+}
+
+export async function salvarGravacao(blob: Blob, dados: Pick<Gravacao, "nome" | "bpm" | "duracaoS" | "projetoId">): Promise<Gravacao> {
   const meta: Gravacao = { id: crypto.randomUUID(), ...dados, tamanho: blob.size, criadoEm: Date.now() };
   const d = await db();
   const tx = d.transaction(["meta", "blobs"], "readwrite");
