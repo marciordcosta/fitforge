@@ -178,7 +178,7 @@ function bateriaDoPasso(c: ContextoPasso, intens: number): HitBateria[] {
 }
 
 /** Dinâmica: cada frase de 4 compassos cresce um pouco e recomeça mais suave; a primeira volta é mais contida. */
-const intensidade = (barra: number, volta: number) => (0.84 + (barra % 4) * 0.055) * (volta === 0 ? 0.94 : 1);
+export const intensidade = (barra: number, volta: number) => (0.84 + (barra % 4) * 0.055) * (volta === 0 ? 0.94 : 1);
 
 /** Só a bateria, para quando ainda não há acorde preenchido. */
 export function bateriaSemAcorde(baseBateria: HitBateria[], passo: number, barra: number, volta: number): HitBateria[] {
@@ -213,4 +213,9 @@ export function arranjarPasso(c: ContextoPasso, volta: number): SaidaPasso {
     };
   }
   return { bateria, comp, baixo };
+}
+
+/** Notas do acorde (com a condução de vozes do piano automático), para o piano editado em grade. */
+export function notasDoAcorde(estilo: IdEstilo, tom: number, acorde: Acorde, mem: Memoria): number[] {
+  return voicing({ estiloComp: estilo, tom, acorde, mem } as ContextoPasso);
 }

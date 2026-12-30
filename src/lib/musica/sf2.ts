@@ -159,10 +159,20 @@ export class InstrumentoSf2 {
         anterior.gain.setTargetAtTime(0, t, 0.06);
       }
     }
-    for (const z of escolhidas) this.tocar(z, nota, vel, t, e.duration, e.detune ?? 0, e.destino);
+    const vozes: { g: GainNode; rel: number; solta: number }[] = [];
+    for (const z of escolhidas) vozes.push(this.tocar(z, nota, vel, t, e.duration, e.detune ?? 0, e.destino));
+    // Devolve um corte: solta a nota no instante dado (se ela ainda estiver soando), com o release do som.
+    return (quando?: number) => {
+      const q = Math.max(quando ?? 0, this.ctx.currentTime);
+      for (const v of vozes) {
+        if (q >= v.solta) continue;
+        v.g.gain.cancelScheduledValues(q);
+        v.g.gain.setTargetAtTime(0, q, Math.max(0.03, v.rel / 4));
+      }
+    };
   }
 
-  private tocar(z: Zona, nota: number, vel: number, t: number, duracao?: number, detune = 0, destino?: AudioNode) {
+  private tocar(z: Zona, nota: number, vel: number, t: number, duracao?: number, detune = 0, destino?: AudioNode): { g: GainNode; rel: number; solta: number } {
     const c = this.ctx;
     const src = c.createBufferSource();
     src.buffer = bufferDe(c, z.amostra);
@@ -186,12 +196,16 @@ export class InstrumentoSf2 {
       this.porClasse.set(z.classe, g);
     }
     let fim: number | undefined;
+    let relFim = 0.1;
+    let soltaEm = Infinity;
     if (duracao !== undefined) {
       // Nota com duração: solta com um release curto. Peças de bateria são tocadas sem duração e vão até o fim.
       const solta = t + duracao;
       g.gain.setValueAtTime(alvo, solta);
       const minimo = typeof this.opcoes.releaseMin === "function" ? this.opcoes.releaseMin() : (this.opcoes.releaseMin ?? 0);
       const rel = Math.max(z.release, minimo);
+      relFim = rel;
+      soltaEm = solta;
       g.gain.setTargetAtTime(0, solta, rel / 4);
       fim = solta + rel * 1.6 + 0.05;
     }
@@ -208,6 +222,7 @@ export class InstrumentoSf2 {
       g.disconnect();
       pan.disconnect();
     };
+    return { g, rel: relFim, solta: soltaEm };
   }
 
   stop() {

@@ -28,6 +28,11 @@
     definirMixImproviso,
     definirGeralImproviso,
     adicionarCompassoImproviso,
+    converterMidiImproviso,
+    voltarAutomaticoMidiImproviso,
+    definirCelulaMidi,
+    limparVariacaoMidi,
+    copiarMidiParaVariacao,
   novaBaseImproviso,
     removerCompassoImproviso,
     duplicarCompassoImproviso,
@@ -41,6 +46,7 @@
   import { NOMES_TOM, cifra, lerCifra, nomeGrau, type Acorde } from "../../lib/musica/harmonia";
   import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, nomeLongoAba, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
+  import { NOMES_INTERVALO, NOMES_DURACAO, type CelulaMidi, type InstMidi } from "../../lib/musica/midi";
   import Knob from "./Knob.svelte";
 
   const INSTRUMENTOS = [
@@ -102,6 +108,30 @@
   let editandoBateria = $state(false);
   /** Knobs travados por padrão (a tela rola por cima sem mexer neles); o cadeado do bloco libera a edição. */
   let knobsLiberados = $state<Record<"comp" | "baixo" | "bateria", boolean>>({ comp: false, baixo: false, bateria: false });
+  // Baixo e piano em grade MIDI: recolhidos por padrão, como a bateria.
+  let editandoMidi = $state<Record<InstMidi, boolean>>({ baixo: false, comp: false });
+  let abaMidi = $state<Record<InstMidi, number>>({ baixo: 0, comp: 0 });
+  let menuMidi = $state<{ inst: InstMidi; aba: number; i: number } | null>(null);
+  let menuMidiAbertoEm = 0;
+  let confirmaAuto = $state<InstMidi | null>(null);
+  /** Última nota editada de cada instrumento: as próximas casas preenchidas nascem iguais. */
+  const ultimaCelula: Record<InstMidi, CelulaMidi> = { baixo: { iv: 0, oit: 0, dur: 0, vel: 0.7 }, comp: { iv: 0, oit: 0, dur: 1, vel: 0.65 } };
+  const celulaDoMenu = $derived(menuMidi ? (improviso.midi[menuMidi.inst]?.[improviso.metrica][menuMidi.aba]?.[menuMidi.i] ?? null) : null);
+  function aoClicarCelulaMidi(inst: InstMidi, aba: number, i: number, c: CelulaMidi | null) {
+    if (c) {
+      menuMidiAbertoEm = Date.now();
+      menuMidi = { inst, aba, i };
+    } else definirCelulaMidi(inst, aba, i, { ...ultimaCelula[inst] });
+  }
+  function mudarCelulaMidi(parcial: Partial<CelulaMidi>) {
+    if (!menuMidi || !celulaDoMenu) return;
+    const nova = { ...celulaDoMenu, ...parcial };
+    ultimaCelula[menuMidi.inst] = nova;
+    definirCelulaMidi(menuMidi.inst, menuMidi.aba, menuMidi.i, nova);
+  }
+  function rotuloMidi(inst: InstMidi, c: CelulaMidi): string {
+    return inst === "baixo" ? NOMES_INTERVALO[c.iv] + (c.oit > 0 ? "↑" : c.oit < 0 ? "↓" : "") : "♪";
+  }
   /** Editor da base (compassos e acordes) aberto; fechado, só um marcador mostra onde a música está. */
   let baseEditavel = $state(true);
   const marcadorBase = $derived.by(() => {
@@ -331,6 +361,49 @@
   }
 </script>
 
+{#if menuMidi && celulaDoMenu}
+  <div class="fundo-menu" role="presentation" onclick={() => Date.now() - menuMidiAbertoEm > 300 && (menuMidi = null)}></div>
+  <div class="menu-grade menu-midi" role="dialog" aria-label="Editar nota">
+    <div class="menu-titulo">{INSTRUMENTOS.find((x) => x.chave === menuMidi!.inst)?.nome} · passo {menuMidi.i + 1} · {nomeLongoAba(menuMidi.aba)}</div>
+    {#if menuMidi.inst === "baixo"}
+      <div class="rotulo-menu">Nota (a partir da fundamental do acorde)</div>
+      <div class="menu-opcoes quatro">
+        {#each NOMES_INTERVALO as n, k (k)}
+          <button class="menu-opcao" class:marcada={celulaDoMenu.iv === k} onclick={() => mudarCelulaMidi({ iv: k })}>{n}</button>
+        {/each}
+      </div>
+      <div class="rotulo-menu">Oitava</div>
+      <div class="menu-opcoes tres">
+        {#each [[-1, "Grave ↓"], [0, "Normal"], [1, "Agudo ↑"]] as [o, nome] (o)}
+          <button class="menu-opcao" class:marcada={celulaDoMenu.oit === o} onclick={() => mudarCelulaMidi({ oit: o as number })}>{nome}</button>
+        {/each}
+      </div>
+    {/if}
+    <div class="rotulo-menu">Duração</div>
+    <div class="menu-opcoes tres">
+      {#each NOMES_DURACAO as nome, k (k)}
+        <button class="menu-opcao" class:marcada={celulaDoMenu.dur === k} onclick={() => mudarCelulaMidi({ dur: k })}>{nome}</button>
+      {/each}
+    </div>
+    <div class="rotulo-menu">Força</div>
+    <div class="menu-opcoes tres">
+      {#each [[0.35, "Fraca"], [0.7, "Normal"], [1, "Forte"]] as [v, nome] (v)}
+        <button class="menu-opcao" class:marcada={Math.abs(celulaDoMenu.vel - (v as number)) < 0.18} onclick={() => mudarCelulaMidi({ vel: v as number })}>{nome}</button>
+      {/each}
+    </div>
+    <div class="limpezas">
+      <button
+        class="link perigo"
+        onclick={() => {
+          definirCelulaMidi(menuMidi!.inst, menuMidi!.aba, menuMidi!.i, null);
+          menuMidi = null;
+        }}>Remover nota</button
+      >
+      <button class="link" onclick={() => (menuMidi = null)}>Pronto</button>
+    </div>
+  </div>
+{/if}
+
 {#if menu}
   <div class="fundo-menu" role="presentation" onclick={() => Date.now() - menuAbertoEm > 400 && (menu = null)}></div>
   <div class="menu-grade" role="dialog" aria-label="Preencher casa">
@@ -512,6 +585,61 @@
           <input class="deslizante" type="range" min="0" max="100" step="1" value={improviso.volumes[inst.chave]} style={`--p:${improviso.volumes[inst.chave]}%`} oninput={(e) => definirVolumeImproviso(inst.chave, Number(e.currentTarget.value))} aria-label={`Volume: ${inst.nome}`} />
           <span class="canal-valor">{improviso.volumes[inst.chave]}</span>
         </div>
+      {#if inst.chave !== "bateria"}
+        {@const ic = inst.chave}
+        {@const gm = improviso.midi[ic]}
+        {#if !gm}
+          <button class="link editar-bateria" onclick={() => { converterMidiImproviso(ic); editandoMidi[ic] = true; }}>Editar em MIDI</button>
+        {:else}
+          <button class="link editar-bateria" aria-expanded={editandoMidi[ic]} onclick={() => (editandoMidi[ic] = !editandoMidi[ic])}>{editandoMidi[ic] ? "Fechar edição" : "Editar grade MIDI"}</button>
+          {#if editandoMidi[ic]}
+            {@const aba = abaMidi[ic]}
+            {@const pad = gm[improviso.metrica][aba]}
+            <div class="abas">
+              {#each NOMES_ABAS as nomeAba, a (a)}
+                <button class="aba" class:ativa={aba === a} class:tocando={(improviso.bateriaAuto || improviso.compassos.some((x) => x.variacao !== undefined)) && improviso.tocando && improviso.variacaoTocando === a} onclick={() => (abaMidi[ic] = a)}>{nomeAba}</button>
+              {/each}
+            </div>
+            <div class="grade" style={`--cols:${colunas}`}>
+              {#each pad as celula, i (i)}
+                <button
+                  class="celula celula-midi"
+                  class:tempo={i % passosPorTempo === 0}
+                  class:cheia={celula !== null}
+                  class:forte={celula !== null && celula.vel >= 0.85}
+                  class:fraca={celula !== null && celula.vel < 0.5}
+                  class:atual={improviso.tocando && improviso.passoAtual === i && improviso.variacaoTocando === aba}
+                  aria-label={`${inst.nome}, passo ${i + 1}`}
+                  onclick={() => aoClicarCelulaMidi(ic, aba, i, celula)}>{celula ? rotuloMidi(ic, celula) : ""}{#if celula && celula.dur > 0}<i class="dur-midi">{celula.dur}</i>{/if}</button
+                >
+              {/each}
+            </div>
+            <div class="pinceis">
+              <span class="pincel">Toque numa casa vazia para colocar uma nota; toque numa nota para editar.</span>
+              <span class="pincel">O número é quantos compassos a nota segura (sem número = curta). Só outra batida do mesmo instrumento a corta.</span>
+            </div>
+            <div class="limpezas">
+              {#if aba > 0}
+                <button class="link" onclick={() => copiarMidiParaVariacao(ic, aba)}>Copiar a variação 1 para esta</button>
+              {/if}
+              <button class="link perigo" onclick={() => limparVariacaoMidi(ic, aba)}>Limpar {nomeLongoAba(aba)}</button>
+              <button
+                class="link perigo"
+                onclick={() => {
+                  if (confirmaAuto === ic) {
+                    voltarAutomaticoMidiImproviso(ic);
+                    confirmaAuto = null;
+                    editandoMidi[ic] = false;
+                  } else {
+                    confirmaAuto = ic;
+                    setTimeout(() => (confirmaAuto = null), 4000);
+                  }
+                }}>{confirmaAuto === ic ? "Descartar a grade?" : "Voltar ao automático"}</button
+              >
+            </div>
+          {/if}
+        {/if}
+      {/if}
       {#if inst.chave === "bateria"}
         <button class="link editar-bateria" aria-expanded={editandoBateria} onclick={() => (editandoBateria = !editandoBateria)}>{editandoBateria ? "Fechar edição" : "Editar bateria"}</button>
         {#if editandoBateria}
@@ -1452,6 +1580,36 @@
     cursor: pointer;
     text-align: left;
     touch-action: manipulation;
+  }
+  .menu-midi {
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .menu-opcoes.tres {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .menu-opcoes.quatro {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .menu-opcao.marcada {
+    border-color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+    font-weight: 800;
+  }
+  .rotulo-menu {
+    font-size: var(--font-size-xs, 12px);
+    opacity: 0.7;
+  }
+  .celula-midi {
+    position: relative;
+  }
+  .dur-midi {
+    position: absolute;
+    right: 3px;
+    bottom: 1px;
+    font-size: 9px;
+    font-style: normal;
+    opacity: 0.85;
   }
   .menu-opcao.tom {
     border-color: #d9a441;
