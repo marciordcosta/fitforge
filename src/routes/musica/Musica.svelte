@@ -13,6 +13,7 @@
     { chave: "rotinas", titulo: "Rotinas", texto: "Exercícios em sequência, com BPM e duração", pronto: true },
     { chave: "ouvido", titulo: "Ouvido", texto: "Ache o tom de uma música sorteada", pronto: true },
     { chave: "improviso", titulo: "Improviso", texto: "Base por acordes em graus, com estilo e tom", pronto: true },
+    { chave: "afinador", titulo: "Afinador", texto: "Violão, guitarra e cromático, pelo microfone", pronto: true },
   ];
 </script>
 
@@ -31,6 +32,12 @@
     {@render carregando()}
   {:then { default: Ouvido }}
     <Ouvido />
+  {/await}
+{:else if segmentos[0] === "afinador"}
+  {#await import("./Afinador.svelte")}
+    {@render carregando()}
+  {:then { default: Afinador }}
+    <Afinador />
   {/await}
 {:else if segmentos[0] === "improviso"}
   {#await import("./Improviso.svelte")}

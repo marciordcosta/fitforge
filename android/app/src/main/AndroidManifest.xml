@@ -71,6 +71,9 @@
          sem ela declarada aqui o Android nega sem nem mostrar o diálogo. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Afinador (Música): ouve o microfone. O WebChromeClient do Capacitor pede em runtime, como na câmera. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Serviço em primeiro plano de música (Improviso em segundo plano), CPU acordada e aviso "tocando". -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
