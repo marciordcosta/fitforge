@@ -656,10 +656,6 @@
                 >
               {/each}
             </div>
-            <div class="pinceis">
-              <span class="pincel">Toque: põe a fundamental e alterna a força (normal, forte, fraca, remove). Segure (ou botão direito) para editar nota, oitava e duração.</span>
-              <span class="pincel">O número é quantas batidas a nota segura (4 batidas = 1 compasso em 4/4; sem número = curta). Só outra batida do mesmo instrumento a corta.</span>
-            </div>
             <div class="limpezas">
               {#if aba > 0}
                 <button class="link" onclick={() => copiarMidiParaVariacao(ic, aba)}>Copiar a variação 1 para esta</button>
@@ -891,7 +887,6 @@
             >
           </div>
         {/each}
-        <p class="ideias-aviso">Ficam só neste aparelho. Para gravar por cima da base, use fones.</p>
       </div>
     {/if}
   {/snippet}
@@ -1676,11 +1671,6 @@
     margin: 0;
     font-weight: 800;
     font-size: var(--font-size-sm);
-  }
-  .ideias-aviso {
-    margin: 0;
-    color: var(--surface-muted);
-    font-size: var(--font-size-xs, 12px);
   }
   .gravar-ideia {
     display: flex;
