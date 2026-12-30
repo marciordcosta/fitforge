@@ -895,7 +895,7 @@
     {@const aberto = ativo && baseEditavel}
     {@const n = ativo ? improviso.compassos.length : compassosDe(b)}
     {@const tocandoEste = ativo && improviso.tocando}
-    <div class="projeto-bloco" class:ativo={ativo && !!b}>
+    <div class="projeto-bloco" class:ativo={tocandoEste && !!b}>
       <div class="projeto-card">
       <button class="cabeca-base" aria-expanded={aberto} onclick={() => (b && !ativo ? void abrirProjeto(b) : (baseEditavel = !baseEditavel))}>
         <h2>{b ? b.nome : "Base"} <span class="muted">({n} {n === 1 ? "compasso" : "compassos"})</span></h2>
