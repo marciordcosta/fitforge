@@ -108,6 +108,11 @@
     const a = improviso.compassos[improviso.compassoAtual]?.acordes[improviso.acordeAtual];
     return "Compasso " + (improviso.compassoAtual + 1) + " de " + improviso.compassos.length + (a ? " · " + cifra(a, improviso.tom) : "");
   });
+  /** Quantos compassos tem um projeto salvo. */
+  function compassosDe(b: MusicaBaseImproviso | null): number {
+    const d = b?.dados as { compassos?: unknown[] } | null | undefined;
+    return Array.isArray(d?.compassos) ? d.compassos.length : 0;
+  }
   /** Progressão de uma base salva, em cifras no tom em que foi salva (ex.: "C Am | F G"). */
   function resumoBase(dados: unknown): string {
     const d = dados as { tom?: number; compassos?: { acordes?: (Acorde | null)[] }[] } | null;
@@ -170,7 +175,6 @@
   let temporizador: ReturnType<typeof setTimeout> | undefined;
   const CHAVE_ATIVO = "fitforge_musica_projeto_ativo";
   let projetoAtivo = $state<string | null>(localStorage.getItem(CHAVE_ATIVO));
-  const nomeAtivo = $derived(bases.find((b) => b.id === projetoAtivo)?.nome ?? null);
   function definirAtivo(id: string | null) {
     projetoAtivo = id;
     if (id) localStorage.setItem(CHAVE_ATIVO, id);
@@ -623,26 +627,98 @@
     </div>
   </div>
 
-  <div class="projetos">
-    {#each bases as b (b.id)}
-      <div class="projeto" class:ativo={projetoAtivo === b.id}>
-        <button class="projeto-abrir" onclick={() => void abrirProjeto(b)} aria-label={"Abrir " + b.nome}>
-          <span class="projeto-nome">{b.nome}</span>
-          {#if resumoBase(b.dados)}<span class="projeto-resumo">{resumoBase(b.dados)}</span>{/if}
-        </button>
-        <button class="tocar-base" class:tocando={improviso.tocando && projetoAtivo === b.id} disabled={improviso.carregando} onclick={() => void tocarProjeto(b)} aria-label={improviso.tocando && projetoAtivo === b.id ? "Parar " + b.nome : "Tocar " + b.nome}>
+  {#snippet editorBase()}
+    {#each improviso.compassos as c, i (i)}
+      <div class="compasso" class:soando={improviso.tocando && improviso.compassoAtual === i}>
+        <div class="topo-compasso">
+          <span class="num">Compasso {i + 1}</span>
+          <span class="acoes-compasso">
+            <button class="link" onclick={() => duplicarCompassoImproviso(i)}>Duplicar</button>
+            <button class="link perigo" disabled={improviso.compassos.length <= 1} onclick={() => aoRemoverCompasso(i)}>Remover</button>
+          </span>
+        </div>
+        <div class="caixas">
+          {#each c.acordes as a, j (j)}
+            <div class="caixa">
+              <input
+                class="campo"
+                class:invalido={invalido(i, j)}
+                class:agora={improviso.tocando && improviso.compassoAtual === i && improviso.acordeAtual === j}
+                type="text"
+                autocapitalize="off"
+                autocomplete="off"
+                autocorrect="off"
+                spellcheck="false"
+                enterkeyhint="done"
+                placeholder={String(j + 1)}
+                aria-label={`Acorde do tempo ${j + 1}, compasso ${i + 1}`}
+                value={texto(i, j)}
+                oninput={(e) => (rascunhos[`${i}-${j}`] = e.currentTarget.value)}
+                onchange={() => confirmar(i, j)}
+                onblur={() => confirmar(i, j)}
+                onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              />
+              <button
+                class="ant"
+                class:ligado={a?.ant}
+                disabled={!a}
+                aria-label={a?.ant === "s" ? "Acorde uma semicolcheia antes do tempo" : a?.ant ? "Acorde uma colcheia antes do tempo" : "Acorde no tempo"}
+                aria-pressed={!!a?.ant}
+                onclick={() => alternarAnteciparImproviso(i, j)}>{a?.ant === "s" ? "♬" : "♪"}</button
+              >
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/each}
+    <button class="novo" onclick={adicionarCompassoImproviso}>+ Compasso</button>
+  {/snippet}
+
+  {#snippet cartao(b: MusicaBaseImproviso | null)}
+    {@const ativo = b ? projetoAtivo === b.id : !projetoAtivo}
+    {@const aberto = ativo && baseEditavel}
+    {@const n = ativo ? improviso.compassos.length : compassosDe(b)}
+    {@const tocandoEste = ativo && improviso.tocando}
+    <div class="projeto-bloco">
+      <button class="cabeca-base" aria-expanded={aberto} onclick={() => (b && !ativo ? void abrirProjeto(b) : (baseEditavel = !baseEditavel))}>
+        <h2>{b ? b.nome : "Base"} <span class="muted">({n} {n === 1 ? "compasso" : "compassos"})</span></h2>
+        <span class="seta" class:aberta={aberto} aria-hidden="true">›</span>
+      </button>
+      <div class="marcador-base" class:ativo={ativo && !!b}>
+        <button class="tocar-base" class:tocando={tocandoEste} disabled={improviso.carregando} onclick={() => (b ? void tocarProjeto(b) : alternarImproviso())} aria-label={tocandoEste ? "Parar a base" : "Tocar a base"}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
-            {#if improviso.tocando && projetoAtivo === b.id}<rect x="6" y="6" width="12" height="12" rx="2" />{:else}<path d="M8 5.5v13l11-6.5z" />{/if}
+            {#if tocandoEste}<rect x="6" y="6" width="12" height="12" rx="2" />{:else}<path d="M8 5.5v13l11-6.5z" />{/if}
           </svg>
         </button>
-        <button class="excluir-projeto" class:ativo={pendente === "excluir:" + b.id} onclick={() => confirmarAcao("excluir:" + b.id, () => excluirProjeto(b))} aria-label={"Excluir " + b.nome}>
-          {#if pendente === "excluir:" + b.id}Excluir?{:else}
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-            </svg>
-          {/if}
-        </button>
+        {#if ativo}
+          <div class="pontos">
+            {#each improviso.compassos as _, i (i)}
+              <span class="ponto" class:soando={improviso.tocando && improviso.compassoAtual === i}></span>
+            {/each}
+          </div>
+          <span class="marcador-texto">{marcadorBase}</span>
+        {:else if b}
+          <span class="marcador-resumo">{resumoBase(b.dados)}</span>
+        {/if}
+        {#if b}
+          <button class="excluir-projeto" class:ativo={pendente === "excluir:" + b.id} onclick={() => confirmarAcao("excluir:" + b.id, () => excluirProjeto(b))} aria-label={"Excluir " + b.nome}>
+            {#if pendente === "excluir:" + b.id}Excluir?{:else}
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+              </svg>
+            {/if}
+          </button>
+        {/if}
       </div>
+      {#if ativo && improviso.erro}<p class="erro">{improviso.erro}</p>{/if}
+      {#if aberto}{@render editorBase()}{/if}
+    </div>
+  {/snippet}
+
+  <div class="projetos">
+    {#if !projetoAtivo}{@render cartao(null)}{/if}
+    {#each bases as b (b.id)}
+      {@render cartao(b)}
     {/each}
     <div class="nova-base">
       <input type="text" placeholder="Nome do projeto" maxlength="60" bind:value={nomeBase} onkeydown={(e) => e.key === "Enter" && criarProjeto()} aria-label="Nome do projeto" />
@@ -650,78 +726,6 @@
     </div>
     {#if avisoBases}<p class="dica">{avisoBases}</p>{/if}
   </div>
-
-  {#snippet botaoTocar()}
-    <button class="tocar-base" class:tocando={improviso.tocando} disabled={improviso.carregando} onclick={alternarImproviso} aria-label={improviso.tocando ? "Parar a base" : "Tocar a base"}>
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
-        {#if improviso.tocando}<rect x="6" y="6" width="12" height="12" rx="2" />{:else}<path d="M8 5.5v13l11-6.5z" />{/if}
-      </svg>
-    </button>
-  {/snippet}
-  <div class="cabeca-linha">
-    <button class="cabeca-base" aria-expanded={baseEditavel} onclick={() => (baseEditavel = !baseEditavel)}>
-      <h2>Base{#if nomeAtivo} · {nomeAtivo}{/if} <span class="muted">({improviso.compassos.length} {improviso.compassos.length === 1 ? "compasso" : "compassos"})</span></h2>
-      <span class="seta" class:aberta={baseEditavel} aria-hidden="true">›</span>
-    </button>
-    {#if baseEditavel}{@render botaoTocar()}{/if}
-  </div>
-  {#if improviso.erro}<p class="erro">{improviso.erro}</p>{/if}
-  {#if !baseEditavel}
-    <div class="marcador-base" aria-label="Posição da base que está tocando">
-      {@render botaoTocar()}
-      <div class="pontos">
-        {#each improviso.compassos as _, i (i)}
-          <span class="ponto" class:soando={improviso.tocando && improviso.compassoAtual === i}></span>
-        {/each}
-      </div>
-      <span class="marcador-texto">{marcadorBase}</span>
-    </div>
-  {:else}
-  {#each improviso.compassos as c, i (i)}
-    <div class="compasso" class:soando={improviso.tocando && improviso.compassoAtual === i}>
-      <div class="topo-compasso">
-        <span class="num">Compasso {i + 1}</span>
-        <span class="acoes-compasso">
-          <button class="link" onclick={() => duplicarCompassoImproviso(i)}>Duplicar</button>
-          <button class="link perigo" disabled={improviso.compassos.length <= 1} onclick={() => aoRemoverCompasso(i)}>Remover</button>
-        </span>
-      </div>
-      <div class="caixas">
-        {#each c.acordes as a, j (j)}
-          <div class="caixa">
-            <input
-              class="campo"
-              class:invalido={invalido(i, j)}
-              class:agora={improviso.tocando && improviso.compassoAtual === i && improviso.acordeAtual === j}
-              type="text"
-              autocapitalize="off"
-              autocomplete="off"
-              autocorrect="off"
-              spellcheck="false"
-              enterkeyhint="done"
-              placeholder={String(j + 1)}
-              aria-label={`Acorde do tempo ${j + 1}, compasso ${i + 1}`}
-              value={texto(i, j)}
-              oninput={(e) => (rascunhos[`${i}-${j}`] = e.currentTarget.value)}
-              onchange={() => confirmar(i, j)}
-              onblur={() => confirmar(i, j)}
-              onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            />
-            <button
-              class="ant"
-              class:ligado={a?.ant}
-              disabled={!a}
-              aria-label={a?.ant === "s" ? "Acorde uma semicolcheia antes do tempo" : a?.ant ? "Acorde uma colcheia antes do tempo" : "Acorde no tempo"}
-              aria-pressed={!!a?.ant}
-              onclick={() => alternarAnteciparImproviso(i, j)}>{a?.ant === "s" ? "♬" : "♪"}</button
-            >
-          </div>
-        {/each}
-      </div>
-    </div>
-  {/each}
-  <button class="novo" onclick={adicionarCompassoImproviso}>+ Compasso</button>
-  {/if}
 </div>
 
 <style>
@@ -1006,50 +1010,21 @@
   .seta.aberta {
     transform: rotate(90deg);
   }
-  .cabeca-linha {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
   .projetos {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
     margin-bottom: var(--space-4);
   }
-  .projeto {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 64px;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--surface-border);
-    border-radius: var(--radius-md);
-    background: var(--surface-card);
+  .projeto-bloco {
+    margin-bottom: var(--space-3);
   }
-  .projeto.ativo {
+  .marcador-base.ativo {
     border-color: var(--color-primary);
   }
-  .projeto-abrir {
+  .marcador-resumo {
     flex: 1;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font-family: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .projeto-nome {
-    font-weight: 700;
-  }
-  .projeto-resumo {
-    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
