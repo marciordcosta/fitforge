@@ -46,7 +46,7 @@
   import { NOMES_TOM, cifra, lerCifra, nomeGrau, type Acorde } from "../../lib/musica/harmonia";
   import { ESTILOS, METRICAS, PECAS, NOMES_ABAS, nomeLongoAba, type IdEstilo, type PassoGrade, type Peca } from "../../lib/musica/estilos";
   import { SONS } from "../../lib/musica/sons";
-  import { NOMES_INTERVALO, NOMES_DURACAO, type CelulaMidi, type InstMidi } from "../../lib/musica/midi";
+  import { NOMES_INTERVALO, DURACOES, nomeDuracao, type CelulaMidi, type InstMidi } from "../../lib/musica/midi";
   import { ideias, carregarIdeias, iniciarIdeia, pararIdeia, tocarIdeia, pararReproducaoIdeia, renomearIdeia, excluirIdeia } from "../../lib/musica/ideias.svelte";
   import { excluirGravacoesDoProjeto } from "../../lib/musica/gravacoesArmazem";
   import Knob from "./Knob.svelte";
@@ -414,8 +414,8 @@
     {/if}
     <div class="rotulo-menu">Duração</div>
     <div class="menu-opcoes tres">
-      {#each NOMES_DURACAO as nome, k (k)}
-        <button class="menu-opcao" class:marcada={celulaDoMenu.dur === k} onclick={() => mudarCelulaMidi({ dur: k })}>{nome}</button>
+      {#each DURACOES as d (d)}
+        <button class="menu-opcao" class:marcada={celulaDoMenu.dur === d} onclick={() => mudarCelulaMidi({ dur: d })}>{nomeDuracao(d)}</button>
       {/each}
     </div>
     <div class="rotulo-menu">Força</div>
@@ -657,7 +657,7 @@
             </div>
             <div class="pinceis">
               <span class="pincel">Toque: põe a fundamental e alterna a força (normal, forte, fraca, remove). Segure (ou botão direito) para editar nota, oitava e duração.</span>
-              <span class="pincel">O número é quantos compassos a nota segura (sem número = curta). Só outra batida do mesmo instrumento a corta.</span>
+              <span class="pincel">O número é quantas batidas a nota segura (4 batidas = 1 compasso em 4/4; sem número = curta). Só outra batida do mesmo instrumento a corta.</span>
             </div>
             <div class="limpezas">
               {#if aba > 0}

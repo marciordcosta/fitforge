@@ -3,7 +3,7 @@ import { type Acorde, type Compasso, basePadrao, compassoVazio } from "./harmoni
 import { iniciarRelogio } from "./relogio";
 import { iniciarSegundoPlano, pararSegundoPlano } from "./segundoPlano";
 import { arranjarPasso, bateriaSemAcorde, intensidade, notasDoAcorde, novaMemoria, type SaidaPasso } from "./arranjo";
-import { converterParaMidi, INSTRUMENTOS_MIDI, lerMidi, notaDoBaixo, type CelulaMidi, type InstMidi, type Midi } from "./midi";
+import { converterParaMidi, INSTRUMENTOS_MIDI, lerMidi, notaDoBaixo, passosPorBatida, type CelulaMidi, type InstMidi, type Midi } from "./midi";
 import { InstrumentoSf2 } from "./sf2";
 import { SOM_PADRAO, SONS, somPorId, type CanalBanda, type Som } from "./sons";
 import { ESTILOS, PECAS, VARIACOES_POR_PECA, ABA_FINAL, variacaoVazia, gradesDeTodasMetricas, hitsDaGrade, compDosBumbos, pecaDoSom, type Grades, type HitBateria, type PadraoPeca, type PassoGrade, type Peca, NOTA_GM, CAIXAS_POR_COMPASSO, METRICAS, estiloPorId, inicioCaixa, type FonteSom, type IdEstilo, type Metrica, type SomBateria } from "./estilos";
@@ -227,7 +227,7 @@ function lerPreferencias(origem?: unknown): Preferencias {
       abaBateria: Number.isInteger(p.abaBateria) && (p.abaBateria as number) >= 0 && (p.abaBateria as number) <= VARIACOES_POR_PECA ? (p.abaBateria as number) : 0,
       bateriaAuto: p.bateriaAuto === true,
       pecasMix: lerPecasMix(p.pecasMix),
-      midi: lerMidi((p as { midi?: unknown }).midi),
+      midi: lerMidi((p as { midiBatidas?: unknown }).midiBatidas),
       batidasPorTempo: [1, 2, 4].includes(Number(p.batidasPorTempo)) ? (Number(p.batidasPorTempo) as 1 | 2 | 4) : 1,
       geral: {
         volume: nivelLido(p.geral?.volume, GERAL_PADRAO.volume),
@@ -281,13 +281,13 @@ export function aoMudarImproviso(fn: (() => void) | null) {
 export function salvarImproviso() {
   aoMudarBase?.();
   const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midi } = improviso;
-  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midi }));
+  localStorage.setItem(CHAVE, JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midiBatidas: midi }));
 }
 
 /** Tudo o que a tela tem, para guardar numa base salva (o mesmo formato do salvamento no aparelho). */
 export function capturarBaseImproviso(): unknown {
   const { tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midi } = improviso;
-  return JSON.parse(JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midi }));
+  return JSON.parse(JSON.stringify({ versaoMix: 3, tom, bpm, metrica, levadas, sons, compassos, volumes, geral, batidasPorTempo, mix, mudos, grades, abaBateria, bateriaAuto, pecasMix, midiBatidas: midi }));
 }
 
 /** Abre uma base salva: troca acordes, levada, sons e mix de uma vez (tocando ou não). */
@@ -1026,7 +1026,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     else saida.comp = null;
     const cel = acorde ? grade[improviso.metrica][escolhaDoCompasso.chimbal]?.[p] : null;
     if (!acorde || !cel) continue;
-    const passosNota = cel.dur === 0 ? 2 : m.passos - p + (cel.dur - 1) * m.passos;
+    const passosNota = cel.dur === 0 ? 2 : cel.dur * passosPorBatida(improviso.metrica);
     const segundos = passosNota * duracaoPasso * (cel.dur === 0 ? 0.9 : 0.985);
     const vel = Math.min(1, cel.vel * intensidade(indiceCompasso, volta));
     const inicio = t + momento(inst);
