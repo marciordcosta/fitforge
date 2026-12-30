@@ -1068,6 +1068,11 @@ export function alternarImproviso() {
 // ---------------------------------------------------------------------------------------------
 // Edição da base
 
+/** Projeto novo: quatro compassos em branco (o tom, o andamento e a bateria ficam como estão). */
+export function novaBaseImproviso() {
+  improviso.compassos = Array.from({ length: 4 }, () => compassoVazio(CAIXAS_POR_COMPASSO));
+  salvarImproviso();
+}
 export function adicionarCompassoImproviso() {
   improviso.compassos.push(compassoVazio(CAIXAS_POR_COMPASSO));
   salvarImproviso();

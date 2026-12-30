@@ -24,6 +24,7 @@
     definirMixImproviso,
     definirGeralImproviso,
     adicionarCompassoImproviso,
+  novaBaseImproviso,
     removerCompassoImproviso,
     duplicarCompassoImproviso,
     definirAcordeImproviso,
@@ -205,6 +206,7 @@
   async function abrirBase(b: MusicaBaseImproviso) {
     await aplicarBaseImproviso(b.dados);
     rascunhos = {};
+    baseEditavel = true;
   }
   async function atualizarBase(b: MusicaBaseImproviso) {
     await salvarMusicaBaseImproviso(b.id, b.nome, capturarBaseImproviso());
@@ -554,6 +556,15 @@
       <input type="text" placeholder="Nome da base" maxlength="60" bind:value={nomeBase} onkeydown={(e) => e.key === "Enter" && salvarNovaBase()} aria-label="Nome da base" />
       <button class="chip" disabled={!nomeBase.trim()} onclick={salvarNovaBase}>Salvar</button>
     </div>
+    <button
+      class="link perigo"
+      onclick={() =>
+        confirmarAcao("novo", async () => {
+          novaBaseImproviso();
+          rascunhos = {};
+          baseEditavel = false;
+        })}>{pendente === "novo" ? "Limpar a base atual mesmo?" : "Novo projeto (base em branco)"}</button
+    >
     {#if avisoBases}<p class="dica">{avisoBases}</p>{/if}
     {#if listaBasesAberta}
     {#each bases as b (b.id)}
