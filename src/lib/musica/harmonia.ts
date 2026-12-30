@@ -19,6 +19,8 @@ export interface Compasso {
   /** Variação da bateria presa a este compasso: 0 a 5 = variações 1 a 6, 6 = final, "a" = sorteia entre as que têm notas.
    *  Sem valor, o compasso segue o ajuste geral (aba escolhida ou alternância automática). */
   variacao?: number | "a";
+  /** Marcado: a base fica repetindo só os compassos marcados (em ordem). */
+  repetir?: boolean;
 }
 
 export const NOMES_TOM = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];

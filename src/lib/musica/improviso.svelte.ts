@@ -121,6 +121,7 @@ function normalizarCompasso(c: Compasso): Compasso {
   });
   const va = c?.variacao;
   if (va === "a" || (Number.isInteger(va) && (va as number) >= 0 && (va as number) <= ABA_FINAL)) v.variacao = va;
+  if (c?.repetir === true) v.repetir = true;
   return v;
 }
 
@@ -865,17 +866,28 @@ let barraEscolhida = -1;
 let metricaEscolhida: Metrica = "4/4";
 let hitsDoCompasso: HitBateria[] = [];
 let escolhaDoCompasso: Record<Peca, number> = { chimbal: 0, caixa: 0, bumbo: 0 };
+/** Onde a base está na barra tocada: com compassos marcados para repetir, só eles rodam, em ordem. */
+function posicaoNaBase(marcaBarra: number) {
+  const n = improviso.compassos.length;
+  const marcados: number[] = [];
+  improviso.compassos.forEach((c, i) => c.repetir && marcados.push(i));
+  if (!marcados.length) return { indice: marcaBarra % n, proximo: (marcaBarra + 1) % n, tamanho: n, volta: Math.floor(marcaBarra / n), posicao: marcaBarra % n };
+  const k = marcados.length;
+  return { indice: marcados[marcaBarra % k], proximo: marcados[(marcaBarra + 1) % k], tamanho: k, volta: Math.floor(marcaBarra / k), posicao: marcaBarra % k };
+}
+
 function sortearBateria(marcaBarra: number) {
   // As três peças andam juntas na mesma variação. Manual: a aba escolhida. Automático: o último compasso da base toca a
   // finalização; nos demais, metade das vezes o padrão e no resto uma das variações (o primeiro compasso é sempre o padrão).
   // Variações sem nenhuma nota (nem na finalização) são desconsideradas no automático.
-  const total = improviso.compassos.length;
+  const pos = posicaoNaBase(marcaBarra);
+  const total = pos.tamanho;
   const grades = improviso.grades[improviso.metrica];
-  const ultimo = total >= 2 && marcaBarra % total === total - 1 && !variacaoVazia(grades, ABA_FINAL);
+  const ultimo = total >= 2 && pos.posicao === total - 1 && !variacaoVazia(grades, ABA_FINAL);
   const candidatas: number[] = [];
   for (let e = 1; e < ABA_FINAL; e++) if (!variacaoVazia(grades, e)) candidatas.push(e);
   // Variação presa ao compasso: manda sobre o ajuste geral.
-  const presa = improviso.compassos[marcaBarra % Math.max(1, total)]?.variacao;
+  const presa = improviso.compassos[pos.indice]?.variacao;
   const todas: number[] = [];
   for (let e = 0; e < ABA_FINAL; e++) if (!variacaoVazia(grades, e)) todas.push(e);
   const v = typeof presa === "number"
@@ -908,7 +920,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   const marcaBarra = Math.floor(passoGlobal / m.passos);
   // No modo manual a bateria é refeita a cada passo, para a edição e a troca de aba valerem na hora.
   // O compasso com variação aleatória sorteia uma vez só, quando começa (senão trocaria a cada passo).
-  const sorteiaSempre = !improviso.bateriaAuto && improviso.compassos[marcaBarra % improviso.compassos.length]?.variacao !== "a";
+  const sorteiaSempre = !improviso.bateriaAuto && improviso.compassos[posicaoNaBase(marcaBarra).indice]?.variacao !== "a";
   if (marcaBarra !== barraEscolhida || metricaEscolhida !== improviso.metrica || sorteiaSempre) {
     barraEscolhida = marcaBarra;
     metricaEscolhida = improviso.metrica;
@@ -916,8 +928,9 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
   }
   const pad = { bateria: hitsDoCompasso, comp: compDosBumbos(hitsDoCompasso, m.passos) };
   const total = improviso.compassos.length;
-  const volta = Math.floor(passoGlobal / (m.passos * total));
-  const indiceCompasso = Math.floor(passoGlobal / m.passos) % total;
+  const posBase = posicaoNaBase(marcaBarra);
+  const volta = posBase.volta;
+  const indiceCompasso = posBase.indice;
   const p = passoGlobal % m.passos;
   // Marcador que anda pela grade da bateria, na hora em que o passo soa.
   const escolhaAgora = escolhaDoCompasso.chimbal;
@@ -926,7 +939,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     improviso.variacaoTocando = escolhaAgora;
   });
   const compasso = improviso.compassos[indiceCompasso];
-  const proxCompasso = improviso.compassos[(indiceCompasso + 1) % total];
+  const proxCompasso = improviso.compassos[posBase.proximo];
 
   // Mudanças de acorde que valem neste compasso, ordenadas pelo passo em que realmente entram.
   // Acorde antecipado entra 2 passos (uma colcheia) antes; na caixa 1 isso cai no fim do compasso anterior.
@@ -945,7 +958,7 @@ function agendarPasso(tempo: number, duracaoPasso: number) {
     else mudancas.push({ eff: Math.max(0, base - passosAntes(a)), acorde: a, barra: indiceCompasso, slot: s, inicia: true });
   });
   const cabeca = proxCompasso.acordes[0];
-  if (cabeca?.ant) mudancas.push({ eff: m.passos - passosAntes(cabeca), acorde: cabeca, barra: (indiceCompasso + 1) % total, slot: 0, inicia: true });
+  if (cabeca?.ant) mudancas.push({ eff: m.passos - passosAntes(cabeca), acorde: cabeca, barra: posBase.proximo, slot: 0, inicia: true });
   mudancas.sort((x, y) => x.eff - y.eff);
 
   let vigente: Mudanca | null = null;
@@ -1191,6 +1204,14 @@ export function duplicarCompassoImproviso(i: number) {
   const c = improviso.compassos[i];
   if (!c) return;
   improviso.compassos.splice(i + 1, 0, { acordes: c.acordes.map((a) => (a ? { ...a } : null)), ...(c.variacao !== undefined ? { variacao: c.variacao } : {}) });
+  salvarImproviso();
+}
+/** Marca ou desmarca o compasso para a base ficar repetindo só os marcados. */
+export function alternarRepetirCompassoImproviso(i: number) {
+  const c = improviso.compassos[i];
+  if (!c) return;
+  if (c.repetir) delete c.repetir;
+  else c.repetir = true;
   salvarImproviso();
 }
 /** Prende uma variação da bateria a um compasso (null volta a seguir o ajuste geral). */
